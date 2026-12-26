@@ -8,7 +8,7 @@ import("/presentation/behind-houses.js").then((m) => { hiding = m.hideBehindHous
 
 const gl = WebGL2RenderingContext.prototype, chunk = 64 * 3;
 const native = Object.fromEntries(["drawElements", "drawArrays", "drawElementsInstanced", "drawArraysInstanced", "clear", "invalidateFramebuffer", "depthFunc"].map((name) => [name, gl[name]]));
-let mode = null, inMain = false, object, sources, context, multi, many, based, visits = new Map(), seen = new Map(), skip = null, queries = [], tally = null, only = null;
+let mode = null, inMain = false, object, sources, context, multi, many, based, visits = new Map(), seen = new Map(), queries = [], tally = null;
 const sizeOf = (type) => type === gl.UNSIGNED_SHORT ? 2 : type === gl.UNSIGNED_BYTE ? 1 : 4;
 const system = (o) => systemOf(sources.get(o) ?? [], o?.name);
 // Every draw of the main pass, in the order it comes: one name for each.
@@ -62,7 +62,7 @@ function draw(self, kind, topology, count, type, offset, instances) {
 let inPass = "";
 function hook(LAB, origins) {
   sources = origins;
-  const { renderer, scene, camera } = LAB;
+  const { renderer, scene } = LAB;
   context = renderer.getContext();
   multi = context.getExtension("WEBGL_multi_draw");
   many = context.getExtension("WEBGL_multi_draw_instanced_base_vertex_base_instance");

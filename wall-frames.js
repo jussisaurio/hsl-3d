@@ -1,4 +1,4 @@
-import { layoutWall, recordFloats, recordTexels, styles } from "./wall-layout.js";
+import { layoutWall, recordFloats, styles } from "./wall-layout.js";
 import { houseColor, houseStyle, kindDress, paintsOf, quarterStyle, weathered } from "./wall-dress.js";
 import { tileSize } from "./domain/grid.js";
 import { uses } from "./building-kind.js";

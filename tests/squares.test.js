@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import test from "node:test";
 import { PerspectiveCamera } from "three";
 import { veil } from "../survey-view.js";

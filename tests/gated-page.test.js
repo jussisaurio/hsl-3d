@@ -14,14 +14,14 @@ const built = (html) => gatePage(html.replace(/\s*<script type="module" src="\/m
 const scriptsOf = (html) => [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((match) => match[1].replaceAll("import(", "load("))
   .filter((script) => !script.includes("__hslTicks"));
 
-async function visit(html, { gpu, search = "", begin = async () => {} } = {}) {
+async function visit(html, { gpu, search = "", begin = async () => {}, report = async () => {} } = {}) {
   const started = [], heard = {}, texts = { "#title span": {}, "#title small": {} }, loading = {};
   const body = { classList: { add() {}, remove() {}, contains: () => false }, append: ({ src, href, async }) => started.push(src ? [src, async] : href) };
   const world = createContext({
     navigator: { gpu }, loading, console: { error() {}, warn() {} }, localStorage: {}, location: { search }, innerWidth: 1440, innerHeight: 900, performance,
     document: { body, querySelector: (name) => texts[name] ?? {}, createElement: () => ({}) },
     matchMedia: () => ({ matches: false }), addEventListener(type, run) { heard[type] = run; }, setTimeout() {},
-    load: async (path) => { started.push(path); return { begin: async () => { await begin(); started.push("card open"); }, showReport: () => started.push("report shown") }; },
+    load: async (path) => { if (path === "/a/report.js") await report(); started.push(path); return { begin: async () => { await begin(); started.push("card open"); }, showReport: () => started.push("report shown") }; },
   });
   for (const script of scriptsOf(html)) new Script(script).runInContext(world);
   const atOnce = [...started];
@@ -34,6 +34,13 @@ const app = [["/a/three.js", false], ["/a/main.js", false]];
 test("The report comes before anything that can fail", async () => {
   const { started } = await visit(built(page), { gpu: card, search: "?report", begin: () => new Promise(() => {}) });
   assert.deepEqual(started, ["/a/report.js", "report shown", "/a/core.js", "/a/start.js"]);
+});
+
+test("The card opens only when the report is there to count, or cannot come", async () => {
+  const slow = await visit(built(page), { gpu: card, search: "?report", report: () => new Promise((done) => setTimeout(done, 2)) });
+  assert.deepEqual(slow.started, ["/a/core.js", "/a/report.js", "report shown", "/a/start.js", "card open", ...app]);
+  const none = await visit(built(page), { gpu: card, search: "?report", report: async () => { throw Error("offline"); } });
+  assert.deepEqual(none.started, ["/a/core.js", "/a/start.js", "card open", ...app]);
 });
 
 test("Nothing starts before the card has answered, and it is open before the app starts", async () => {

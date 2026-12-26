@@ -1,0 +1,970 @@
+// Clutter that was there when tools/clean-check.js began, on 26 December 2026, open branches included. Only --lower changes this list, and only downwards.
+double bake-cycling.js within
+double bake-parking.js within
+double bake-roofs.js photograph
+double bake-soil.js photograph
+double cab-shapes.js indexed
+double city-light.js pass
+double clouds.js pass
+double seated-passenger.js build
+double tools/brake-check.js function
+double tools/bus-doors-check.js function
+double tools/lamp-check.js function
+double tools/market-check.js function
+double tools/night-window-check.js function
+double tools/waterfront-check.js function
+export air-lines.js largeRoad
+export air-lines.js lineKind
+export ambience.js outlet
+export api-contract.js supported
+export bake-metro.js edge
+export bake-metro.js nearest
+export bake-metro.js usual
+export bake-plots.js groundOf
+export bake-soil.js readSoil
+export bake-soil.js settle
+export bake-solids.js houseTriangles
+export bake-street-kit.js lines
+export bake-survey-feet.js hangingParts
+export bake-survey-feet.js partsOf
+export boards.js printGuide
+export bridge-model.js profile
+export building-kind.js yardLike
+export building-uses.js apart
+export buildings.js openRoof
+export cabin.js block
+export cabin.js tube
+export carriage-atlas.js atlasWidth
+export cathedral.js lion
+export city-light.js fieldCentre
+export counts-store.js addCounts
+export domain/face-shape.js features
+export domain/great-hall.js yaw
+export domain/hakaniemi-way.js corner
+export domain/lane-graph.js laneWidth
+export domain/lane-path.js beside
+export domain/metro-hall.js benches
+export domain/metro-hall.js grid
+export domain/metro-hall.js lift
+export domain/metro-hall.js vault
+export domain/metro-plan.js settleMetro
+export domain/metro.js metroDesign
+export domain/motion-plan.js settle
+export domain/notices.js noticeLifetime
+export domain/passage.js passageRadius
+export domain/region-grid.js regionGridBounds
+export domain/shop-kinds.js longestSign
+export domain/short-ways.js door
+export domain/short-ways.js lay
+export domain/solid-grid.js seenInto
+export domain/sound-layers.js cueSeconds
+export domain/sound-layers.js metroSeconds
+export domain/sun.js helsinki
+export domain/sun.js horizontal
+export domain/sun.js siderealAngle
+export domain/surface-stations.js approach
+export domain/surface-stations.js flightHeight
+export domain/survey-sites.js balconyPage
+export domain/track-room.js margin
+export domain/train.js doorway
+export domain/train.js windowBays
+export domain/yards.js pieceBytes
+export domain/yards.js treeBytes
+export find-cars.js carScore
+export find-cars.js features
+export find-cars.js findCars
+export glazing.js slideCapture
+export gpu/city-counts.js trianglesOf
+export gpu/wgsl.js preprocess
+export gpu/words.js missingWords
+export gpu/words.js onPhone
+export infrastructure/packet-bytes.js packBytes
+export infrastructure/packet-bytes.js unpackBytes
+export kirjatalo.js bookshopPrint
+export lighting.js referenceSun
+export lighting.js sunAxis
+export metro-cabin.js swap
+export metro-ride.js rockAt
+export metro-tracks.js crownOf
+export metro-tracks.js frame
+export oodi.js roofHeight
+export platform-furniture.js platformRaise
+export plot-sources.js classes
+export plot-sources.js fetchSources
+export plot-sources.js partSide
+export presentation/card-only.js watch
+export presentation/christmas-models.js honey
+export presentation/christmas-models.js random
+export presentation/christmas-models.js rope
+export presentation/christmas-models.js warm
+export presentation/parts-tour.js legend
+export presentation/parts-tour.js shield
+export presentation/regional-backdrop.js cutBackdrop
+export presentation/sound-voices.js place
+export presentation/station-hall.js hallCoordinates
+export presentation/vehicle-signs.js atlas
+export reach/bake-shore.mjs bake
+export reach/shore.mjs waterAt
+export read-plots.js treesOf
+export road-strips.js pavementWidth
+export roof-kit.js excluded
+export rooms.js disposeWindows
+export ship-material.js paints
+export shop-places.js isEntry
+export shop-places.js signLimit
+export shop-places.js signWidth
+export shore-glow.js shoreGlow
+export simulation/cyclists.js cyclePath
+export simulation/film-route.js pace
+export simulation/film-shots.js berth
+export simulation/film-shots.js ferry
+export simulation/film-shots.js flank
+export simulation/film-shots.js glide
+export simulation/film-shots.js hold
+export simulation/film-shots.js kerb
+export simulation/film-shots.js long
+export simulation/film-shots.js track
+export simulation/footpath.js stepHeight
+export simulation/hakaniemi-folk.js height
+export simulation/hakaniemi-folk.js round
+export simulation/metro-folk.js floorBelow
+export simulation/metro-riders.js placeAt
+export simulation/waiting.js doorSpot
+export sm5.js cabGeometry
+export snow-cover.js snowRoutes
+export stars.js starField
+export station-front.js nameBoards
+export street-company.js followCrossing
+export street-company.js releaseRunner
+export street-company.js walkWindow
+export street-cycles.js riderBody
+export surface-platforms.js furniture
+export surface-platforms.js roomGeometry
+export terrain-blocks.js clusterTerrain
+export tools/building-kinds.js drawnWalls
+export tools/building-kinds.js fault
+export tools/crew-day.js fromRuns
+export tools/crew.js kinds
+export tools/crew.js mediaType
+export tools/crew.js openForum
+export tools/crew.js readTasks
+export tools/crew.js tagOf
+export tools/glide-check.js limits
+export tools/hand-in.js changedFiles
+export tools/hand-in.js mentions
+export tools/page-memory.js print
+export tools/page-memory.js read
+export tools/pass-times.js listen
+export tools/ride-feel.js measure
+export tools/ride-feel.js rideAlong
+export tools/ride-feel.js seats
+export tools/run-steps.js execute
+export tools/scene-cost.js table
+export tools/scene-cost.js views
+export tools/scene-probe.js sizes
+export tools/scene-probe.js stir
+export tools/tasks.js priorities
+export tools/tasks.js statuses
+export tools/test-plan.js suiteFor
+export trunks.js standing
+export wet-mirror.js mirrorWidth
+export world.js ceilingAt
+export world.js tilesReady
+export yard-crowns.js surveyed
+global gpu/context.js HSL_AHEAD
+global gpu/context.js HSL_ONE_LANE
+module tools/bake-rail-names.js
+module tools/journey-position-check.js
+module tools/pasila-check.js
+module tools/passage-check.js
+module tools/shared-surfaces.js
+module tools/stop-label-check.js
+root ARCHITECTURE.md
+root CITY-DETAIL.md
+root CITY.md
+root CLAUDE.md
+root DECKS.md
+root HARBOR.md
+root LIVING-CITY.md
+root ORTHO.md
+root PAVING.md
+root PERFORMANCE.md
+root README.md
+root ROOFS.md
+root STOPS.md
+root TERRAIN.md
+root TRACKPAD.md
+root aerial-atlas.js
+root aerial-cache.js
+root air-lines.js
+root air.js
+root ais-data.js
+root ais-feed.js
+root ais-hull.js
+root ais-motion.js
+root ais-mqtt.js
+root ais-ships.js
+root ais-trail.js
+root ais-wash.js
+root alert-api.js
+root alight.js
+root ambience-synth.js
+root ambience.js
+root api-client.js
+root api-contract.js
+root arcade.js
+root asset-index.js
+root asset-url.js
+root ateneum.js
+root atmosphere.css
+root atmosphere.mjs
+root atmosphere.test.mjs
+root aurora.js
+root bake-atlases.js
+root bake-boards.js
+root bake-bookshop.js
+root bake-buffers.py
+root bake-building-kinds.js
+root bake-building-styles.js
+root bake-cab-light.js
+root bake-canopies.py
+root bake-canopy.js
+root bake-carriage.js
+root bake-christmas.js
+root bake-crossings.js
+root bake-crossings.py
+root bake-cycling.js
+root bake-decks.py
+root bake-face.js
+root bake-folds.py
+root bake-footpaths.py
+root bake-from-above.js
+root bake-great-hall.js
+root bake-harbor.py
+root bake-harbour.js
+root bake-house-paint.js
+root bake-islands.py
+root bake-lane-levels.js
+root bake-lanes.py
+root bake-levels.js
+root bake-market.js
+root bake-metro-doorways.js
+root bake-metro-way.js
+root bake-metro.js
+root bake-night-windows.js
+root bake-ortho.js
+root bake-outlines.js
+root bake-parking.js
+root bake-paving.js
+root bake-piers.js
+root bake-platform-stops.py
+root bake-platforms.py
+root bake-plots.js
+root bake-prints.js
+root bake-pulse.js
+root bake-rails.js
+root bake-register-extract.js
+root bake-ridges.py
+root bake-roofs.js
+root bake-route-artwork.js
+root bake-route-stops.js
+root bake-seats.js
+root bake-shore-edges.js
+root bake-shore.py
+root bake-soil.js
+root bake-solids.js
+root bake-squares.js
+root bake-stop-ids.js
+root bake-stop-map.js
+root bake-stop-names.py
+root bake-stops.py
+root bake-street-kit.js
+root bake-survey-feet.js
+root bake-survey-paint.js
+root bake-terrain.py
+root bake-title.js
+root bake-traffic.js
+root bake-trees.py
+root bake-waves.py
+root bake-yard-trees.js
+root bake-yards.js
+root bake.js
+root behind-houses.worker.js
+root block-pages.json
+root boarding.css
+root boards.js
+root boot-assets.js
+root bounce-light.js
+root bounce-wgsl.js
+root branchwork.js
+root bridge-model.js
+root broad-first.js
+root broad-list.js
+root build-pages.js
+root building-footprints.js
+root building-kind.js
+root building-mesh.js
+root building-register.js
+root building-style.js
+root building-survey.js
+root building-uses.js
+root buildings.js
+root buried-faces.js
+root bus-apertures.js
+root bus-wheel.js
+root cab-display.js
+root cab-light.js
+root cab-radio.js
+root cab-shapes.js
+root cab-view.js
+root cabin-clutter.js
+root cabin-loader.js
+root cabin-model.js
+root cabin.js
+root cabin.worker.js
+root car-finder.json
+root car-fleet.js
+root car-matrix.js
+root car-model.js
+root car-paint.js
+root carriage-atlas.js
+root carriage-light.js
+root carriage-probe.js
+root carriage-view.js
+root carriage.js
+root catenary.js
+root catenary.worker.js
+root cathedral.js
+root central-buffers.json
+root central-layout.js
+root central-layout.json
+root central-platforms.json
+root central_survey.py
+root centre-grid.js
+root christmas-doors.json
+root christmas-plan.json
+root christmas.js
+root city-gather.js
+root city-light.js
+root city-pack.js
+root city-pulse.css
+root city-pulse.js
+root city_decode.cjs
+root city_detail.py
+root city_ground.py
+root city_import.py
+root city_ring.py
+root city_south.py
+root classical.js
+root clock.worker.js
+root closed-first.js
+root cloud-noise.js
+root cloud-sky.js
+root clouds.js
+root clouds.worker.js
+root coach-door.js
+root coach-seat.js
+root coach-shade.js
+root compile-detail.js
+root compile-entrances.js
+root compile-layers.js
+root compile-sheet.js
+root compile-walker.js
+root compiled-detail.js
+root compiled-sheet.js
+root concourse-details.js
+root concourse.js
+root counts-store.js
+root crossing-meshes.js
+root crossings.js
+root crowd-draw.js
+root crowd-hours.js
+root crowd-live.js
+root crowd-paint.js
+root crowd.js
+root crown-shade.js
+root crowns-afar.js
+root cycle-model.js
+root cycles.js
+root deck-facts.json
+root deck-height.js
+root deck-light.js
+root deck-meshes.js
+root deck-survey.json
+root decode-map.js
+root decode-map.worker.js
+root departures.js
+root deploy-pages.sh
+root detail-flat.js
+root detail-index.js
+root detail-mesh.js
+root detail-styles.json
+root device.js
+root district-openings.json
+root district_blocks.py
+root district_detail.py
+root district_fronts.py
+root district_openings.py
+root district_streets.py
+root doorway.js
+root driver-cab.js
+root driver-hands.js
+root early-tile.js
+root energy-sample.js
+root energy-windows.js
+root entrance-patch.json
+root entry-film.js
+root entry-geometry.js
+root esplanade-palaces.js
+root event-display.js
+root event-panel.js
+root excursions.css
+root excursions.js
+root exterior.worker.js
+root facade-engine.js
+root face-relief.bin
+root feed.js
+root ferry.js
+root field-notes.js
+root film.css
+root find-cars.js
+root finder-keys.js
+root finder.css
+root finder.js
+root finish.js
+root finlandia.js
+root first-corners.js
+root fit-heights.js
+root fit-ridges.js
+root fit-streamed.js
+root flat-ground.js
+root fleet-buffers.js
+root fleet-envelope.js
+root fleet-instances.js
+root fleet-packet.js
+root fleet-radar.css
+root fleet-radar.js
+root floor-grid.js
+root fmi-weather.mjs
+root fmi-weather.test.mjs
+root fog-air.js
+root fog-map.js
+root foot-route.js
+root foot-route.worker.js
+root foot-sheets.js
+root footways.js
+root frame-monitor.js
+root frame-schema.js
+root from-above.js
+root garden.js
+root gate-opening.js
+root gesture-load.js
+root glazing.js
+root gpu-profile.sh
+root gpu-residency.js
+root gpu-sample.c
+root gpu-stages.js
+root great-hall-board.js
+root great-hall-light.json
+root great-hall-meshes.js
+root great-hall-shader.js
+root great-hall.js
+root grilli.js
+root ground-cover.js
+root ground-grid.js
+root gulls.js
+root hakaniemi-way-meshes.js
+root harbor-meshes.js
+root harbor.js
+root harbor.worker.js
+root harbour-chart.js
+root harbour-layer.js
+root harbour-map.webp
+root harbour-watch.css
+root harbour-watch.js
+root helsinki-time.js
+root hfp-batch.js
+root hfp-events.js
+root hfp-stream.js
+root hfp.worker.js
+root house-paint.js
+root idle-fleet.js
+root idle-time.js
+root index.html
+root indoor-sheets.js
+root inspection-round.js
+root inspection.css
+root inspection.js
+root interior-finish.js
+root island-church.js
+root island-profile.js
+root island-spans.js
+root island-walls.js
+root islands.js
+root jetty.js
+root join-edges.js
+root journey-api.js
+root journey-server.js
+root journey-worker.js
+root journey.css
+root journey.js
+root kaivokatu.js
+root kamppi-chapel.js
+root keisarinnankivi.js
+root kiasma.js
+root kiosk-footprint.js
+root kirjatalo.js
+root lamp-air-wgsl.js
+root lamp-air.js
+root lamp-field.js
+root lamp-paths.js
+root landmarks.js
+root lane-heights.js
+root lane-levels.js
+root lane-levels.json
+root lanterns.js
+root large-parts.js
+root late.worker.js
+root light-change.js
+root light-field.js
+root light-rays.js
+root lighting-preview.js
+root lighting.js
+root line-hops.js
+root lit-shader.js
+root loading-lab.js
+root loading-pan.js
+root loading-tasks.js
+root look.js
+root low-hall-meshes.js
+root main.js
+root map-pixels.js
+root mapped-seats.json
+root marine-map.js
+root markers.js
+root market-front.js
+root market-hall.js
+root market-light.js
+root market.js
+root massing.js
+root masts.js
+root meadow.js
+root mesh-sphere.js
+root metric-names.js
+root metrics.js
+root metro-cabin.js
+root metro-doorways-bits.js
+root metro-hall-light.json
+root metro-hall-meshes.js
+root metro-hall.js
+root metro-mesh.worker.js
+root metro-model.js
+root metro-ride.js
+root metro-stations.json
+root metro-surface.json
+root metro-synth.js
+root metro-tracks.js
+root metro-tunnel.js
+root metro-way-light.json
+root metro-way-meshes.js
+root metro-way-shader.js
+root metro-way.js
+root metro.js
+root mirror-cull.js
+root mobile-assets.js
+root monument-draw.js
+root monument-kit.js
+root monument-material.js
+root monument-meshes.js
+root monument-outlines.js
+root monument-parts.js
+root monument.worker.js
+root monuments.js
+root moorings.js
+root municipal.js
+root municipal.worker.js
+root music-centre.js
+root national-museum.js
+root national-theatre.js
+root native_walls.py
+root nearby-poles.js
+root night-room.js
+root oodi.js
+root opening-region.js
+root opening-stream.js
+root openings.py
+root optics-lab.js
+root optics.js
+root overview-programs.js
+root overview-schedule.js
+root overview.js
+root pacing.js
+root pack-harbor.js
+root pack-tile.js
+root package-lock.json
+root package.json
+root packed-normals.js
+root pages-client.js
+root pages-sw.js
+root palace-paving.js
+root palace-trim.js
+root palace.js
+root pan-control.js
+root pane-image.js
+root parked-cars.js
+root parliament.js
+root pasila.js
+root passengers.js
+root path.js
+root paving.js
+root pedestrian-head.js
+root pedestrian-model.js
+root pedestrian-shader.js
+root perf-budget.js
+root perf-lab.js
+root pin-map.js
+root pitched-roof.js
+root places.js
+root platform-crossing.js
+root platform-furniture.js
+root platform-profile.js
+root platform-search.js
+root platform-stops.json
+root platforms.js
+root plot-sources.js
+root pohjoisesplanadi.js
+root port-calls.js
+root port-panel.js
+root portrait-uniforms.js
+root portrait.js
+root postcard-album.css
+root postcard-album.js
+root postcard-sheet.js
+root postcard-store.js
+root precipitation.mjs
+root precipitation.test.mjs
+root prepare.js
+root prime-hours.js
+root prime-mesh.js
+root promenade.js
+root pulse-activity.js
+root pulse-data.js
+root pulse-insights.js
+root pulse-map.js
+root pulse-map.webp
+root pulse-pairs.js
+root quay-visit.js
+root radar-cell.mjs
+root radar-map.mjs
+root radar-scan.js
+root rail-board.css
+root rail-board.js
+root rail-curves.js
+root rail-data.js
+root rail-feed.js
+root rail-names.json
+root rail-shader.js
+root railway-wires.js
+root rain-cover.mjs
+root rain-splash.mjs
+root rain-veil.mjs
+root read-plots.js
+root record.js
+root recorder-data.js
+root recorder.css
+root recorder.js
+root reflected-bank.js
+root reflection.js
+root region.js
+root regional-pack.js
+root regional-style.js
+root regional-timer.js
+root register-extract.json
+root register-lookup.js
+root release-timing.js
+root relief-index.js
+root relief-view.js
+root renderer-shaders.js
+root renderer.js
+root repeated_openings.py
+root replay-codec.js
+root replay-columns.js
+root replay-stream.js
+root retail-print.js
+root ride-camera.css
+root ride-camera.js
+root ride-connections.js
+root ride-exit.css
+root ride-exit.js
+root ride-framing.js
+root ride-links.js
+root ride-notices.js
+root ride-postcard.css
+root ride-postcard.js
+root ride-reminder.js
+root ride-render-lab.js
+root ride-stops.js
+root rider-finish.js
+root road-clearance.js
+root road-light.js
+root road-station.mjs
+root road-station.test.mjs
+root road-strips.js
+root rock-church.js
+root rollback-pages.sh
+root roof-engine.js
+root roof-frames.js
+root roof-kinds.js
+root roof-kit.js
+root roof-profile.js
+root roof-tones.js
+root roofs.js
+root rooms.js
+root root-shade.js
+root route-artwork.json
+root route-codec.js
+root route-data.js
+root route-extras.json
+root route-line.js
+root route-poles.js
+root routes.js
+root saved-stops.js
+root scene_grid.py
+root sculpture.js
+root sea-shader.js
+root sea-sky.js
+root sea-spectrum.js
+root sea-wind.js
+root sea-winter.js
+root sea.worker.js
+root season.js
+root seated-passenger.js
+root service-notices.css
+root service-notices.js
+root shader-build.js
+root ship-camera.css
+root ship-camera.js
+root ship-card.css
+root ship-card.js
+root ship-details.js
+root ship-material.js
+root shoal.js
+root shop-places.js
+root shop-signs.js
+root shore-batch.js
+root shore-glow.js
+root shore-meshes.js
+root short-way-meshes.js
+root showers.mjs
+root shown-moment.js
+root signal-geometry.js
+root signal-sites.js
+root signals.js
+root sky-dial.css
+root sky-uniforms.js
+root skyline-lod.js
+root skywheel.js
+root sm5.js
+root snow-banks.js
+root snow-cover.js
+root snow.js
+root sound-writers.js
+root souvenir.js
+root square-glow.js
+root stadium-tower.js
+root stage-draw.js
+root stamp-sheet.css
+root stamp-sheet.js
+root stars.js
+root station-bays.js
+root station-cache.mjs
+root station-east.js
+root station-flow.js
+root station-front.js
+root station-hall-lights.json
+root station-meshes.js
+root station-paint.js
+root station-portal.js
+root station-tower.js
+root station-way.js
+root station-wire.js
+root station.js
+root stop-grid.js
+root stop-label.js
+root stop-label.worker.js
+root stop-led.js
+root stop-names-sv.json
+root stop-register.js
+root stop-search.js
+root stop-source.js
+root stops.js
+root storefronts.json
+root street-company.js
+root street-crowd.js
+root street-cycles.js
+root street-fronts.js
+root street-irradiance.js
+root street-kit.js
+root street-kit.worker.js
+root street-lanes.json
+root street-lines.js
+root street-notices.js
+root street-overhead.js
+root street-pairs.js
+root street-photo.js
+root street-population.js
+root street-raster.js
+root street-register.js
+root street-residency.js
+root street-sound.js
+root street-stop-codec.js
+root streets.js
+root style.css
+root subway-entry.js
+root sun-shafts.js
+root sunlight.js
+root surface-palette.js
+root surface-platforms.js
+root surface-rain.mjs
+root surface.js
+root survey-bounds.js
+root survey-codec.js
+root survey-envelope.js
+root survey-feet.js
+root survey-feet.json
+root survey-floors.js
+root survey-index.js
+root survey-landmarks.js
+root survey-normals.js
+root survey-openings.js
+root survey-paint.js
+root survey-ride-lab.js
+root survey-sheet.js
+root survey-styles.json
+root survey-view.js
+root suspension.js
+root sustained-energy.js
+root swedish-names.js
+root temporal.js
+root terminal-frame.js
+root terrain-blocks.js
+root terrain-cuts.json
+root terrain-grid.js
+root terrain-mesh.js
+root terrain-profile.js
+root terrain.js
+root terrain.worker.js
+root terrain_file.py
+root test_repeated_openings.py
+root thermal-sample.swift
+root tile-bounds.js
+root tile-layers.js
+root tile-package.js
+root tile-props.js
+root tile.worker.js
+root timeline.js
+root touch-stick.css
+root touch-stick.js
+root trace-carriage.cpp
+root track-end-geometry.js
+root track-ends.js
+root traffic-ahead.js
+root traffic-ahead.worker.js
+root traffic.js
+root traffic.worker.js
+root train-cab.js
+root train-cushion.js
+root train-door.js
+root train-nose.js
+root tram.js
+root tramspotting.js
+root transit-endpoint.js
+root transit-fm.js
+root tree-register.js
+root trip-book.js
+root trip-menu.css
+root trip-menu.mjs
+root trip-reveal.js
+root trunks.js
+root turf.js
+root tyre-spray.mjs
+root umbrellas.mjs
+root uploads.js
+root uspenski.js
+root variant-warmup.js
+root vegetation.js
+root vehicle-ends.js
+root vehicle-front.js
+root vehicle-model.js
+root vehicle-radio.js
+root vehicle-reflections.js
+root vehicle-roofs.js
+root vehicle-shell.js
+root vehicles.js
+root visibility.js
+root visit-report.js
+root vite.config.js
+root walk-board.js
+root walk-clearance.js
+root walk-corridor.js
+root walk-departure.js
+root walk-doors.js
+root walk-guide.js
+root walk-height.js
+root walk-hud.js
+root walk-trail.js
+root walker-coarse.js
+root walker-mid.bin
+root wall-clock.js
+root wall-dress.js
+root wall-frames.js
+root wall-height.js
+root wall-kinds.js
+root wall-layout.js
+root wall-props.js
+root wall-record.js
+root wall-style.js
+root wall-twins.js
+root wardrobe.js
+root water-view.js
+root weather-air.js
+root weather-controller.mjs
+root weather-link.js
+root weather-sky.mjs
+root weather-state.mjs
+root weather.worker.mjs
+root west-hall.js
+root west-terminal.js
+root wet-mirror.js
+root wet-street.js
+root window-infill.json
+root window-records.js
+root window_infill.py
+root world.js
+root wrangler.jsonc
+root yard-crowns.js
+tested domain/great-hall.js crown
+tested domain/hakaniemi-way.js routes
+tested domain/metro-hall.js inHall
+tested domain/metro-line.js surfacePose
+tested domain/metro-way.js other
+tested domain/metro-way.js route
+tested infrastructure/traffic-step.js transitStride
+tested kirjatalo.js openArcade
+tested metro-tracks.js sections
+tested precipitation.mjs atEye
+tested relief-view.js clipGround
+tested stop-led.js supported
+tested street-company.js mayWalk
+tested tools/shared-surfaces.js sharedSurfaces
+unused crowd.js snowCover
+unused great-hall.js warmup
+unused low-hall-meshes.js edge
+unused monument-material.js tileSize
+unused municipal.js stationTile
+unused roofs.js wide
+unused street-company.js smooth
+unused street-company.js tau
+unused tools/stage.js tmpdir
+unused vehicles.js skyEpoch
+unused world.js layerGLSL

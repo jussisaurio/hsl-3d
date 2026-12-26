@@ -4,6 +4,7 @@
 import { passName } from "../gpu/pass-name.js";
 import { slowCalls, timeCalls } from "../gpu/call-times.js";
 import { cityLine, countCity } from "../gpu/city-counts.js";
+import { cityTwice } from "./city-twice.js";
 
 const median = (list) => [...list].sort((a, b) => a - b)[list.length >> 1];
 const high = (list, share) => [...list].sort((a, b) => a - b)[Math.floor(list.length * share)];
@@ -40,19 +41,22 @@ export function pace() {
 // stands still, so that a later screenshot still shows it.
 const columns = { late: 5, gap: 6, draw: 5, gpu: 5, done: 5, pipe: 5, wgsl: 5, MB: 6, tile: 5 }, step = 10000, rows = 9;
 export function firstSeconds() {
-  const table = Array.from({ length: rows }, () => Object.fromEntries(Object.keys(columns).map((name) => [name, 0])));
+  const table = Array.from({ length: rows }, () => ({ ...Object.fromEntries(Object.keys(columns).map((name) => [name, 0])), gaps: [] }));
   let lifted;
   const row = (now) => table[Math.floor(now / step)] ?? {};
   return {
     add(now, name, count = 1) { row(now)[name] += count; },
     most(now, name, value) { const own = row(now); own[name] = Math.max(own[name], value); },
+    gap(now, ms) { this.most(now, "gap", ms); row(now).gaps?.push(ms); },
     lift(now) { lifted ??= Math.floor(now / step); },
-    lines(now) {
+    // `late`: a picture that took longer than this, in ms.
+    lines(now, late = 34) {
+      for (const own of table) own.late = own.gaps.filter((ms) => ms > late).length;
       const cell = (name, value) => (name === "MB" && value < 99.5 ? value.toFixed(1) : String(Math.round(value))).padStart(columns[name]);
       return [
         "from" + Object.entries(columns).map(([name, wide]) => name.padStart(wide)).join(""),
         ...table.slice(0, Math.floor(now / step) + 1).map((own, i) => (i * 10 + (i === lifted ? "T" : "s")).padStart(4) + Object.keys(columns).map((name) => cell(name, own[name])).join("")),
-        "late: over 34 ms. gap, draw, gpu, done: longest ms. T: title left",
+        `late: over ${Math.round(late)} ms, half as long again as the browser offers. gap, draw, gpu, done: longest ms. T: title left`,
       ];
     },
   };
@@ -86,7 +90,7 @@ export function gapBook({ most = 5, until = 90000 } = {}) {
     picture(now, { lifted, visible = true }) {
       end(now);
       const gap = now - at, list = kept[lifted ? "after" : "title"];
-      if (visible && gap > 34 && now < until && (list.length < most || gap > list.at(-1).gap)) {
+      if (visible && gap > 12 && now < until && (list.length < most || gap > list.at(-1).gap)) {
         list.push({ at, gap, parts, extra });
         list.sort((a, b) => b.gap - a.gap).splice(most);
       }
@@ -94,7 +98,8 @@ export function gapBook({ most = 5, until = 90000 } = {}) {
       extra = {};
       at = visible ? now : undefined;
     },
-    lines: (part = "after", count = most) => kept[part].slice(0, count).map(({ at, gap, parts, extra }) => {
+    // `made(from, to)` gives the names of what was built for the card then.
+    lines: (part = "after", count = most, late = 34, made = () => []) => kept[part].filter(({ gap }) => gap > late).slice(0, count).map(({ at, gap, parts, extra }) => {
       const rest = Math.max(0, gap - Object.values(parts).reduce((sum, ms) => sum + ms, 0)), idle = Math.min(rest, extra.idle ?? 0);
       // Between the last tick and the picture nobody knows.
       const busy = rest - idle > 60 ? rest - idle : 0;
@@ -107,7 +112,7 @@ export function gapBook({ most = 5, until = 90000 } = {}) {
         ...["tiles", "pipelines"].map((name) => extra[name] && `${extra[name]} ${name}`),
       ].filter(Boolean);
       if (extra.during) said.push(`while ${extra.during} is prepared`);
-      return `${round(at / 1000)} s, ${Math.round(gap)} ms: ${said.join(", ") || "?"}${inside.length ? `. In it ${inside.join(", ")}` : ""}`;
+      return `${round(at / 1000)} s, ${Math.round(gap)} ms: ${said.join(", ") || "?"}${inside.length ? `. In it ${inside.join(", ")}` : ""}${made(at, at + gap).map((line) => "\n    " + line).join("")}`;
     }),
   };
 }
@@ -244,12 +249,31 @@ export function faultLines(faults, early = 6, late = 2) {
   return [`${faults.length} errors and warnings`, ...lines];
 }
 
+// What tells a program from the others: its number in the table, its name if it has one, what
+// its points have beside what Three.js always declares, and how its colouring begins.
+const usual = new Set("instanceMatrix instanceColor position normal uv uv1 uv2 uv3 tangent color skinIndex skinWeight morphTarget0 morphTarget1 morphTarget2 morphTarget3".split(" "));
+export function programName({ key, vertex = "", fragment = "" }) {
+  const name = /#define SHADER_NAME (.*)/.exec(fragment)?.[1], main = fragment.slice(fragment.lastIndexOf("void main")).replace(/^[^{]*\{/, "").replace(/\/\/.*$/gm, "").replace(/\s+/g, " ").trim();
+  const own = [...vertex.replace(/^\s*\/\/.*$/gm, "").matchAll(/\b(?:in|attribute)\s+(?:\w+p\s+)?\w+\s+(\w+)\s*[;,]/g)].map(([, name]) => name).filter((name) => !usual.has(name));
+  return [key, name, own.length ? "with " + own.join(" ") : "", main && "begins " + main.slice(0, 50)].filter(Boolean).join(", ");
+}
+// What was built for the card between two moments, or shortly before: Safari does the work
+// when the picture is handed over. `news` is [at, text], `built` the list of the context.
+export function builtIn(from, to, news, built = [], before = 500, most = 6) {
+  const all = [...news.filter(([at]) => at > from - before && at < to).map(([at, text]) => [at, text]),
+    ...built.filter(([start, took]) => start + took > from - before && start < to).map(([start, took, seen, key]) => [start, `pipeline of ${key}, ${took} ms${seen ? ", a picture waited for it" : ""}`])].sort((a, b) => a[0] - b[0]);
+  return [...all.slice(0, most).map(([at, text]) => `${round(at / 1000, 2)} s ${text}`), ...(all.length > most ? [`and ${all.length - most} more`] : [])];
+}
+
 // What the page asks of the card, counted where it leaves the page. Uniforms go
 // up with every picture and are left out.
-function listen(first, book, held, fate) {
+function listen(first, book, held, fate, news) {
   const now = () => performance.now();
   new PerformanceObserver((list) => {
-    for (const { name, startTime } of list.getEntries()) if (name === "hsl-words-missing") first.add(startTime, "wgsl");
+    for (const { name, startTime, detail } of list.getEntries()) if (name === "hsl-words-missing") {
+      first.add(startTime, "wgsl");
+      news.push([startTime, "not in the table: " + programName(globalThis.HSL_WORDS?.get(detail) ?? { key: detail })]);
+    }
   }).observe({ type: "mark", buffered: true });
   if (!globalThis.GPUDevice) return;
   const mega = (bytes) => { if (bytes > 0) { first.add(now(), "MB", bytes / 1048576); book.within("MB", bytes / 1048576); } };
@@ -298,6 +322,14 @@ function listen(first, book, held, fate) {
     prototype.destroy = function () { exits.get(this)?.(); return destroy.call(this); };
   }
   timeCalls(book.within);
+  // Built at once, while the page waits. The programs of the city come through the context.
+  for (const name of ["createRenderPipeline", "createComputePipeline", "createComputePipelineAsync"]) {
+    const real = P[name];
+    P[name] = function (wish) {
+      news.push([now(), `${name} ${wish.label || wish.compute?.entryPoint || wish.fragment?.targets.map((one) => one?.format).join() || "for depth"}`]);
+      return real.call(this, wish);
+    };
+  }
   // On top of the counting ones above.
   const timed = (owner, name, kind) => {
     const real = owner[name];
@@ -407,6 +439,8 @@ function cardClock(tell) {
     return beginRenderPass.call(this, { ...wish, timestampWrites: { querySet: set, beginningOfPassWriteIndex: at, endOfPassWriteIndex: at + 1 } });
   };
   async function collect(passes) {
+    // A stamp read earlier can be one of before the colouring.
+    await device.queue.onSubmittedWorkDone();
     const encoder = device.createCommandEncoder(), size = 16 * passes;
     encoder.resolveQuerySet(set, 0, 2 * passes, sum, 0);
     encoder.copyBufferToBuffer(sum, 0, read, 0, size);
@@ -470,11 +504,11 @@ export function showReport(build = "?") {
   document.body.append(line, panel);
   let unfolded = false, renderer, context, card, drawn = 0, tiles = 0, last, beats = 0;
   const own = pace(), draws = [], waits = [], works = [], empty = [], first = firstSeconds(), book = gapBook(), sharp = sharpness();
-  const held = holdings(), zoom = places(), costs = new Map(), fate = {};
-  listen(first, book, held, fate);
+  const held = holdings(), zoom = places(), costs = new Map(), fate = {}, news = [];
+  listen(first, book, held, fate, news);
   const { ask, until, hold } = follow(book), webgl = watchWebGL();
   const parts = /[?&]report=parts\b/.test(location.search) && import("./parts-tour.js");
-  let test, result, status, calm = 0, seen = [0, 0], fullest = [0, 0];
+  let twice, test, result, status, calm = 0, seen = [0, 0], fullest = [0, 0];
   const city = [];
   const clock = cardClock((ms, names, times) => {
     works.push([ms, names.length]);
@@ -527,6 +561,7 @@ export function showReport(build = "?") {
     context.device?.addEventListener("uncapturederror", ({ error }) => hslFaults.push([Math.round(performance.now()), error.message]));
     clock.meet(context.device);
     countCity(context);
+    if (!parts) twice = cityTwice(context);
     context.device?.lost.then(({ reason, message }) => { fate.lost ??= [performance.now(), `${reason ?? "no reason"}${message ? ", " + message : ""}`]; fate.keep(); });
     if (parts) parts.then(({ cityParts, mountTour }) => {
       // No film, and nothing built beside the page, from now on.
@@ -569,13 +604,13 @@ export function showReport(build = "?") {
     zoom.see(now, { distance: globalThis.hslStart?.pose?.().distance, held: held.sum, region: document.body.classList.contains("regional") });
     if (open) first.lift(now);
     if (last !== undefined && visible && alive) {
-      if (now - last > 34) first.add(now, "late");
-      first.most(now, "gap", now - last);
+      first.gap(now, now - last);
       if (!open && now > last) empty.push(now - last);
     }
     last = visible ? now : undefined;
     if (renderer) sharp.see(now, renderer.domElement.width / innerWidth);
     clock.picture(now);
+    twice?.picture(now, open && visible && alive);
     if (context) {
       // Pictures that keep the city from before have no such pass.
       const { cityDraws, cityTriangles } = context.counts;
@@ -616,7 +651,7 @@ export function showReport(build = "?") {
   addEventListener("pagehide", () => fate.keep());
   function report() {
     const { width = 0, height = 0 } = renderer?.domElement ?? {}, now = performance.now();
-    const missing = performance.getEntriesByName("hsl-words-missing").length, offered = high(empty, 0.1), ahead = context?.ahead?.(), gaps = book.lines(), under = book.lines("title", 2);
+    const missing = performance.getEntriesByName("hsl-words-missing").length, offered = high(empty, 0.1), late = offered ? 1.5 * offered : 34, names = (from, to) => builtIn(from, to, news, context?.built), ahead = context?.ahead?.(), gaps = book.lines("after", 5, late, names), under = book.lines("title", 2, late, names), strays = [...globalThis.HSL_WORDS?.values() ?? []];
     return [
       `build ${build}, ${new Date().toISOString().slice(0, 16)}Z, up ${round(now / 1000, 0)} s`,
       browserLine(navigator.userAgent),
@@ -628,10 +663,11 @@ export function showReport(build = "?") {
       ...own.lines(performance.getEntriesByName("hsl-whole")[0]?.startTime),
       `the page draws ${round(median(draws))} ms${waits.length ? `, the card is done ${round(median(waits))} ms later` : ""}, ${works.length ? `works ${round(median(works.map(([ms]) => ms)))} ms itself in ${median(works.map(([, passes]) => passes))} passes` : "its own time is not known"}`,
       ...(city.length ? [`${cityLine(median(city.map(([draws]) => draws)), median(city.map(([, triangles]) => triangles)))}, the largest so far ${fullest.map((n) => Math.round(n).toLocaleString("en-US")).join(" and ")}`] : []),
+      ...(twice ? [twice.line()] : []),
       `screen ${innerWidth} x ${innerHeight} at ${devicePixelRatio}, drawn ${width} x ${height}, samples ${renderer?.sceneSamples ?? "?"}`,
       sharp.line(),
       ...(visits > 1 ? [`loaded ${visits} times in this tab, the time before for ${round(before / 1000, 0)} s`] : []),
-      ...(context && "missing" in context ? [`left out ${context.missing}, being built ${context.waiting}, shaders not in the table ${missing}`] : []),
+      ...(context && "missing" in context ? [`left out ${context.missing}, being built ${context.waiting}, shaders not in the table ${missing}`, ...strays.slice(0, 8).map((text) => "  " + programName(text))] : []),
       ...(ahead ? [`workers ahead: ${ahead.built} built, ${ahead.waiting} waiting${ahead.over ? ", ended" : ""}`] : []),
       "",
       ...held.lines(),
@@ -640,10 +676,10 @@ export function showReport(build = "?") {
       `the card: what each pass adds in ms, the median, and in how many of ${works.length} pictures`,
       ...[...costs].map(([name, list]) => [name, median(list), list.length]).sort((a, b) => b[1] - a[1]).slice(0, 10).map(([name, ms, times]) => `  ${ms.toFixed(1).padStart(5)} ${String(times).padStart(3)}  ${name}`),
       "",
-      ...first.lines(now),
+      ...first.lines(now, late),
       "",
       "longest gaps after the title: start, length, what filled it in ms",
-      ...(gaps.length ? gaps : ["none over 34 ms"]),
+      ...(gaps.length ? gaps : [`none over ${Math.round(late)} ms`]),
       ...(under.length ? ["under the title", ...under] : []),
       "",
       ...cardLines(card, context?.device),

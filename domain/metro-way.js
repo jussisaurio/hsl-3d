@@ -1,6 +1,6 @@
 import { belt, entrances } from "./station-entrances.js";
 import { stands } from "./indoors.js";
-import { toLocal, toWorld } from "./great-hall.js";
+import { toLocal, toWorld, well } from "./great-hall.js";
 
 // The way from the square to the metro platform of Rautatientori, in the local
 // metres of domain/great-hall.js: u east, w south, heights over the sea. Where the
@@ -37,7 +37,12 @@ export const lobbies = mouths.map((m) => {
   return { west: Math.min(a, b), east: Math.max(a, b), north: m.w - m.half, south: m.w + m.half, ceiling: tunnel + 3 };
 });
 export const necks = [{ west: -24.4, east: -19.1, north: lobbies[0].south, south: 6.4, ceiling: tunnel + 3 }, { west: 18.5, east: 24, north: lobbies[1].south, south: 6.4, ceiling: tunnel + 3 }];
+// Where the stairs from the great hall come out, see domain/hall-stairs.js.
+export const underHall = { west: well.west, east: well.east };
 export const passage = { west: -25.6, east: 24.6, north: 6.4, south: 12.2, ceiling: tunnel + 3 };
+// Past this line across the passage neither the square nor the great hall can be seen
+// any more, so nothing of the city is drawn.
+export const cityEnds = passage.north + 0.8;
 export const stair = { west: -16.6, east: -11.4, north: passage.south, south: 20.1, from: 13.6, steps: 10, tread: 0.34, drop: 17.2, ceiling: 2.2 };
 export const hall = { west: -59.6, east: -25.9, north: 23, south: 49.7, ceiling: 2.2 };
 export const deck = { west: hall.east, east: -11.4, north: stair.south, south: hall.south, ceiling: 2.2 };
@@ -48,6 +53,11 @@ export const rose = { u: -43.5, w: 36.3, radius: 5.2 };
 export const shaft = { north: 31.4, south: 39.7, middle: 35.55, spring: 2.25, rise: 1.45, door: 3.3 };
 // The house round the foot of the long escalators stands on the platform.
 export const house = { west: -99.1, east: -58.5, north: 29.05, south: 42.05, foot: -94.4, ceiling: platform + 3.2, front: 3.9, panes: [32.0, 39.1], doors: 5 };
+
+// Openings of the ring of passages round the compass level, see domain/station-tunnel.js:
+// from the deck to the north, to the west and to the south, from the passage into the
+// eastern arm, and in the hall's western wall.
+export const ringDoors = { north: [hall.east, -16.6], west: [deck.north, 21.6], south: [deck.west, deck.east], arm: [9.3, 13.3], hall: [[23.7, 25.9], [44.3, 46.5]] };
 
 // Escalators run west and down. Between the combs the steps are level for a while,
 // then fall by thirty degrees. `way` is 1 down, -1 up and 0 for a fixed stair.
@@ -112,7 +122,8 @@ export const doors = { open: false, way: undefined };
 const inner = areas.length;
 for (const [a, b] of doorways) add([house.west - 3, house.west + 1.2, a + clear, b - clear], level(platform), platform + 2.5);
 
-const posts = columns.places.map(([u, w]) => [u, w, columns.radius + 0.42]);
+// The columns, and the handrails of the western escalators, which reach out into the hall.
+const posts = [...columns.places.map(([u, w]) => [u, w, columns.radius + 0.42]), ...ringDoors.hall.flatMap(([n, s]) => [-0.59, 0.59].map((d) => [hall.west + 0.35, (n + s) / 2 + d, 0.42]))];
 const holds = ([west, east, north, south], u, w) => u >= west && u <= east && w >= north && w <= south;
 const head = 2.3;
 // What is underfoot for an eye at this height, and the highest free eye there.

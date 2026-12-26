@@ -4,10 +4,10 @@ import { roofStructure } from "./kaivokatu.js";
 import { daylight } from "./lighting.js";
 import { atmosphereGLSL } from "./look.js";
 import { skipInWater } from "./mirror-cull.js";
-import { hiddenFrom } from "./presentation/behind-houses.js";
 import { compactDevice } from "./device.js";
-import { farthest, kitRanges, kitRow, kitTexels, parts, reachGLSL, reachOf } from "./roof-kinds.js";
+import { farthest, kitRow, kitTexels, parts, reachGLSL, reachOf } from "./roof-kinds.js";
 import { sunUniforms, sunlightGLSL, invalidateSun } from "./sunlight.js";
+import { clipCopies } from "./survey-view.js";
 
 // Every piece of rooftop equipment is a box standing on its anchor. Its
 // kind chooses what is drawn on the faces. A camera sees three faces of a
@@ -173,50 +173,52 @@ const shader = {
 const fixed = new T.ShaderMaterial({ ...shader, defines: { FIXED: 1 } });
 export const kaivokatu = () => roofStructure(fixed);
 
-const cells = 8, slack = 24, sway = 0.12;
+const side = 76;
 const depthOnly = new T.MeshBasicMaterial({ colorWrite: false });
 
-// All pieces of a tile lie in one texture, ordered by the distance they are
-// seen from and then by cell. The draw lists only the slots near the camera, first those
-// ahead of it. The rest can still show in a shop window.
+// All pieces of a tile lie in one texture, plot by plot, and in a plot in the order
+// of how far they are seen. The list never changes: of every plot in the view
+// a picture draws the first few, up to those that have folded away. See clipCopies.
 export function mountRoofs(entry) {
   if (!entry.kits || entry.fittings) return;
   const kits = entry.kits, stride = kitTexels * 4, total = kits.reduce((sum, kit) => sum + kit.length, 0) / stride;
   entry.kits = null;
   if (!total) return;
   const bounds = entry.city.reduce((all, { geometry: g }) => all.union(g.boundingBox), new T.Box3());
-  const { min, max } = bounds, across = (max.x - min.x) / cells, down = (max.z - min.z) / cells;
-  const cell = (v, size) => Math.max(0, Math.min(cells - 1, Math.floor(v / size)));
-  const starts = new Uint32Array(kitRanges.length * cells * cells + 1), bins = new Uint16Array(total);
-  // What each cell holds: west, low, north, east, high, south.
-  const rooms = Array.from({ length: cells * cells }, () => [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity]);
-  let i = 0, solid = 0;
-  for (const kit of kits) for (let o = 0; o < kit.length; o += stride, i++) {
-    const w = Math.hypot(kit[o], kit[o + 1], kit[o + 2]), h = Math.hypot(kit[o + 4], kit[o + 5], kit[o + 6]);
-    const d = Math.hypot(kit[o + 8], kit[o + 9], kit[o + 10]), reach = reachOf(w, h, d, kit[o + 15]);
-    let k = kitRanges.length - 1;
-    while (k && reach > kitRanges[k]) k--;
-    bins[i] = (k * cells + cell(kit[o + 14] - min.z, down)) * cells + cell(kit[o + 12] - min.x, across);
-    starts[bins[i] + 1]++;
-    const room = rooms[bins[i] % (cells * cells)], [px, py, pz] = kit.subarray(o + 12, o + 15), half = Math.hypot(w, h, d) / 2;
-    [px - half, py - half, pz - half].forEach((v, e) => { room[e] = Math.min(room[e], v); });
-    [px + half, py + 2 * half, pz + half].forEach((v, e) => { room[e + 3] = Math.max(room[e + 3], v); });
-    if (Math.min(w, h, d) >= 0.5) solid++;
+  const { min, max } = bounds, across = Math.max(1, Math.ceil((max.x - min.x) / side)), down = Math.max(1, Math.ceil((max.z - min.z) / side));
+  const cell = (v, size) => Math.max(0, Math.min(size - 1, Math.floor(v / side)));
+  const kit = new Float32Array(total * stride), plot = new Uint16Array(total), reach = new Float32Array(total);
+  let i = 0;
+  for (const one of kits) { kit.set(one, i); i += one.length; }
+  const sizes = (o) => [0, 4, 8].map((n) => Math.hypot(kit[o + n], kit[o + n + 1], kit[o + n + 2]));
+  for (let o = i = 0; i < total; i++, o += stride) {
+    reach[i] = reachOf(...sizes(o), kit[o + 15]);
+    plot[i] = cell(kit[o + 14] - min.z, down) * across + cell(kit[o + 12] - min.x, across);
   }
-  for (let b = 1; b < starts.length; b++) starts[b] += starts[b - 1];
-  const next = starts.slice(), rows = Math.ceil((total * kitTexels) / kitRow), data = new Float32Array(kitRow * rows * 4);
-  const casters = new T.InstancedMesh(shell, depthOnly, solid), frame = casters.instanceMatrix.array;
-  i = 0;
-  let c = 0;
-  for (const kit of kits) for (let o = 0; o < kit.length; o += stride, i++) {
-    const to = next[bins[i]]++ * stride;
-    let thin = Infinity;
-    for (let n = 0; n < stride; n++) data[to + n] = kit[o + n];
-    for (let n = 0; n < 12; n += 4) thin = Math.min(thin, Math.hypot(kit[o + n], kit[o + n + 1], kit[o + n + 2]));
-    if (thin < 0.5) continue;
-    for (let n = 0; n < 16; n++) frame[c + n] = n % 4 < 3 ? kit[o + n] : n === 15 ? 1 : 0;
-    c += 16;
+  const order = Uint32Array.from(plot.keys()).sort((a, b) => plot[a] - plot[b] || reach[b] - reach[a]);
+  const rows = Math.ceil((total * kitTexels) / kitRow), data = new Float32Array(kitRow * rows * 4), reaches = new Float32Array(total);
+  // Where a plot begins, what it holds, and the same for those that throw a shadow.
+  const starts = [], boxes = [], wide = [], wideStarts = [], frame = [];
+  let now = -1;
+  for (let to = 0; to < total; to++) {
+    const from = order[to], o = from * stride, size = sizes(o), half = Math.hypot(...size) / 2;
+    if (plot[from] !== now) {
+      now = plot[from];
+      starts.push(to);
+      wideStarts.push(frame.length / 16);
+      boxes.push(Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity);
+    }
+    data.set(kit.subarray(o, o + stride), to * stride);
+    reaches[to] = reach[from];
+    const b = boxes.length - 6, [x, y, z] = kit.subarray(o + 12, o + 15);
+    [x - half, y - half, z - half].forEach((v, e) => { boxes[b + e] = Math.min(boxes[b + e], v); });
+    [x + half, y + 2 * half, z + half].forEach((v, e) => { boxes[b + 3 + e] = Math.max(boxes[b + 3 + e], v); });
+    if (Math.min(...size) >= 0.5) for (let n = 0; n < 16; n++) frame.push(n % 4 < 3 ? kit[o + n] : n === 15 ? 1 : 0);
   }
+  starts.push(total);
+  wideStarts.push(frame.length / 16);
+  const casters = new T.InstancedMesh(shell, depthOnly, frame.length / 16);
+  casters.instanceMatrix.array.set(frame);
   const texture = pictureOnly(new T.DataTexture(data, kitRow, rows, T.RGBAFormat, T.FloatType));
   texture.needsUpdate = true;
   shader.uniforms.keen.value = compactDevice() ? 0.7 : 1;
@@ -224,81 +226,42 @@ export function mountRoofs(entry) {
   const geometry = new T.InstancedBufferGeometry();
   geometry.setIndex(faces(...corner));
   for (const name of ["position", "normal"]) geometry.setAttribute(name, whole.attributes[name]);
-  const slots = new T.InstancedBufferAttribute(new Float32Array(total), 1).setUsage(T.DynamicDrawUsage);
-  geometry.setAttribute("slot", slots);
-  geometry.instanceCount = 0;
+  geometry.setAttribute("slot", new T.InstancedBufferAttribute(Float32Array.from(reaches.keys()), 1));
+  geometry.instanceCount = total;
   // Equipment stands a few metres above the surveyed roofs.
   geometry.boundingBox = bounds.clone().expandByVector(new T.Vector3(1, 6, 1));
   geometry.boundingSphere = geometry.boundingBox.getBoundingSphere(new T.Sphere());
-  const mesh = new T.Mesh(geometry, material);
+  const mesh = new T.Mesh(geometry, material), all = new Float32Array(boxes);
   mesh.name = "roofs";
   mesh.visible = false;
-  mesh.onBeforeRender = (renderer, scene, camera) => {
-    geometry.instanceCount = camera.isGlazingCamera ? entry.fittings.listed : entry.fittings.seen;
-  };
+  // How many of a plot stand open for an eye: its box is nearer than they reach.
+  clipCopies(mesh, starts, null, (k, eye) => {
+    const b = k * 6, away = Math.hypot(Math.max(all[b] - eye.x, eye.x - all[b + 3], 0), Math.max(all[b + 1] - eye.y, eye.y - all[b + 4], 0), Math.max(all[b + 2] - eye.z, eye.z - all[b + 5], 0));
+    let from = starts[k], to = starts[k + 1];
+    while (from < to) {
+      const middle = from + to >> 1;
+      if (reaches[middle] * shader.uniforms.keen.value > away - 0.1) from = middle + 1; else to = middle;
+    }
+    return from - starts[k];
+  })(all);
   // Only stacks, dormers and cabinets are wide enough for the shadow map.
   casters.boundingSphere = geometry.boundingSphere;
   casters.layers.set(1);
   casters.name = "roofs shadow";
+  if (casters.count) clipCopies(casters, wideStarts)(all);
   // They leave no colour, so in a mirror they would cut holes.
   skipInWater(casters);
-  entry.fittings = { mesh, casters, bounds, starts, slots, rooms, table: undefined, eye: new T.Vector3(Infinity, 0, 0), ahead: new T.Vector3(), wide: 0, seen: 0, listed: 0, across, down };
+  entry.fittings = { mesh, casters, bounds };
   entry.group.add(mesh, casters);
   invalidateSun(false, bounds);
 }
 
-const ahead = new T.Vector3();
 export function trimRoofs(entry, camera) {
-  const kit = entry.fittings;
-  if (!kit || !camera) return;
-  const { x, y, z } = camera.position, { eye, mesh, starts, slots, across, down } = kit, { min, max } = kit.bounds;
-  // The angle from the middle of the picture to its corner, with room for
-  // the border a night frame draws around it.
-  const p = camera.projectionMatrix.elements;
-  const wide = Math.atan(1.15 * Math.hypot((1 + Math.abs(p[8])) / p[0], (1 + Math.abs(p[9])) / p[5]));
-  camera.getWorldDirection(ahead);
-  const covered = hiddenFrom(camera.position);
-  if (covered?.table === kit.table && (x - eye.x) ** 2 + (y - eye.y) ** 2 + (z - eye.z) ** 2 < slack * slack &&
-    ahead.dot(kit.ahead) > Math.cos(sway) && Math.abs(wide - kit.wide) < 0.02) return;
-  kit.table = covered?.table;
-  eye.copy(camera.position);
-  kit.ahead.copy(ahead);
-  kit.wide = wide;
-  const { keen } = shader.uniforms, above = Math.max(0, y - max.y - 6), list = slots.array;
-  const beside = (v, from, size) => Math.max(0, from - 1 - v, v - from - size - 1);
-  const tall = (max.y + 7 - min.y) / 2, radius = Math.hypot(across / 2 + 1, tall, down / 2 + 1) + slack, dy = min.y + tall - y;
-  // Behind houses is as good as out of the view, for a pane may show it.
-  const unseen = kit.rooms.map(([a, b, c, d, e, f]) => !!covered && a < d && covered((a + d) / 2, (c + f) / 2, b, e, (d - a) / 2, (f - c) / 2));
-  let count = 0;
-  for (const behind of [false, true]) {
-    if (behind) kit.seen = count;
-    for (let row = 0; row < cells; row++) {
-      const north = min.z + row * down, dz = beside(z, north, down);
-      for (let column = 0; column < cells; column++) {
-        const west = min.x + column * across;
-        const range = Math.hypot(beside(x, west, across), above, dz) - slack;
-        if (range > keen.value * farthest) continue;
-        const cx = west + across / 2 - x, cz = north + down / 2 - z, away = Math.hypot(cx, dy, cz);
-        const hidden = unseen[row * cells + column] || away > radius && Math.acos((cx * ahead.x + dy * ahead.y + cz * ahead.z) / away) >
-          wide + sway + 0.03 + Math.asin(radius / away);
-        if (hidden !== behind) continue;
-        for (let k = 0; k < kitRanges.length; k++) {
-          if (range > keen.value * (k ? kitRanges[k - 1] : farthest)) break;
-          const bin = (k * cells + row) * cells + column;
-          for (let slot = starts[bin]; slot < starts[bin + 1]; slot++) list[count++] = slot;
-        }
-      }
-    }
-  }
-  kit.listed = count;
-  mesh.geometry.instanceCount = kit.seen;
-  mesh.visible = count > 0;
+  if (!entry.fittings || !camera) return;
+  const { mesh, casters, bounds } = entry.fittings, away = bounds.distanceToPoint(camera.position);
+  mesh.visible = away < shader.uniforms.keen.value * farthest + 8;
   // A stack is narrower than a texel of the wide shadow map.
-  kit.casters.visible = kit.bounds.distanceToPoint(eye) < 600;
-  if (!count) return;
-  slots.clearUpdateRanges();
-  slots.addUpdateRange(0, count);
-  slots.needsUpdate = true;
+  casters.visible = away < 600;
 }
 
 export function disposeRoofs(entry) {
