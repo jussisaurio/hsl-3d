@@ -1,6 +1,5 @@
 import { trafficRoutes } from "../tools/traffic-files.js";
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
 import { test } from "node:test";
 import { streetTraffic } from "../application/street-traffic.js";
 import { roadLevel, taxiLevel } from "../crowd-hours.js";

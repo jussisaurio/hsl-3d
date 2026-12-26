@@ -1,6 +1,5 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import { sample, interpolate } from "../timeline.js";
 import { drive, fleetOf, pose, recording } from "../tools/glide-check.js";
 

@@ -18,7 +18,8 @@ const words = (...args) => String(git(...args)).trim();
 
 // What the handle takes from main.js. tests/stage.test.js says when a name is gone.
 export const borrowed = ["renderer", "scene", "camera", "mapView", "nextQuality", "wake", "transit", "x", "z", "dist", "targetDist", "el", "yaw",
-  "roofAt", "surfaceAt", "topAt", "nearbyObstacles", "streetPending", "renderCity", "compileCity", "skyClock", "mapFocus", "raceStreetReady", "steer"];
+  "roofAt", "surfaceAt", "topAt", "nearbyObstacles", "streetPending", "renderCity", "compileCity", "skyClock", "mapFocus", "raceStreetReady", "steer",
+  "board", "weather", "goToPlace", "below", "session"];
 const handle = (field) => `
 import { labSeek } from "./feed.js";
 ${field ? 'import { lightField as labField } from "./light-field.js";' : "const labField = null;"}
@@ -55,6 +56,30 @@ if (window.LAB) Object.assign(window.LAB, {
         return at;
       };
     });
+  },
+  // What a visitor can do for the first time, for tools/first-turns-check.js.
+  turn: {
+    to: (...place) => goToPlace(...place),
+    async sight(tour, id) {
+      const { preset, focusPlace } = await import("./places.js");
+      focusPlace(preset({ tour, id }, mapView.width, mapView.height), goToPlace);
+    },
+    light: (time) => { skyClock.set(time); wake(); },
+    async air(kind) { const { weatherWithBadge } = await import("./weather-link.js"); weather(weatherWithBadge).select(kind); wake(); },
+    // A vehicle of this kind that a map would offer, on rails in the open for the metro, or in the rock.
+    // The recording runs in a loop, and not every kind is in all of it.
+    async ride(mode, below = false) {
+      let one;
+      for (let i = 0; i < 100 && !(one = this.nearest(mode, below)); i++) await new Promise((done) => setTimeout(done, 300));
+      return !!one && board(one, "direct") !== false;
+    },
+    nearest(mode, below) {
+      return transit.current.vehicles.filter((v) => v.mode === mode && (mode !== "metro" || (v.surfaced ?? !below) && !!v.below === below))
+        .sort((a, b) => Math.hypot(a.x - x, a.z - z) - Math.hypot(b.x - x, b.z - z))[0];
+    },
+    leave: () => { document.querySelector("#ride-leave").click(); wake(); },
+    steer: (mode) => { steer(mode); wake(); },
+    get state() { return { deep: below.deep, aboard: session.inside ? session.mode : null, walking: !!session.walking, distance: dist, quality: mapView.quality }; },
   },
   // A program that takes long to link changes no count, but its objects are missing.
   // WebGPU leaves out what has no pipeline yet, and counts it.
@@ -107,7 +132,7 @@ export const memories = {
   "simulation/cabin-sway.js": ["function rest() {", "  way = 0;"],
   "simulation/body-lean.js": ["s.pace = s.turn = s.pitch = s.low.speed = 0;", "  s.way = 0;"],
   "application/street-traffic.js": ["export function streetTraffic(cars, loadPrediction) {", "globalThis.LAB?.remember(cars);"],
-  "simulation/cyclists.js": ["export function createCyclists(paths) {", "globalThis.LAB?.remember(paths.flatMap(({ riders }) => riders));"],
+  "simulation/cyclists.js": ["export function createCyclists(paths, around = neighbours) {", "globalThis.LAB?.remember(paths.flatMap(({ riders }) => riders));"],
   "simulation/pedestrian-state.js": ["export function pedestrian(p) {", "const made = shape(p);\n  globalThis.LAB?.remember([made], true);\n  return made;\n}\nfunction shape(p) {"],
 };
 export const hooks = (root) => ({

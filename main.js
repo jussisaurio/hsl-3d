@@ -1122,7 +1122,7 @@ shuffle.prepend(createElement(Shuffle));
 function readyToBoard(v) {
   const profile = vehicleProfiles[v.mode];
   return interiorReady(profile, models.cabinLinked(v.mode)) &&
-    (profile.deck || !streetPending(v.x, v.z));
+    (profile.deck ? models.deckReady(v.mode) : !streetPending(v.x, v.z));
 }
 const backLive = $("#back-live");
 backLive.onclick = () => {
@@ -1281,7 +1281,7 @@ const models = fleet({
   ready: () => wake(),
 });
 const street = {};
-let resting = false;
+let resting = false, seatedBefore = false;
 // The moving stair under a walker, as metres a second.
 const stairs = () => session.walking && !sprint ? carried(x, z, camera.position.y) : undefined;
 function requestedRate(now) {
@@ -1420,10 +1420,11 @@ function frame(now, elapsed, targetRate, rate) {
   }
   // Compose above the vehicle panel without moving the tracked ground point.
   // A film can sit in a vehicle as well. Nobody has chosen that one.
-  const { aboard } = mapFocus.film ?? {}, carriage = aboard && vehicles.find(({ id }) => id === aboard), rider = carriage || v;
+  const seat = mapFocus.film?.aboard, carriage = seat && vehicles.find(({ id }) => id === seat), rider = carriage || v;
   const mount = carriage ? activeMount(rideView(carriage.mode, "passenger"), 0, models.cabinLinked(carriage.mode)) :
     activeMount(ride, dist, session.inside && v && models.cabinLinked(v.mode));
-  const seated = !!mount?.interior;
+  const seated = !!mount?.interior, aboard = seated || seatedBefore;
+  seatedBefore = seated;
   document.body.classList.toggle("coming", !seated && session.inside);
   if (session.walking) {
     const landing = walkLanding(x, z, walkRoof, freeCameraGround, camera.position.y);
@@ -1566,9 +1567,14 @@ function frame(now, elapsed, targetRate, rate) {
   // @ride fleet-ready
   monitor?.mark('fleet');
   if (!trackingShip) sea.update(now, vehicles, online, regional, x, z);
+  const between = !regional && aboard && motion?.waiting;
   if (regional) {
     activeWeather?.update(now, { online, regional });
     atlas.draw(x, z, yaw, w, h);
+  } else if (between) {
+    // The camera still sits in the old seat, but the ride is the new one already. The
+    // last picture stays instead of a bare shell.
+    forwardCrowd();
   } else if (below.deep) {
     if (city) rehearseCity(renderer, [scene, terrainLayer], camera);
     // Its people may still be counted for a pane of the street.
@@ -1615,8 +1621,9 @@ function frame(now, elapsed, targetRate, rate) {
       activeWeather?.hide();
     }
   }
-  const rendered = afterRender;
-  afterRender = undefined;
+  // A postcard needs a picture that was drawn just now.
+  const rendered = between ? undefined : afterRender;
+  if (!between) afterRender = undefined;
   rendered?.();
   cameraInput.endFrame();
   // @ride rendered
@@ -1709,7 +1716,7 @@ function startMap(restore) {
     if (!navigator.webdriver || query.has("motion"))
       import("./presentation/camera-motion.js").then(({ cameraMotion }) => {
         motion = cameraMotion({
-          camera, canvas, orbit, gestures, mapFocus, input: cameraInput, session, move: stepAway, zoomWork, roof: roofAt, ground: freeCameraGround,
+          camera, canvas, orbit, gestures, mapFocus, input: cameraInput, session, move: stepAway, zoomWork, roof: roofAt, ground: freeCameraGround, land: heightAt,
         });
       }).catch(console.warn);
     prepareAssets();

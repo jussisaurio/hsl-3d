@@ -8,6 +8,7 @@ const tag = /[ \t]*<(?:script type="module"|link rel="modulepreload")[^>]*>(?:<\
 
 // `first` are modules that should run before those the page names itself.
 // `build` is what the report calls this version.
+// The report counts what is made on the card, so the card opens only when it is there.
 export function gatePage(html, { start, report, first = [], build = "" }) {
   const modules = [...first], ahead = [];
   const plain = html.replace(tag, (text) => {
@@ -25,11 +26,12 @@ export function gatePage(html, { start, report, first = [], build = "" }) {
       {
         const add=(tag,more)=>document.body.append(Object.assign(document.createElement(tag),{crossOrigin:"",...more}));
         const run=()=>{for(const src of ${JSON.stringify(modules)})add("script",{type:"module",async:false,src})};
-        if(globalThis.hslFaults)import(${JSON.stringify(report)}).then(({showReport})=>showReport(${JSON.stringify(build)}));
+        const told=globalThis.hslFaults&&import(${JSON.stringify(report)}).then(({showReport})=>showReport(${JSON.stringify(build)})).catch(console.error);
         hslCard.then(card=>{
           if(!card)return;
           for(const href of ${JSON.stringify(ahead)})add("link",{rel:"modulepreload",href});
-          return import(${JSON.stringify(start)}).then(({begin})=>begin()).then(run);
+          const go=()=>import(${JSON.stringify(start)}).then(({begin})=>begin()).then(run);
+          return told?told.then(go):go();
         });
       }
     </script>

@@ -35,9 +35,7 @@ When ready to modify the app, set D and WALL_WORK as above and run
 
 ```sh
 node "$D/validate.mjs" --all --install
-node tests/native-walls.test.js
 npm run build:pages
-node tests/native-walls.test.js --pages
 ```
 
 The installer validates all pages before writing the 10 images and the two manifests public/city/walls/blocks.json and block-pages.json. It checks the input geometry hash, WebP dimensions, UV bounds, triangle ownership in the compiled layouts, including compact indexed vertex sharing, and rejects partial replacements.
