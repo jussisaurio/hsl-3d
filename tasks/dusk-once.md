@@ -1,5 +1,5 @@
 # At dusk each material is worked out once and only lit twice
-status: active
+status: review
 priority: high
 area: graphics
 branch: r8/dusk-once
@@ -34,7 +34,8 @@ Notes:
 - When one of the two left early, the rest was first copied for each. The ground stayed at 51 to 65 % that way.
 - Old and new differ in one thing on purpose: the night used to begin with what the day had left in global variables that nobody sets anew. Now both begin with the same values.
 - Pictures: two pages never stand at quite the same instant, a car is always some centimetres further. So one page draws one frozen moment with the old programs, with the new ones and with the old ones again. A first try drew nothing after the switch and reported no difference at all. A counter and a wrong program that has to show (day and night mixed 0.02 off) found that. The bounced light gathers from the picture and drifts from one drawing to the next (a market stall by up to 127 of 255), so the exact comparison runs with `?no-bounce`: old against old is then the same to the last bit.
-- The table of shaders grew from 361 to 581 KB with gzip, because dusk shares less text with the day. So `build-pages.js` cuts it in two (`splitWords`): 344 KB for everybody, less than before, and 287 KB that are fetched when the first program of dusk is asked for. A phone by day never asks. A computer builds "the other light" at rest (`workAhead` in main.js) and fetches it then, long after the opening.
+- The table of shaders grew from 361 to 581 KB with gzip, because dusk shares less text with the day. So `build-pages.js` cuts it in two (`splitWords`): 344 KB for everybody, less than before, and 287 KB that are fetched when the first program of dusk is asked for. Neither is in the opening script. In four visits to the built pages a phone by day never asked for it, and a computer by day did after 10.7 s, because it builds "the other light" at rest (`workAhead` in main.js). At dusk both fetch it within 0.3 s. No program was missing in the table and none failed.
+- Open: whether a computer by day should build dusk ahead at all. Without it the 287 KB would wait until the evening, and the change of light would then have to build its programs while somebody looks.
 - Names that count through the whole program made the table worse, so a copy is called after what it is for.
 - The page translates a program itself when it cannot wait. That one still runs twice: same picture, dearer.
 - Not tried: asking `exposureAt` only by day in walls and roofs, as other materials do. Whether the driver already leaves it out at night is not known.
