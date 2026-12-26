@@ -11,7 +11,6 @@ import { sunUniforms, sunlightGLSL } from "./sunlight.js";
 // The lamps of squares, pedestrian streets and platforms close up. streets.js
 // says which of them stand in reach, draws their halos and lights the ground.
 const most = 400;
-export const mastRange = 480;
 // How far a round part of six sides may lie from the same with ten, in metres, and in pixels.
 const off = 0.039, unseen = 1 / 3;
 // Hundreds of them stand in reach, 90,000 triangles in all. From above a phone draws

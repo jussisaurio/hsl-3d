@@ -21,7 +21,7 @@ const starts = Float32Array.from({ length: rings + 1 }, (_, i) => nearest * rati
 const counts = Int32Array.from({ length: rings }, (_, i) => 2 ** Math.max(6, Math.ceil(Math.log2(Math.PI * starts[i + 1]))));
 const offsets = new Int32Array(rings + 1);
 for (let i = 0; i < rings; i++) offsets[i + 1] = offsets[i] + counts[i];
-export const tableSize = offsets[rings], farthest = starts[rings];
+export const tableSize = offsets[rings];
 const ringAt = (d) => {
   let ring = Math.min(rings - 1, Math.max(0, Math.floor(Math.log(d / nearest) / Math.log(ratio))));
   // Rounded numbers must not choose a ring that begins behind the thing.

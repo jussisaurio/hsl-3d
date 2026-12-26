@@ -21,7 +21,7 @@ const chamber = turned([[-12.7, -16.1], [-13.8, -22.9], [-10.2, -23.7], [-10, -2
 const slope = (x) => 27.7 + 0.35 * x;
 
 export function finlandiaModel(kit) {
-  const { detail, box, skin, sweep } = kit, { side, walls, cap, band } = massing(kit);
+  const { detail, box, sweep } = kit, { side, walls, cap, band } = massing(kit);
   const crown = (points, y) => { band(points, y - 0.55, 0.75, 0.16, plain); };
 
   // The long front to the bay: a dark, recessed street floor on pillars, a

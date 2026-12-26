@@ -40,7 +40,8 @@ import { atmosphereGLSL, waveTime } from "./look.js";
 import { vehicleEnvironment } from "./vehicle-reflections.js";
 import { routeCode, digitSurface, signShader, nearbySigns, selectedSign } from "./presentation/vehicle-signs.js";
 import { onDemand } from "./application/on-demand.js";
-import { linkCity, compileCity, sceneSize } from "./optics.js";
+import { compileCity, sceneSize } from "./optics.js";
+import { linkWhole } from "./presentation/link-whole.js";
 import { sunUniforms, sunlightGLSL } from "./sunlight.js";
 import { heightAt, roadAlong } from "./terrain.js";
 import { daylight, lampsLit, skyEpoch } from "./lighting.js";
@@ -1155,7 +1156,7 @@ export function fleet({ scene, renderer, card, receiveCrowd, receiveCars, doors,
   const signs = nearbySigns();
   paintShader.uniforms.nearbyDisplay = { value: signs.texture };
   const camera = new T.OrthographicCamera();
-  const link = staging => linkCity(renderer, staging, camera, quality(), scene);
+  const link = staging => linkWhole(renderer, staging, camera, quality(), scene);
   const batches = fleetBatches({
     scene, furnish: () => interior?.furnish, link,
     paint(mode, near) {
@@ -1473,6 +1474,7 @@ export function fleet({ scene, renderer, card, receiveCrowd, receiveCars, doors,
     draw,
     mirror: view => mirrorFleet(batches, view),
     cabinLinked,
+    deckReady: batches.deckReady,
     lean: (camera, now) => interior?.lean(camera, now),
     // Link signed exteriors alongside the skyline.
     prepareOpening() {

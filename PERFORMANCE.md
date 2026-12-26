@@ -1,6 +1,6 @@
 # Performance checks
 
-The client no longer draws survey photographs. The WebGPU experiment and the detail page decoder below were removed with them. Check out commit b89aaf68 to repeat those measurements. `node tools/scene-cost.js` prints what each system costs today.
+The client no longer draws survey photographs. What was learned from them is in the [last section](#what-drawing-with-photographs-taught). `node tools/scene-cost.js` prints what each system costs today.
 
 Run `npm run perf:gate` with desktop Chrome on the reference Mac, hardware acceleration enabled, a quiet machine and a 60 Hz browser animation clock. Allow a few minutes. Deployments do not run it. Run it before merging changes to rendering, shaders or frame scheduling. This builds the production app, checks the budget assertions themselves, drives two off-centre trackpad runs and measures wake-up, idle and sustained panning. A separate 180-frame regional pan checks the dense transit overlay with MapLibre active. A nonzero exit means the run failed. A missing GPU timer, browser error, incomplete trace, frozen pinch or lower resolution fails the run. The script does not reset thresholds automatically. Diagnose the trace before changing a limit.
 
@@ -11,17 +11,17 @@ Use the same display and power settings for comparisons. The throttled preset re
 Each line leads to its sections, new and old. The numbers are those of the day they were measured, and most sections were written while the city was drawn with WebGL: take the method, not the milliseconds.
 
 - **Measure and release:** [Which tool answers which question](#which-tool-answers-which-question), [Release timing confirmation](#release-timing-confirmation), [What fails the run](#what-fails-the-run), [Finding an expensive pass](#finding-an-expensive-pass), [Calls and loops in large shaders](#calls-and-loops-in-large-shaders), [Release verification](#release-verification), [Rendering quality under a browser refresh cap](#rendering-quality-under-a-browser-refresh-cap), [Desktop camera stops and GPU stage measurements](#desktop-camera-stops-and-gpu-stage-measurements), [GPU performance states and estimated energy](#gpu-performance-states-and-estimated-energy), [Diagnosing desktop GPU timing failures](#diagnosing-desktop-gpu-timing-failures), [Comparing packaged ride builds](#comparing-packaged-ride-builds), [Paired trackpad power diagnostics](#paired-trackpad-power-diagnostics), [Street timing repeatability on 2be891f](#street-timing-repeatability-on-2be891f)
-- **The first minute and loading:** [First pan after opening the map](#first-pan-after-opening-the-map), [Mobile loading during a drag](#mobile-loading-during-a-drag), [Lossless replay and loading input](#lossless-replay-and-loading-input), [First street activation](#first-street-activation), [Main-thread task attribution during mobile loading](#main-thread-task-attribution-during-mobile-loading), [Lossless atlas prediction](#lossless-atlas-prediction), [Reload contention and first-visit caching](#reload-contention-and-first-visit-caching), [Close-up asset lookup and bookshop loading](#close-up-asset-lookup-and-bookshop-loading), [Touch delivery while loading at 30 Hz](#touch-delivery-while-loading-at-30-hz), [Offline municipal scene compilation](#offline-municipal-scene-compilation), [Compiled municipal base geometry](#compiled-municipal-base-geometry), [Municipal worker scratch space](#municipal-worker-scratch-space), [Route geometry and startup index](#route-geometry-and-startup-index), [Live worker startup cost](#live-worker-startup-cost), [Compiled map layers and packaged gesture replay](#compiled-map-layers-and-packaged-gesture-replay), [Every program under the title](#every-program-under-the-title), [Return visits](#return-visits), [Repeat navigation after the compression change](#repeat-navigation-after-the-compression-change), [Shared Pages geometry modules](#shared-pages-geometry-modules)
+- **The first minute and loading:** [First pan after opening the map](#first-pan-after-opening-the-map), [Mobile loading during a drag](#mobile-loading-during-a-drag), [Lossless replay and loading input](#lossless-replay-and-loading-input), [First street activation](#first-street-activation), [Main-thread task attribution during mobile loading](#main-thread-task-attribution-during-mobile-loading), [Lossless atlas prediction](#lossless-atlas-prediction), [Reload contention and first-visit caching](#reload-contention-and-first-visit-caching), [Close-up asset lookup and bookshop loading](#close-up-asset-lookup-and-bookshop-loading), [Touch delivery while loading at 30 Hz](#touch-delivery-while-loading-at-30-hz), [Compiled municipal base geometry](#compiled-municipal-base-geometry), [Municipal worker scratch space](#municipal-worker-scratch-space), [Route geometry and startup index](#route-geometry-and-startup-index), [Live worker startup cost](#live-worker-startup-cost), [Compiled map layers and packaged gesture replay](#compiled-map-layers-and-packaged-gesture-replay), [Every program under the title](#every-program-under-the-title), [Return visits](#return-visits), [Repeat navigation after the compression change](#repeat-navigation-after-the-compression-change), [Shared Pages geometry modules](#shared-pages-geometry-modules)
 - **The finished picture:** [The image in the resolution of the screen](#the-image-in-the-resolution-of-the-screen), [Desktop canvas multisampling](#desktop-canvas-multisampling), [Native-spacing desktop pan captures](#native-spacing-desktop-pan-captures), [Phones with the passes of a desktop](#phones-with-the-passes-of-a-desktop), [The sea at the coast and over the harbour](#the-sea-at-the-coast-and-over-the-harbour), [Clouds with volume](#clouds-with-volume), [Incremental sunlight depth rendering](#incremental-sunlight-depth-rendering), [Compact aerial shadow reuse](#compact-aerial-shadow-reuse), [Compact daylight cache dimensions](#compact-daylight-cache-dimensions)
 - **Day, night and dusk:** [Switching between night and day](#switching-between-night-and-day), [Slow night pinches](#slow-night-pinches), [Night aerial panning](#night-aerial-panning), [Desktop night pan](#desktop-night-pan), [Daylight terrain program](#daylight-terrain-program), [Night contact shading and first boarding](#night-contact-shading-and-first-boarding)
 - **Streets, ground and lamps:** [Street geometry](#street-geometry), [Sustained street movement](#sustained-street-movement), [Roof queries and allocation sampling](#roof-queries-and-allocation-sampling), [Street lamp transforms](#street-lamp-transforms), [Road mesh construction during travel](#road-mesh-construction-during-travel), [Ground page streaming](#ground-page-streaming), [Local terrain submission](#local-terrain-submission), [A city at rest](#a-city-at-rest), [Stationary street scenery on single-sample devices](#stationary-street-scenery-on-single-sample-devices), [Traffic at 60 FPS over cached scenery](#traffic-at-60-fps-over-cached-scenery)
-- **Houses, stations and landmarks:** [Forecourt reflections](#forecourt-reflections), [Repeated trips and façade memory](#repeated-trips-and-façade-memory), [Short references in municipal geometry](#short-references-in-municipal-geometry), [Central Station material and UV storage](#central-station-material-and-uv-storage), [Central Station tower and cathedral material storage](#central-station-tower-and-cathedral-material-storage), [Street-level wall visibility](#street-level-wall-visibility), [Road and station batches](#road-and-station-batches), [Central Station assembly](#central-station-assembly), [One list for all levels of the trees](#one-list-for-all-levels-of-the-trees), [Raster cost and station terrain](#raster-cost-and-station-terrain), [Distant buildings on compact devices](#distant-buildings-on-compact-devices), [Shorter gaps in multi-draw city geometry](#shorter-gaps-in-multi-draw-city-geometry), [First distant ferry during a street pan](#first-distant-ferry-during-a-street-pan), [Removing periodic skips at native refresh](#removing-periodic-skips-at-native-refresh), [Street allocation and program setup at Central Station](#street-allocation-and-program-setup-at-central-station), [Harbour and fleet preparation during a drag](#harbour-and-fleet-preparation-during-a-drag), [Harbour worker peak storage](#harbour-worker-peak-storage), [Station and window visibility experiment](#station-and-window-visibility-experiment), [Tree visibility and buffer reuse](#tree-visibility-and-buffer-reuse), [Opening pan and high-altitude building shaders](#opening-pan-and-high-altitude-building-shaders), [Building depth prepass](#building-depth-prepass)
-- **Rides, vehicles and stops:** [Surprise Ride](#surprise-ride), [Regional map and 3D handoff](#regional-map-and-3d-handoff), [Repeated travel and regional terrain storage](#repeated-travel-and-regional-terrain-storage), [First two ride frames](#first-two-ride-frames), [Empty vehicle batches](#empty-vehicle-batches), [Stop uploads on boarding](#stop-uploads-on-boarding), [Ride submission timing and night lighting](#ride-submission-timing-and-night-lighting), [Background regional rendering during boarding](#background-regional-rendering-during-boarding), [Vehicle submissions in street reflections](#vehicle-submissions-in-street-reflections), [Vehicle model construction](#vehicle-model-construction), [Per-frame rail matching](#per-frame-rail-matching), [Ride startup and stalls](#ride-startup-and-stalls), [Ride GPU diagnostics and visibility](#ride-gpu-diagnostics-and-visibility), [Bus and tram cabin visibility](#bus-and-tram-cabin-visibility), [Indexed street signals](#indexed-street-signals), [Whole-frame GPU comparisons on a moving ride](#whole-frame-gpu-comparisons-on-a-moving-ride), [Desktop tree submission during rides](#desktop-tree-submission-during-rides), [Moving aerial traffic and static tile transforms](#moving-aerial-traffic-and-static-tile-transforms), [Avoid empty render submissions](#avoid-empty-render-submissions), [Reuse identical survey transforms and remove redundant clipping planes](#reuse-identical-survey-transforms-and-remove-redundant-clipping-planes), [Window reflection branch visibility](#window-reflection-branch-visibility), [Night boarding trace](#night-boarding-trace), [Stop signs during ride changes](#stop-signs-during-ride-changes), [Matched ride rendering and energy](#matched-ride-rendering-and-energy), [Cold electronic stop panels](#cold-electronic-stop-panels), [Buffered ride prediction](#buffered-ride-prediction), [Ride exception for short multi-draw gaps](#ride-exception-for-short-multi-draw-gaps), [Sustained Bus 67 replay on the Pages build](#sustained-bus-67-replay-on-the-pages-build), [Ride shader readiness](#ride-shader-readiness)
+- **Houses, stations and landmarks:** [Forecourt reflections](#forecourt-reflections), [Repeated trips and façade memory](#repeated-trips-and-façade-memory), [Short references in municipal geometry](#short-references-in-municipal-geometry), [Central Station material and UV storage](#central-station-material-and-uv-storage), [Central Station tower and cathedral material storage](#central-station-tower-and-cathedral-material-storage), [Road and station batches](#road-and-station-batches), [Central Station assembly](#central-station-assembly), [One list for all levels of the trees](#one-list-for-all-levels-of-the-trees), [Raster cost and station terrain](#raster-cost-and-station-terrain), [Distant buildings on compact devices](#distant-buildings-on-compact-devices), [Shorter gaps in multi-draw city geometry](#shorter-gaps-in-multi-draw-city-geometry), [First distant ferry during a street pan](#first-distant-ferry-during-a-street-pan), [Removing periodic skips at native refresh](#removing-periodic-skips-at-native-refresh), [Street allocation and program setup at Central Station](#street-allocation-and-program-setup-at-central-station), [Harbour and fleet preparation during a drag](#harbour-and-fleet-preparation-during-a-drag), [Harbour worker peak storage](#harbour-worker-peak-storage), [Station and window visibility experiment](#station-and-window-visibility-experiment), [Tree visibility and buffer reuse](#tree-visibility-and-buffer-reuse), [Opening pan and high-altitude building shaders](#opening-pan-and-high-altitude-building-shaders), [Building depth prepass](#building-depth-prepass), [Survey visibility during movement](#survey-visibility-during-movement), [Survey plane order during camera motion](#survey-plane-order-during-camera-motion)
+- **Rides, vehicles and stops:** [Surprise Ride](#surprise-ride), [Regional map and 3D handoff](#regional-map-and-3d-handoff), [Repeated travel and regional terrain storage](#repeated-travel-and-regional-terrain-storage), [First two ride frames](#first-two-ride-frames), [Empty vehicle batches](#empty-vehicle-batches), [Stop uploads on boarding](#stop-uploads-on-boarding), [Ride submission timing and night lighting](#ride-submission-timing-and-night-lighting), [Background regional rendering during boarding](#background-regional-rendering-during-boarding), [Vehicle submissions in street reflections](#vehicle-submissions-in-street-reflections), [Vehicle model construction](#vehicle-model-construction), [Per-frame rail matching](#per-frame-rail-matching), [Ride startup and stalls](#ride-startup-and-stalls), [Ride GPU diagnostics and visibility](#ride-gpu-diagnostics-and-visibility), [Bus and tram cabin visibility](#bus-and-tram-cabin-visibility), [Indexed street signals](#indexed-street-signals), [Whole-frame GPU comparisons on a moving ride](#whole-frame-gpu-comparisons-on-a-moving-ride), [Desktop tree submission during rides](#desktop-tree-submission-during-rides), [Moving aerial traffic and static tile transforms](#moving-aerial-traffic-and-static-tile-transforms), [Avoid empty render submissions](#avoid-empty-render-submissions), [Reuse identical survey transforms and remove redundant clipping planes](#reuse-identical-survey-transforms-and-remove-redundant-clipping-planes), [Window reflection branch visibility](#window-reflection-branch-visibility), [Night boarding trace](#night-boarding-trace), [Stop signs during ride changes](#stop-signs-during-ride-changes), [Matched ride rendering and energy](#matched-ride-rendering-and-energy), [Cold electronic stop panels](#cold-electronic-stop-panels), [Ride exception for short multi-draw gaps](#ride-exception-for-short-multi-draw-gaps), [Sustained Bus 67 replay on the Pages build](#sustained-bus-67-replay-on-the-pages-build), [Ride shader readiness](#ride-shader-readiness)
 - **People and traffic:** [Portrait street geometry and pedestrian animation](#portrait-street-geometry-and-pedestrian-animation), [Pedestrian terrain sampling and garbage collection](#pedestrian-terrain-sampling-and-garbage-collection), [Street pan and pedestrian ground queries](#street-pan-and-pedestrian-ground-queries), [Predicting road traffic at idle](#predicting-road-traffic-at-idle), [Close pedestrian geometry](#close-pedestrian-geometry), [Interleaved pedestrian draws](#interleaved-pedestrian-draws)
 - **Maps, routes and labels:** [Selected route overlay](#selected-route-overlay), [Route paint and forecourt replay on f7cf3a0](#route-paint-and-forecourt-replay-on-f7cf3a0), [Regional marker experiments](#regional-marker-experiments), [Regional label connectors](#regional-label-connectors)
-- **Touch, trackpad and zoom:** [Repeated zoom experiment](#repeated-zoom-experiment), [Station staging during mobile panning](#station-staging-during-mobile-panning), [Trackpad camera response](#trackpad-camera-response), [Host cadence and mobile WebKit](#host-cadence-and-mobile-webkit), [Touch input cadence control](#touch-input-cadence-control), [Predicting municipal detail requests](#predicting-municipal-detail-requests), [Geometry and GPU utilization during gestures](#geometry-and-gpu-utilization-during-gestures), [Settled compact aerial views](#settled-compact-aerial-views), [Prediction during continuous camera movement](#prediction-during-continuous-camera-movement), [Forecasting a Fly descent](#forecasting-a-fly-descent), [Faster manual flight](#faster-manual-flight)
+- **Touch, trackpad and zoom:** [Repeated zoom experiment](#repeated-zoom-experiment), [Station staging during mobile panning](#station-staging-during-mobile-panning), [Trackpad camera response](#trackpad-camera-response), [Host cadence and mobile WebKit](#host-cadence-and-mobile-webkit), [Touch input cadence control](#touch-input-cadence-control), [Geometry and GPU utilization during gestures](#geometry-and-gpu-utilization-during-gestures), [Settled compact aerial views](#settled-compact-aerial-views), [Faster manual flight](#faster-manual-flight)
 - **Energy, heat and idle:** [Live feed and idle cost](#live-feed-and-idle-cost), [Sustained energy and thermal measurements](#sustained-energy-and-thermal-measurements), [Host GPU utilization during rides](#host-gpu-utilization-during-rides), [Diagnosing skipped animation frames](#diagnosing-skipped-animation-frames), [Sustained GPU workload](#sustained-gpu-workload), [Isolating GPU costs during sustained street movement](#isolating-gpu-costs-during-sustained-street-movement), [Primary raster cost and progressive pedestrian geometry](#primary-raster-cost-and-progressive-pedestrian-geometry), [Street GPU cost and distance-based survey shading](#street-gpu-cost-and-distance-based-survey-shading), [Idle cost of packaged scenes](#idle-cost-of-packaged-scenes), [Street replay at comparable GPU clock states](#street-replay-at-comparable-gpu-clock-states)
-- **History**, about drawing with survey photographs and an earlier trial of WebGPU, both gone: [Survey visibility during movement](#survey-visibility-during-movement), [WebGPU survey culling](#webgpu-survey-culling), [Batched survey visibility](#batched-survey-visibility), [Survey plane order during camera motion](#survey-plane-order-during-camera-motion), [Compact survey shading](#compact-survey-shading), [WebGPU detail streaming and stable survey indices](#webgpu-detail-streaming-and-stable-survey-indices), [WebGL survey detail without index rewrites](#webgl-survey-detail-without-index-rewrites), [Reserving WebGPU draws while requests are in flight](#reserving-webgpu-draws-while-requests-are-in-flight), [Reusing WebGPU visibility across moving frames](#reusing-webgpu-visibility-across-moving-frames), [Captured ride cameras and visibility costs](#captured-ride-cameras-and-visibility-costs), [Throttled 3D handoff costs](#throttled-3d-handoff-costs), [Flat survey normal experiment](#flat-survey-normal-experiment), [WebGPU survey texture filtering](#webgpu-survey-texture-filtering), [Irregular WebGPU detail pages](#irregular-webgpu-detail-pages), [Hardware filtering for WebGPU page generation](#hardware-filtering-for-webgpu-page-generation), [Mixed-width WebGPU survey indices](#mixed-width-webgpu-survey-indices), [Sharing detail corners across hard edges](#sharing-detail-corners-across-hard-edges), [Indexed detail in the city renderer](#indexed-detail-in-the-city-renderer), [Indexed detail worker workspace](#indexed-detail-worker-workspace), [Reusing WebGPU geometry storage across detail pages](#reusing-webgpu-geometry-storage-across-detail-pages), [Streaming detail across moving WebGPU views](#streaming-detail-across-moving-webgpu-views), [Triangle-at-a-time position decoding](#triangle-at-a-time-position-decoding)
+- **History:** [What drawing with photographs taught](#what-drawing-with-photographs-taught)
 
 ## Which tool answers which question
 
@@ -369,7 +369,7 @@ Run `VIEWS=street node perf-lab.js --canvas-pair` to alternate canvas settings o
 | 259 | 1.415 million | 3.51 → 2.85 ms | 5.86 → 4.45 ms |
 | 139 | 875 thousand | 3.54 → 3.20 ms | 5.02 → 7.08 ms |
 
-These runs support lower median GPU cost. Tail latency varied. The production replay with 13 gesture bursts had 2.874 ms median GPU time, 5.359 ms p95 and no gaps above 25 ms. The release suite now runs `node tools/canvas-check.js` to check a diagonal test shape in both portrait and reduced-quality views at two sizes. The compact path must retain its direct draw and the desktop must preserve partially covered edges.
+These runs support lower median GPU cost. Tail latency varied. The production replay with 13 gesture bursts had 2.874 ms median GPU time, 5.359 ms p95 and no gaps above 25 ms.
 
 ## Forecourt reflections
 
@@ -447,8 +447,6 @@ Two night runs each on d36f6a2 and the candidate without draw instrumentation me
 The Pages build moves 1,686 close-up asset hashes to a 30,820-byte content-addressed pack. The initial JS table drops from 55,446 to 23,185 gzip bytes. The first detailed block requests the shared pack alongside its directory. A failed request can retry. The opening profile rejects a pack download during normal mobile startup.
 
 In one local Chrome replay pair at 10 Mbps, cold first draw was 1,006 → 972 ms, cold station readiness 3,309 → 3,282 ms and warm first draw 450 → 497 ms. This establishes a transfer saving. Timing changes are too small and mixed to infer a general startup speedup. At 4 Mbps the candidate drew at 1,832 ms and reached station readiness at 7,048 ms.
-
-Run node tools/detail-pages-check.js after the Pages build. In a desktop Chrome direct visit to Kirjatalo at 80 ms latency and 3.5 MB/s, the shop print previously downloaded from 6,552 to 8,136 ms. Splitting the table alone gave 6,888 to 8,409 ms. Starting the print alongside the building yielded 4,229 to 5,883 ms with the bitmap uploaded at 6,840 ms. The building photo itself finished at 6,692 ms versus 6,418 ms originally. The test checks the actual worker bitmap at upload, one request per resource and overlapping downloads. These times describe this link and network profile only.
 
 ## Pedestrian terrain sampling and garbage collection
 
@@ -701,56 +699,6 @@ Run `node tools/track-benchmark.js --check` for the release check. Against d5e16
 
 Run `node --expose-gc tools/track-benchmark.js` for three warmups and eleven timed runs, collecting before each. In baseline/candidate/candidate/baseline order, median milliseconds per 1,200 ticks were 24.03/16.60/16.43/23.53. Separate runs with `--trace-gc-nvp` summed V8 allocated bytes between forced collections including the closing collection. Median decimal MB were 53.15/11.13/11.13/53.15 with 33/0/0/33 minor collections across the eleven measured windows. This measures temporary JS allocation in Node 22.12, excluding browser rendering and retained memory. The isolated CPU saving averages around 0.006 ms per tick. Compact Chrome bus, tram and train checks passed in daylight and at night. Counted Pages opening JS grew by 277 gzip bytes to 427,180.
 
-## Predicting municipal detail requests
-
-The camera target is sampled at the tile update cadence. Two consistent movements project a free pan 0.85 s ahead or a ride 2.5 s ahead, capped at 145 m. Where the route matches direction and position, the ride prediction walks its polyline around corners. The normal ranking runs against a translated view. Predictions do not change the current ranking, decoded page count or mesh replacement policy.
-
-One low-priority mesh and WebP pair may start after two consecutive page nominations, once current municipal page demand has settled. The next demand for that page takes the existing promise. There is no speculative bitmap decode or GPU upload. Unclaimed transfers expire after 4 s and completed pairs after 25 s, checked at tile updates. Disposal releases the slot, and a miss incurs a 10 s cooldown. Predictions skip the first five seconds, distant views, offline or hidden pages, data saver and reported slow connections. Bandwidth estimates are unavailable in some browsers. A wrong guess can still download a full pair.
-
-Run `node tests/page-lookahead.test.js` for the deterministic mobile release check. The compact portrait camera follows a straight sweep, three recorded trams and a bus through the central tile. The test samples every 180 ms using local geometry, stub bitmap decode and a fixed delay for each pair. With zero delay both versions produced the same active page sequence and decode counts. At 540 ms delay the number of requested detail pages absent at each tick summed to 147 before and 65 after. The sweep contributed 39 → 11 and the rides 108 → 54. The trace adopted 29 predictions and requested one extra pair, 23,058 source bytes on top of 42,980,842. Source sizes exclude HTTP compression and cache hits. The gate requires at least 25 adoptions, under 55% of baseline missed samples and at most 1% extra source bytes. This isolates scheduling and cannot predict device frame rate or real transfer latency.
-
-Counted opening JS grew from 427,180 to 428,084 gzip bytes. The local Pages build reached first draw in 195/82 ms cold/warm in Playwright WebKit. Compact Chrome bus and tram checks passed at both lighting settings. The earlier WebKit release attempt at 7a49fcd recorded a 1,007 ms cold outlier and failed the unchanged 1,000 ms budget.
-
-## Offline municipal scene compilation
-
-The Pages build now compiles 305 close-up municipal meshes. The compiler joins placeholder walls, bakes facade coordinates, cuts the Kirjatalo arcade, removes solid canopy walls, opens the station hall and computes all visibility boxes and global bounds. The HSD1 header stores the bookshop flag and Float64 bounds. Float32 culling boxes precede an HSL4 stream preserving every corrected vertex and UV in original triangle order. Native window and wall ranges therefore remain valid. The worker reconstructs flat normals directly from the decoded triangles. A trial storing one exact normal per triangle in transposed byte lanes added 6.66 MB compressed. Applying only the baked UV and site edits to the opening base atlas also increased its station payload from 1,029,248 to 1,078,662 bytes, so the opening atlas keeps its current encoding.
-
-After `npm run build:pages`, run `node --expose-gc tests/packed/compiled-detail.test.js --profile`. The release test loads every hashed file through the emitted decoder with bitmap creation stubbed, compares each field and the transfer list, and checks a reference digest from 83d6da7 across 694,975 triangles. It also checks malformed files, 10 MB compressed and 14.5 MB inflated input ceilings. Run `node tools/detail-pages-check.js` with and without `--fallback` to verify the Kirjatalo shop upload in Chrome using the decoder worker or an injected mesh message failure.
-
-| Local measurement | Original source processing | Offline compilation |
-| --- | ---: | ---: |
-| Geometry downloads across all pages | 14,027,736 bytes | 9,951,161 bytes |
-| Geometry input after gzip expansion | 41,698,500 bytes | 14,391,327 bytes |
-| Median processing time across all pages | 205.71 ms | 83.61 ms |
-| Opening JS gzip bytes | 428,084 | 427,985 |
-
-The timing comparison alternates order, discards three warmups and measures seven passes per format with explicit collection before each. It includes Node gzip expansion, Blob creation, decode, normals and bounds. It excludes network, images, GPU work and browser scheduling. Geometry totals span the whole map. Individual views fetch only their working set. Raw local builds use the source path for editing.
-
-## Street-level wall visibility
-
-Loading facade photos regroups triangles by material. The old visibility boxes still described the original triangle order, so camera motion could hide visible walls. Refitting both levels of boxes in place when the order changes keeps culling enabled and adds no work to frames with unchanged batches.
-
-In the 67 Torpparinmäki driver replay, compare 13 camera positions from 51 to 52.97 seconds at 1920 × 1080 against the same view with survey culling disabled for photo walls. In the 840 × 330 wall crop starting at (130, 0), 77,904 to 106,069 pixels per sample differed by more than 45 in at least one color channel before the fix. All 13 samples had zero pixels above that threshold after the fix.
-
-Run `node tests/native-walls.test.js` to check bounds and draw ranges across 45 pages, five texture states including restoration, and eight camera angles per state.
-
-## WebGPU survey culling
-
-Run `npm run test:survey-gpu` on hardware Chrome with timestamp queries. The laboratory path uploads all 39 municipal sheets and their photographs, binds a shared index buffer, and records the draw commands in a reusable WebGPU render bundle. One compute dispatch uses the existing 32-triangle survey boxes to set 20-byte indexed indirect commands. Each workgroup uses a 128-bit visibility mask. Contiguous ranges draw from the original index buffer. Fragmented ranges reserve space in a shared scratch area and copy the retained clusters in source order using bit counts. Scratch offsets can vary by scheduling, but draw order stays fixed. If a reservation exceeds the budget, the command retains the original interval between the first and last visible clusters. A page refit replaces the corresponding bounds and indices together. Production WebGL remains independent.
-
-The check compares 1152 × 720 RGBA pixels with an uncropped reference in five fixed and 36 moving views, including an empty view, index permutation and restoration. It also checks submitted ranges, compacted index order and coverage of potentially visible clusters. Binding only the source portion forces every reservation to fall back for the interval control. The default scratch budget adds 1,445,376 bytes to the 5,780,352-byte index store. Readback is for validation and measurement only.
-
-The following Apple Metal 3 Chrome run used 481,127 input triangles, 30 samples after six warmups and alternating order. Each timed command buffer repeats eight passes to reduce the impact of the roughly 0.066 ms timestamp granularity. Times are median GPU milliseconds per pass, including compute through the last render for the indirect paths. This compares a simple textured shader, excluding full scene shading, live vehicles, streaming, presentation and WebGL interoperability.
-
-| View | Interval triangles | Compacted triangles | Full draw | CPU culling | GPU interval | GPU compact |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Home | 287,017 | 259,657 | 0.238 | 0.164 | 0.180 | 0.172 |
-| Approach | 174,348 | 138,156 | 0.213 | 0.090 | 0.115 | 0.106 |
-| Street | 153,021 | 109,469 | 0.213 | 0.082 | 0.115 | 0.090 |
-| Reverse | 176,726 | 135,926 | 0.279 | 0.106 | 0.147 | 0.131 |
-
-Mean JS command recording in these views measured 27–35 microseconds for CPU culling and 1–2 microseconds for indirect bundles. The batch shares one frustum upload. Single-pass measurements are coarser. Only the street view improved by three timer ticks across the batch. CPU culling still used less GPU time.
-
 ## Sustained energy and thermal measurements
 
 Run `npm run build` then `npm run profile:energy` for five minutes of the recorded bus 67 seat view. Set `PROFILE_SECONDS` between 12 and 7000 to change the run length. Use `npm run profile:energy -- --portrait` for desktop WebKit with an emulated phone viewport. The printed temporary directory contains `frames.csv` and, on macOS with Swift installed, `host.csv`. The two files share Unix millisecond timestamps.
@@ -846,16 +794,6 @@ Measured on 81a9e5be with this change, 2880x1800, 40 drawings within one frame, 
 - **A sphere around each tram** with the reach of its lamps kept half of the pictures by day and three quarters at night from the cache. The rectangle follows the limits in `roadResponse()`.
 - **At night little is gained while trams pass.** The lamps light the road 22 m ahead and 7 m to each side, which is two thirds of a street view.
 - **The trail of a shadow.** A moving tram left a band of its shadow in the collected image, for more than a second. `presentation/coach-trail.js` compares the shadow with the one two drawings ago and starts the image anew where it differs.
-
-## Batched survey visibility
-
-Run `npm run test:survey-batch` on hardware Chrome. For municipal sheets with WEBGL_multi_draw, the renderer excludes interior gaps of at least 256 triangles and submits all ranges after the first in one call. Three.js binds the geometry and program with the first range. The remaining byte offsets use the same index array. Other passes and browsers without the extension retain the 1,536-triangle threshold. The pixel test guards the assumption that Three leaves that binding intact through onAfterRender.
-
-The CPU fixture checked 4,107,966 rejected triangles including index compaction for detail replacement. The GPU fixture renders all 39 sheets with basic photographic materials at 960 × 600, two camera aspects, four distances and five headings. Both paths matched the uncropped reference byte for byte across all 40 views, including 16-bit and 32-bit indices. Relative to the previous culler, batching saved 673,376 triangles and 204 submissions overall. At 10 m the five wide views fell from 72,507 to 17,531 triangles and the five narrow views from 67,611 to 16,187.
-
-GPU timings cover just the survey pass at the last heading per distance and aspect. The test alternates order and measures six renders per query, discarding six warm-up pairs before taking 30 paired samples. On the development Mac, wide 400 m fell from 284 to 240 microseconds and narrow 1,370 m from 247 to 228 microseconds. Wide 1,370 m changed little at 472 versus 466 microseconds. CPU medians increased by up to 17 microseconds in four cases. Only the full gesture and ride profiles measure end-to-end effects.
-
-Use `VIEWS=home,street node perf-lab.js --compact --batch-pair` to alternate multi-draw and the fallback in ABBA order for 480 frames per scene. On the reference Mac the full compact replay moved from 1.55 to 1.47 ms GPU median at home and 1.93 to 1.86 ms at the forecourt. GPU p95 changed from 2.29 to 2.47 ms and 3.81 to 3.76 ms respectively. The initial counter for batched ranges reported index counts as triangles. These measurements use the corrected counter. This profile overrides the logical core count and runs without CPU throttling.
 
 ## Close pedestrian geometry
 
@@ -1541,27 +1479,6 @@ labels on desktop or 128 on compact devices. Cache misses paint immediately.
 (5,148,276 bytes packed vs 28,114,944 raw on the test machine), stable
 layers at rest and reuse after movement.
 
-### Compact survey shading
-
-Run `node tools/trackpad-profile.js --stress --deep --monitor --slow --survey-cost survey`
-for a temporary production build. The experiment alternates full materials,
-photos alone, solid geometry and hidden municipal meshes. The sun pass
-stays enabled. These simplified scenes cannot run inside a release gate.
-Wide zoom samples exclude regional frames and the opening pan and use a
-camera range above 850 m. The four GPU medians were 3.541, 2.636, 2.402
-and 2.207 ms there, and 3.374, 2.589, 2.366 and 2.013 ms on opening pans.
-These are whole-frame comparisons across adjacent frames. Treat the
-differences as estimates, since the camera, shadows and GPU clocks vary.
-
-An experimental daylight-only variant of the distant building shader
-saved little. In 240 frames per treatment and order, GPU p95 moved from
-4.05 to 4.02 and 4.10 to 3.99 ms. Means moved from 3.346 to 3.316
-and 3.426 to 3.415 ms. Ten of 15,992,340 channels changed in each
-five-frame check, none by more than 20 levels. The full throttled run
-still missed the GPU budgets at 2.861 ms median and 4.726 ms p95 with
-zero frame gaps. That run does not isolate a causal regression. The
-variant and a slower flat-normal experiment were both discarded.
-
 ### Compact aerial shadow reuse
 
 The compact 1024² map now scrolls only from 1300 m until dynamic shadows
@@ -1581,236 +1498,6 @@ and 3.797 to 3.258. P95 moved from 5.01 to 4.90 and 4.13 to 3.76.
 This isolates updates. Ordinary gestures also include frames with no
 shadow changes, camera motion and full invalidations.
 
-
-## WebGPU detail streaming and stable survey indices
-
-Run `npm run test:survey-gpu`. This is a hardware Chrome experiment,
-separate from the production WebGL renderer. The node test checks the
-original municipal manifest ranges against the indexed sheets. All 305
-pages together cover 481,127 base triangles exactly once. The 353
-positive cases include individual replacements, interleaved pages for
-each district, and holes that cut the first and last cluster of a command.
-The largest single page added three commands.
-
-A page transition publishes a new ordered list of eight-byte ranges.
-Each range stores its first cluster and the precise head and end offsets
-within up to 128 clusters. Culling and compaction preserve these offsets
-even when the first cluster is rejected or the scratch allocator falls
-back to the contiguous interval. Source geometry and bounding boxes stay
-resident. The base indirect bundle is recorded again only when a sheet's
-command boundaries change. The lab reserves 32 extra command slots. If a
-plan exceeds capacity the existing plan remains valid. A production
-streamer would have to defer the page or increase capacity before
-publishing it.
-
-The hardware check loads five station detail meshes and photos, then
-evicts each in arrival order. Both indirect variants matched a direct
-render from manifest offsets at every transition. Nine views differed
-from the initial image, and the final one restored it exactly. A second
-test hides every sheet, splits a cluster and a workgroup, and restores
-the full index ranges. Ten transitions sent 11,720 bytes of base range
-metadata and required nine base bundle changes. Rewriting the touched
-base sheet index arrays once per transition would total 5,337,696 bytes
-at their original typed-array widths. This is a calculated upload
-comparison. It excludes the detail geometry, photographs, command encoding,
-and any driver coalescing of WebGL updates.
-
-With all five pages resident, Chrome on Apple Metal 3 measured the
-following median GPU times for culling and drawing, in milliseconds.
-Each sample repeats eight passes, with six warmups followed by 30
-alternating samples per variant.
-
-| Run | Separate compute passes | Shared compute pass |
-| --- | ---: | ---: |
-| 1 | 0.245760 | 0.180224 |
-| 2 | 0.270336 | 0.237568 |
-| 3 | 0.253952 | 0.188416 |
-
-The shared pass binds independent buffers and dispatches once per batch.
-This comparison uses the prototype's simple textured shader. On the
-original street view with no detail pages the CPU-selected draw ranges
-still measured 0.074 ms GPU time versus 0.090 ms for compacted indirect
-draws. No production performance improvement follows from this test alone.
-
-## WebGL survey detail without index rewrites
-
-The WebGL renderer now leaves the indexed municipal sheets intact while
-close-up pages load and retire. Each dirty sheet retains sorted references
-to the manifest's original triangle ranges. The visibility pass subtracts
-these cuts while it emits draws, in source order. The first draw binds
-the sheet as before. Further ranges use WEBGL_multi_draw where available
-and ordinary Three draws otherwise. Each cut adds at most one range. The
-current four-page residency limit can add up to nine per sheet, so the
-renderer reserves those slots and grows the arrays for larger workloads.
-
-Run `npm run test:survey-batch`. The Node sweep exercises both widths of
-view and deliberately fragments the draws beyond their initial capacity.
-The browser test compares an independently compacted index buffer with
-the immutable one across five Central Station page arrivals and five
-evictions. The base pass is isolated so the new photos cannot cover stale
-triangles. All 40 colour and packed-depth comparisons matched on Chrome,
-including single draws and multi-draw. After first upload, instrumented
-ELEMENT_ARRAY_BUFFER writes were 5,337,696 bytes on the compacted
-reference and zero on both immutable paths. The trace excludes initial
-geometry and the replacement pages themselves. The tradeoff is additional
-draw ranges on visible sheets, especially without multi-draw. This byte
-saving alone does not establish a frame-rate improvement.
-
-### Reserving WebGPU draws while requests are in flight
-
-The WebGPU lab now sizes each sheet's indirect command list from the
-pending page ranges before any response arrives. For each possible hole,
-a small dynamic program finds the largest draw count up to that hole
-over every possible preceding hole. This bounds every completion order,
-including cancellations. A prediction only reserves space. Only resident
-meshes can hide base triangles. Unused slots write zeroed indirect draws.
-Unexpected arrivals can grow a sheet or reclaim unused capacity by
-repacking the batch. Oversized real requests still fail before publication.
-
-Run `npm run test:survey-gpu`. Across 305 sliding manifest windows of up
-to five requests, all 7,716 subsets fit without changing sheet boundaries.
-A separate miss case forces the batch to surrender its reserved slots.
-On the same ten station transitions as above, the results were
-
-| Base command policy | Bundle changes | Range bytes written |
-| --- | ---: | ---: |
-| Original tightly packed | 9 | 11,720 |
-| Retain slots and write only the changed window | 4 | 5,656 |
-| Also reserve the five pending requests | 1 | 2,824 |
-
-The last row includes the initial reservation. The five request identities
-are supplied by the test. This measures the benefit of knowing the queue,
-not the accuracy of route prediction. Every transition matched direct
-rendering. After eviction, 151 retained versus 142 packed commands both
-measured 0.049152 ms median GPU time at the station in three Apple Metal 3
-runs at the available timestamp resolution. On the street view, GPU
-selection took 0.082–0.090 ms versus 0.074 ms with CPU selection, while
-encoding took 2–3 versus 27–38 microseconds. These are survey-only
-measurements. The public renderer continues to use WebGL.
-
-### Reusing WebGPU visibility across moving frames
-
-The survey lab can retain indirect commands and compacted indices between
-frames. It renders from the current camera on every frame. A refresh
-expands all six culling planes by six metres. For each later camera, the
-change in signed distance to a plane is affine, so its maximum over the
-loaded bounds occurs at the corner selected by the signs of the normal
-difference. Reuse is safe when all six maxima remain within the margin.
-The comparison stays anchored to the last refresh. Refits, changed range
-data, other visibility dispatches and batch changes invalidate reuse.
-Call invalidate if the encoded work is discarded before submission.
-
-Run `npm run test:survey-gpu`. The plane test agreed with exhaustive
-corner checks on 1,001 views. A 96-frame street path translates, gradually
-steers, then turns abruptly. All 96 views matched the uncropped reference
-pixel for pixel, with coverage checks on the actual indirect commands.
-The forward path refreshed 31 times, the reverse 32. The test also checks
-refits and range changes with a stationary camera.
-
-Mean GPU milliseconds for the survey on Apple Metal 3 Chrome, over four
-traversals per run with balanced direction and mode order
-
-| Run | Recalculate every frame | Reuse | CPU selection |
-| --- | ---: | ---: | ---: |
-| 1 | 0.11093 | 0.08574 | 0.09254 |
-| 2 | 0.11012 | 0.07889 | 0.08437 |
-| 3 | 0.09643 | 0.09124 | 0.10136 |
-
-Each frame repeats the same decision eight times for timestamp precision,
-including eight dispatches on a refresh. CPU selection uses the same
-WebGPU render pipeline. Timings exclude JS encoding. Individual traversals
-varied enough to reverse the ordering. These are small absolute differences
-for a synthetic path using the simple survey shader. Full-scene GPU time
-and sustained energy use still require separate testing.
-
-### Captured ride cameras and visibility costs
-
-Run `npm run profile:survey-rides` with hardware Chrome. For the WebGL
-CPU experiment alone, run `node tools/survey-ride-profile.js`. A temporary Vite
-transform captures the main seat camera and the actual batched survey
-draws (including roads) during replay. It excludes auxiliary cameras and
-meshes with custom callbacks. The three routes run independently. The
-capture starts 4.5 seconds after boarding, so timing can shift the path.
-
-The CPU experiment replays 180 frames synchronously at each margin,
-rotating order across 24 sweeps and discarding the first six. It uses
-the WebGL selection code with a counting multi-draw stub. On a hit it
-credits the previous triangle count and skips the callbacks. This
-estimates potential CPU savings before cached draw submission, driver
-costs, additional GPU work or maintaining separate auxiliary-pass caches.
-A separate untimed replay checks the intervals for overlap, hidden faces
-and coverage of every potentially visible cluster at all four margins.
-
-The WebGPU experiment loads all 39 base sheets in a fresh document and
-uses the captured camera matrices. It checks every image against direct
-rendering and checks command coverage, then repeats the four traversals
-described above. The geometry and shader differ from the live scene.
-Compare timings within each experiment only.
-
-Chrome on Apple Metal 3, median WebGL selection microseconds per frame
-and mean triangles for the captured draws in the validated run
-
-| Ride | Current µs | 6 m cache µs | Current triangles | 6 m triangles |
-| --- | ---: | ---: | ---: | ---: |
-| Bus | 25.56 | 4.44 | 220181 | 222020 |
-| Tram | 25.00 | 1.67 | 229868 | 232002 |
-| Train | 16.11 | 1.67 | 189389 | 191111 |
-
-Mean WebGPU milliseconds per frame, two independent captures per ride.
-All 540 images in each capture contained geometry and matched exactly.
-
-| Ride | Fresh compute | Reuse | CPU selection | Refreshes per 180 forward frames |
-| --- | ---: | ---: | ---: | ---: |
-| Bus | 0.133 / 0.120 | 0.101 / 0.106 | 0.106 / 0.096 | 43 |
-| Tram | 0.122 / 0.124 | 0.113 / 0.103 | 0.106 / 0.108 | 3 |
-| Train | 0.115 / 0.116 | 0.094 / 0.089 | 0.080 / 0.078 | 5 |
-
-Reuse reduced GPU time against fresh compute in all six samples. CPU
-selection still won both train runs and the bus and tram ordering changed
-between captures. The WebGL opportunity was under 0.024 ms per frame
-with about 1% more triangles at six metres. Keep this experiment outside
-the public renderer while investigating larger costs.
-
-### Throttled 3D handoff costs
-
-Run `node tools/trackpad-profile.js --stress --deep --monitor --slow --survey-light-cost --handoff lighting`.
-Repeat with `--reverse-cost` to reverse the assignment of treatments to
-frames. Substitute `--world-cost` or `--survey-cost` for the layer and
-municipal comparisons. The handoff group selects nonregional city draws
-above 850 m during region, return, repeat and reenter. It excludes the
-MapLibre context. The experiment is unavailable inside release gates.
-
-Chrome with four reported cores and 4× CPU throttling, mean / p95 GPU ms
-for the whole city frame. The first two comparisons ran separately.
-
-| Handoff | Full | First omission | Second omission | Third omission |
-| --- | ---: | ---: | ---: | ---: |
-| Scene | 2.52 / 5.91 | Trees 2.39 / 6.09 | Local ground and roads 2.34 / 5.98 | Remaining survey draws 1.32 / 2.99 |
-| Municipal | 2.95 / 7.97 | Photos alone 1.48 / 2.92 | Solid 1.41 / 2.64 | Hidden 1.12 / 2.24 |
-
-The lighting diagnostic keeps the base geometry, material defines and
-distance-dependent program choice, changing one fragment operation at a
-time. The shadow variant retains the horizon fallback and skips the sun
-depth lookup. The generated-surface variant bypasses the placeholder
-facade and roof replacement block. The third variant bypasses airlight.
-
-| Handoff mean GPU ms | Full | No sun lookup | No airlight | No generated surfaces |
-| --- | ---: | ---: | ---: | ---: |
-| Forward | 1.296 | 1.337 | 1.441 | 1.507 |
-| Reverse | 3.003 | 2.951 | 2.727 | 2.785 |
-
-Each treatment had 47–49 samples. The large baseline variation and
-reversal of the differences preclude attributing the cost to any one
-effect. These adjacent-frame tests estimate opportunities only.
-
-An alternative classified runs of constant or fitted UVs separately
-from photographed surfaces and specialized the distant program for each.
-Five matched compact frames at the home pose differed on 10 of 15,992,340
-channels, none by more than 20 levels. On timed pans the mean fell from
-2.896 to 2.720 ms in one order but rose from 2.242 to 2.608 in reverse.
-Draw calls increased from 93–94 to 163. Rebatching disjoint ranges within
-a material run still gave handoff p95 of 7.126 vs 6.058 ms on the paired
-trackpad replay. The split implementation was discarded.
 
 ### Compact daylight cache dimensions
 
@@ -1944,184 +1631,6 @@ active residency. All three full runs had 168 frames with no late frames.
 This shows the variation in operating conditions. It cannot attribute
 all timing differences to clock speed.
 
-### Flat survey normal experiment
-
-Run `node perf-lab.js --flat-pair --compact --sweep` and repeat with
-`--reverse`. Both versions use the distant shader. The full treatment
-disables perspective interpolation of the per-triangle normal. In both
-orders all ten matched frames were identical. Mean GPU ms changed from
-2.325 to 2.684 and 3.117 to 2.603 at night, 2.319 to 2.820 and 1.611
-to 1.654 by day. The experiment stays out of the public renderer.
-
-### WebGPU survey texture filtering
-
-Run `npm run test:survey-gpu` for the exact visibility suite followed by
-`node tools/survey-gpu-check.js --mips`. The latter builds RGBA8 mip chains on
-arrival for the 39 base sheets and five streamed station replacements.
-Each 8×8 workgroup can generate three successive levels in shared memory.
-Odd dimensions use area weights and single-level dispatches to retain
-the last row and column. The smallest dimension can reach one first.
-The original CPU comparisons covered every mip channel on five shapes
-and permitted 1.5 levels of rounding error. The largest error was one.
-
-At revision 5529330, Chrome on Apple Metal 3, 48 compute passes per method in ABBA order,
-mean GPU milliseconds excluding image decode, upload and JS encoding
-
-| Size | Dispatches per chain | One level per dispatch | Fused when aligned |
-| --- | ---: | ---: | ---: |
-| 512² | 9 → 3 | 0.0396 | 0.0205 |
-| 1024² | 10 → 4 | 0.0860 | 0.0546 |
-| 1024 × 937 | 10 → 10 | 0.0724 | 0.0765 |
-
-The last shape runs identical kernels. Timer granularity is about 0.066 ms.
-The additional levels on 39 base sheets at 512² cost about 13 MiB before
-driver alignment.
-
-The image check compares the original base-level sampler with trilinear
-filtering and up to 4× anisotropy, using the same indirect draw plan.
-Reference RGB averages 16 jittered base-level renders on a 4×4 grid.
-Motion measures RMS channel change after shifting each axis by 0.125
-pixel. It includes genuine edge motion. Only fully covered samples count.
-Both errors must stay within 1% of baseline, with at least 2% improvement
-in reference error at home. Timing uses 64 samples per mode, eight draws
-per sample, including culling, without readback.
-
-| View | Reference RMS | Motion RMS | Mean GPU ms |
-| --- | ---: | ---: | ---: |
-| Home | 9.03 → 8.41 | 10.55 → 9.81 | 0.193 → 0.181 |
-| Approach | 6.06 → 5.80 | 7.13 → 6.80 | 0.110 → 0.113 |
-| Street | 3.82 → 3.82 | 4.96 → 4.96 | 0.091 → 0.094 |
-| Station with detail | 4.67 → 4.23 | 5.77 → 5.31 | 0.254 → 0.202 |
-| Façade with detail | 0.79 → 0.64 | 0.99 → 0.90 | 0.330 → 0.304 |
-
-Filtered colour was sensitive to draw order and the first repeated draw
-on this GPU. The original level-zero test still requires byte-exact
-output across visibility modes. Filtered comparisons separately validate
-coverage, command contents and reconstruction error. These are survey
-lab results only. The public WebGL renderer already uses mipmaps.
-
-### Irregular WebGPU detail pages
-
-Run `node tests/survey-mips.test.js` for the dispatch schedule. It reads all
-detail manifests and the dimensions from each WebP header, checks group
-alignment and checks every width and height from 1 through 128. For a
-single upload of each of the 305 detail photos, dispatch counts fell on
-every page. Resized heights here are estimates rounded to the nearest
-pixel. Actual image decoding can round differently.
-
-| Width | Previous dispatches | Current dispatches |
-| --- | ---: | ---: |
-| 1024 | 2848 | 1547 |
-| 1536 | 2780 | 1460 |
-| Native | 3109 | 1705 |
-
-All source pages have even width. For an odd height of 2h+1 the first
-reduction uses three row weights proportional to h−p, h and p+1 at
-output row p. Up to two further reductions share the same workgroup
-when the intermediate dimensions halve exactly. A single 16×16 group
-finishes the final four levels in 8 KiB of alternating working storage.
-Square power-of-two atlases retain the original dispatch schedule.
-
-Run `node tools/survey-gpu-check.js --mips` and repeat with `--reverse`.
-The control now uses the earlier three-level schedule with the general
-area filter for odd dimensions. The candidate uses the new schedule.
-Each column gives mean GPU ms for 48 synthetic page builds per treatment
-on Apple Metal 3 Chrome. The test excludes pipeline compilation, dispatch
-encoding, image decoding and upload. The two square rows run identical
-kernels in each comparison and illustrate timing noise.
-
-| Texture | Dispatches | ABBA | BAAB |
-| --- | ---: | ---: | ---: |
-| 512² | 3 → 3 | 0.0314 → 0.0396 | 0.0369 → 0.0505 |
-| 1024² | 4 → 4 | 0.0806 → 0.0887 | 0.0710 → 0.0737 |
-| 1024 × 937 | 10 → 4 | 0.1652 → 0.0751 | 0.0983 → 0.0519 |
-| 1024 × 130 | 8 → 4 | 0.0328 → 0.0177 | 0.0396 → 0.0287 |
-| 1024 × 253 | 10 → 6 | 0.0655 → 0.0314 | 0.0792 → 0.0423 |
-| 1024 × 1012 | 10 → 5 | 0.0765 → 0.0532 | 0.1352 → 0.0969 |
-| 1024 × 931 | 8 → 5 | 0.1980 → 0.0915 | 0.0969 → 0.0560 |
-| 1536 × 1406 | 10 → 7 | 0.1516 → 0.1092 | 0.1993 → 0.1297 |
-
-The reverse run includes CPU readback checks at all six irregular sizes.
-Every channel of every generated level was within 1.01 of the reference
-at these sizes. The suite also checks smaller odd textures and collapsed
-axes with the original 1.5 tolerance. These savings apply to texture
-generation on page arrival in the WebGPU lab. Public WebGL is unchanged.
-
-### Prediction during continuous camera movement
-
-Run `node tests/page-lookahead.test.js`. Held travel requests tiles roughly
-every 180 ms but defers alternate detail scans. Previously the skipped
-tick erased the first prediction, so none of four Fly crossings issued
-a speculative request. Keep the candidate only while the forecast
-remains valid, the 550 ms confirmation window is open and demand is
-idle. A skipped scan cannot count as confirmation. The next actual
-ranking still has to choose the same page. One speculative pair remains
-the global limit. The regular pan and route horizons are unchanged.
-
-Four level flights cross the central tile at 38.4 m/s in both directions
-along each axis with two resident detail slots. The test uses a mock
-decoder and real manifests, source sizes and geometry. At zero transfer
-delay the active sequences and decode counts match demand-only loading.
-At a simulated 540 ms delay the following counts sum wanted but absent
-pages every 180 ms. They do not measure displayed frames.
-
-| Forecast after deferral | Missing samples | Adopted pairs | Extra source bytes |
-| --- | ---: | ---: | ---: |
-| Previously | 170 | 0 | 0 |
-| 0.85 s | 105 | 30 | 0 |
-| 1.05 s | 83 | 32 | 0 |
-| 1.20 s | 77 | 33 | 6020 |
-| 1.35 s | 79 | 32 | 360836 |
-
-The release test requires at least 30 adoptions, at most 55% of
-demand-only misses and at most 1% extra bytes. The existing recorded
-rides and pan still measured 147 → 65 missing samples.
-
-Run `node tools/fly-stream-check.js` for the Chrome integration check. A
-temporary Vite hook sets the initial eye once. A held W key drives the
-rest of the flight. The browser reports an eligible 10 Mbps connection
-to the scheduler and loads local assets at normal speed. The check
-counts both skipped and completed scans and requires actual adoption.
-Two early requests were adopted after 733 and 366 ms in one run.
-
-### Forecasting a Fly descent
-
-At the original orbit pitch, holding W over level ground keeps the map
-focus stationary. The planar velocity test alone issued zero speculative
-requests on 72 simulated descents. The Fly predictor now measures the eye
-and range on two consecutive intervals, rejecting turns, stalls, sideways
-motion and implausible speeds. Fly speed scales with range, so the
-forecast uses the measured logarithmic rate of change. Page ranking tests
-the translated frustum, projected foreground roof intersection and
-predicted distance. The current view and demand ranking stay unchanged.
-
-Run `node tests/page-lookahead.test.js` for six central-tile locations, four
-headings and three pitches. Each trace starts at a range of 290 m.
-At zero transfer delay, the active sequences and decode counts match.
-With 540 ms simulated transfers and 180 ms ticks, 720 missing samples
-preceded movement in each group. The table excludes those cold samples.
-The test caps additional source bytes at 1% in each group separately.
-
-| Held W time | Missing samples during motion and settling | Additional source bytes | Adopted requests |
-| --- | ---: | ---: | ---: |
-| 3.60 s | 334 → 312 | 0 | 10 |
-| 1.08 s | 82 → 80 | 1,074,496 | 1 |
-| 1.62 s | 111 → 99 | 1,089,282 | 6 |
-| 2.16 s | 305 → 287 | 0 | 8 |
-
-Each of the two shorter runs with extra bytes had one unused prediction
-in 72 traces. The fixed 550 ms forecast trades some lead for less waste.
-A 1.05 s forecast reduced the longest group's total by 127 samples but
-requested 19,989,658 extra bytes on 1.62 s stops, about 12% of demand.
-The simulation estimates scheduling on flat terrain. It does not measure
-the duration of an on-screen artifact or device frame time.
-
-Run `node tools/fly-stream-check.js --dives` for four held-W descents in
-Chrome over real terrain. The fixture injects each starting pose, then
-the normal Fly camera and collision checks run. Two early requests in
-one run were adopted after 368 and 367 ms. Without the flag the original
-level crossing still runs.
-
 ### Faster manual flight
 
 Fly covers one camera range per second with a 20 m/s floor. Shift triples
@@ -2131,185 +1640,6 @@ collision test. Walk and run speeds remain 1.7 and 5 m/s. Run
 integration and a two-metre obstacle. In `node tools/navigation-check.js`,
 Chrome measured 1.00, 3.00 and 1.00 ranges per second before, during
 and after Shift while strafing.
-
-The earlier 38.4 m/s and slow descent traces remain as regression cases.
-At sustained speeds over 60 m/s, eligible Fly forecasts refresh municipal
-detail selection on the intervening tile tick with a 660 ms lookahead.
-Upload spacing remains unchanged. Four 80 m/s crossings at 540 ms transfer
-delay adopted 29 requests, reducing missing samples from 174 to 93
-without extra source bytes. Faster dives require one additional tick
-of continued descent after the second page vote. In 72 approaches per
-stop time, 0.72, 0.90 and 1.08 s stops recorded 802 → 802, 960 → 921
-and 1004 → 957 missing samples including cold demand. There were no
-extra source bytes in these groups. Run `node tests/page-lookahead.test.js`
-for both sets. The Chrome `--dives` fixture now includes six descents
-because each one crosses the model in fewer ticks.
-
-### Hardware filtering for WebGPU page generation
-
-Run `node tools/survey-gpu-check.js --mips` and repeat with `--reverse`.
-Both treatments now use the same fused schedule above. A uses explicit
-loads and B uses hardware linear filtering. A 2×2 block needs one
-sample. A 2×3 block needs two overlapping bilinear samples, each
-contributing half of the result. Odd widths, collapsed heights and
-the four-level tail retain the general filter.
-
-On Apple Metal 3 Chrome, summing the mean GPU time of one build at
-each of the eight sizes above (48 builds per size per treatment)
-
-| Order | Explicit loads | Linear sampler | Reduction |
-| --- | ---: | ---: | ---: |
-| ABBA | 0.5980 ms | 0.5448 ms | 8.9% |
-| BAAB | 0.6308 ms | 0.5830 ms | 7.6% |
-
-14 of 16 comparisons improved. The 1024×1012 ABBA and 512² BAAB
-samples slowed by 0.0027 and 0.0055 ms respectively. All 32 test
-dimensions passed CPU readback within 1.5 channel units at every
-level. Five rendered views passed the coverage, image error and
-subpixel motion checks in both orders. These measurements cover page
-generation in the WebGPU experiment only. They exclude upload and
-pipeline creation and do not predict frame rate in public WebGL.
-
-### Mixed-width WebGPU survey indices
-
-The 39 base sheets contain 481,127 triangles. Four need 32-bit indices.
-The other 35 now keep their original 16-bit indices in GPU memory.
-Wide clusters occupy the beginning of the shared allocation. Render
-bundles still issue commands in manifest order. The compute pass uses
-one cluster boundary and reserves temporary space in 16-bit units.
-Partial final words are padded outside the draw range. The scratch
-fraction remains 25% of source storage rounded up to a whole narrow
-cluster. The separate reservation counter gained four bytes for the
-boundary.
-
-| Allocation | All 32-bit bytes | Mixed bytes |
-| --- | ---: | ---: |
-| Cluster-aligned indices | 5,780,352 | 3,802,176 |
-| Compaction scratch | 1,445,376 | 950,592 |
-| Combined | 7,225,728 | 4,752,768 |
-
-Run the checks in `npm run test:survey-gpu`. Chrome on Apple Metal 3
-read back all source indices against CPU originals and forced fragmented
-draws with odd final triangles in both formats. The moving reorder and
-restore sequence and ten detail transitions also passed.
-`npm run profile:survey-rides` matched all 540 captured views with
-nonempty direct draws. Mean GPU milliseconds with visibility reuse
-were 0.116, 0.125 and 0.114 for bus, tram and train. CPU selection
-took 0.101, 0.099 and 0.085 respectively. The 34.2% saving applies to
-index and scratch storage in the experiment. No frame rate improvement
-or change to public WebGL is implied.
-
-### Sharing detail corners across hard edges
-
-Run `node tests/detail-flat.test.js`.
-Repeat each with `--first` for the
-[WebGL first vertex convention](https://registry.khronos.org/webgl/extensions/WEBGL_provoking_vertex/).
-The browser experiment owns its WebGL context. It selects the convention
-once before drawing. The normal comes from a private corner on each
-triangle. Other corners share exact position and UV bits within the
-same native texture span. No triangles are rotated or reordered.
-
-The CPU fixture expands both versions and checks all 2,084,925 corners
-against the original XYZUV and Float32 normals. It also checks span
-ownership and every culling box. Every page shrank. The totals below
-sum all 305 pages, which are never all resident at once. They exclude
-textures, staging buffers, visibility data and temporary upload memory.
-
-| Layout | Vertices | Attribute and index bytes |
-| --- | ---: | ---: |
-| Original | 2,084,925 | 66,717,600 |
-| Last corner | 1,105,259 | 39,538,138 |
-| First corner | 1,296,191 | 45,647,962 |
-
-Chrome on Apple Silicon rendered five station pages into a 960×600
-target. All 18 views matched byte for byte in shaded photographic
-colour, face normals and packed depth for both conventions. Each run
-averaged 24 timed groups of eight draws of the scene per treatment
-per distance after warmup. The six headings repeat in alternating
-treatment order. The table gives paired changes in mean GPU µs per
-scene relative to unindexed geometry in three independent runs.
-Negative values are faster.
-
-| Convention | 25 m | 120 m | 400 m |
-| --- | --- | --- | --- |
-| Last | +18.1 / +25.0 / +24.4 | −9.6 / −2.1 / −15.3 | −17.4 / −9.1 / −10.2 |
-| First | −2.9 / −3.5 / −2.4 | −13.2 / −17.6 / −6.1 | −10.9 / −0.9 / −3.8 |
-
-The first corner is the candidate for integration. The default convention
-repeatedly lost at close range. This test uses a simple lighting shader,
-fixed photographs and an isolated context. It excludes compilation time,
-live wall regrouping, auxiliary cameras and the full municipal lighting
-path. The public renderer still uses unindexed detail.
-
-### Indexed detail in the city renderer
-
-The decode worker now selects first-corner indexing when the renderer
-exposes WEBGL_provoking_vertex. Unsupported devices and local decoding
-retain the original layout. Only indexed detail meshes switch conventions
-during rendering. The final callback restores the WebGL default after all
-visibility ranges. Wall photo regrouping retains an immutable copy of the
-original corner IDs on its first edit and transforms UVs by vertex ID.
-The 31.6% byte reduction above excludes this copy, mutable UVs, textures
-and transient worker allocations. It is not a reduction in transfer over
-the network. The worker does additional work to compact each page.
-
-Run `node tests/detail-flat.test.js --first` to check that no vertex is shared
-across independently transformed texture spans, including all 14,172
-native wall islands. The gate now tests this invariant instead of
-requiring an extra copy of the wall manifest in each worker. The packaged
-worker fixture checks both layouts on every page.
-
-Run `node tools/detail-light-check.js` on hardware Chrome with the extension.
-The test borrows live shader uniforms at Kirjatalo and isolates the
-building mesh in two scenes. With the municipal shader's daylight flag
-off and on, eight views and four photo states (0, 5, 2, 0), all 64
-comparisons matched exactly. Native photos changed 28 captures and final
-evictions restored the original image. The test checks the WebGL
-convention after each render. It excludes other city meshes and
-postprocessing. Run `node tools/detail-pages-check.js` after the Pages build
-and repeat with `--fallback` to exercise local decode.
-
-Indexed pages also require parallel shader compilation. The first page
-starts compiling its material alongside the download, using the city's
-render target format. A retained material keeps that program available
-until its base sheet is disposed. A desktop gate observed one 50.1 ms
-reverse-pinch interval. Two diagnostic runs with
-`node tools/trackpad-profile.js --stress --deep --monitor --trace diagnostic`
-before and after precompilation both recorded zero late frames. The first
-reported a 10 ms GetProgramiv wait on regional re-entry that did not
-appear in the second run's peak tasks. Neither trace establishes the
-cause of the original gap.
-
-### Indexed detail worker workspace
-
-Run `npm run build:pages`, `node tests/packed/compiled-detail.test.js` and
-`node tools/detail-decode-profile.js` in a checkout with commit bb179a3.
-The Chrome profile bundles the decode handlers from that revision and
-the current source with the same compiler. Each order gets a new
-browser worker, one verification sweep, four warmup sweeps and ten
-measured sweeps per handler. The 305 HSD1 buffers are already inflated
-and resident. The test bypasses bitmap decoding and message delivery.
-The packaged worker test separately detaches each transferred output.
-
-| Order | Original median per sweep | Reuse median per sweep |
-| --- | ---: | ---: |
-| ABBA | 71.15 ms | 61.45 ms |
-| BAAB | 69.95 ms | 60.85 ms |
-
-All 46,172,914 bytes of positions, UVs, normals, indices and culling
-boxes agreed in each order. The worker now writes one normal per
-triangle directly into the final buffer. It reuses the expanded
-corner storage and aliases the codec dictionary with a 16-bit vertex
-hash table after expansion. A trial carrying both dictionary IDs
-through decoding took 70.55 and 71.0 ms and was discarded.
-
-An untimed pass after warmup counts temporary backing bytes requested
-by explicit numeric ArrayBuffer and typed-array constructors, excluding
-returned arrays. Across all pages these fell from 100,319,798 to 10,980
-bytes. The retained workspace grows by powers of two to a maximum of
-1,703,936 bytes in the decode worker. These are cumulative allocation
-counts, not peak memory or total heap sizes. Unindexed and main-thread
-fallbacks keep dedicated output buffers.
 
 ### Comparing packaged ride builds
 
@@ -2443,134 +1773,6 @@ In `node tools/release-profile.js night --compare` against 8a3e787 the full
 Bus 611 boarding street phase was 4.8/6.1/6.8 ms versus 6.7/6.5 ms live.
 One of the three Bus 611 runs had a 33.3 ms gap. The comparison passed.
 
-### Reusing WebGPU geometry storage across detail pages
-
-The survey lab rents aligned slices from two lazily created device buffers.
-Read-only bounds, range lists and vertex streams share 512 KiB. Writable
-indices, compaction scratch, indirect commands and reservation counters
-share 96 KiB. Bind the exact byte ranges so WGSL array lengths and index
-addresses stay local to each page. Adjacent free spans coalesce on eviction.
-A page that cannot fit uses dedicated buffers for the affected streams.
-Those buffers and the page photograph retire on eviction. After the last
-page leaves, trim can release both shared buffers.
-
-Submit every command buffer that references a page before retiring its
-slices. Retire its recorded render bundles at the same time. Later writes
-are ordered behind those submissions on the same queue. No per-page GPU
-fence or readback is needed for rendering.
-
-Run `npm run test:survey-gpu` and `node tools/survey-gpu-check.js --arena --reverse`.
-The allocator test exercises 5000 mixed allocations and evictions. On
-Chrome with Apple Metal 3 the station sweep and out-of-order replacements
-made 77 requests with two buffers, no spills and 520,404 peak live bytes.
-Twelve out-of-order transitions compared full RGBA hashes from dedicated
-direct draws against pooled indirect draws. A deliberately tiny arena
-also exercised index spill, stale handles and readback after reuse.
-
-The separate throughput test uploads all 305 detail meshes in sorted file
-order with five pages resident at once. Each arrival submits visibility
-compute and a copy of the page's indirect commands. Read back once per
-traversal. All 395 commands matched, 27 nonempty. This isolates geometry
-admission and submission. It excludes network, decoding, photographs and
-rasterization. The camera replays in `npm run profile:survey-rides` cover
-base sheet visibility separately.
-
-| Median of six warmed traversals per mode | Dedicated | Arena |
-| --- | ---: | ---: |
-| Buffer creations | 2135 | 116 |
-| Submit, ms | 14.3 | 14.3 |
-| Through readback, ms | 22.95 | 14.90 |
-| Submit, reversed test order, ms | 13.9 | 14.1 |
-| Through readback, reversed test order, ms | 22.90 | 14.80 |
-
-Peak requested storage was 2,380,608 bytes. Peak reserved storage including
-spill buffers was 2,619,228 bytes. These are logical buffer sizes, excluding
-driver overhead and in-flight resources. The warmed run saves about 95% of
-buffer creations and 35% elapsed time through readback. CPU submission
-was effectively unchanged. The public WebGL renderer is unaffected.
-
-### Streaming detail across moving WebGPU views
-
-Run `npm run profile:survey-rides -- --stream` in hardware Chrome. This
-correctness check captures the same bus, tram and train cameras as the
-base replay. It considers all 305 detail pages across the 39 base sheets.
-It extrapolates eye motion by 24 captured frames (capped at 40 m), resets
-velocity at cuts, favors the current frustum and gives resident pages a
-24 m retention bonus. Up to two geometry/photo pairs can load concurrently.
-Keep four pages resident and upload at most one replacement per frame.
-The old page stays available while its replacement loads. Obsolete results
-are discarded before admission.
-
-Record the actual page transitions and SHA-256 of every 1152 × 720 RGBA
-frame. Replay the same transitions with dedicated buffers and direct
-draws, then replay without detail to require a visible change on each
-ride. Release every slice and verify that trimming frees both slabs.
-
-In one Apple Metal 3 Chrome run all 540 frames matched the dedicated
-reference. Visible detail changed 166 bus, 180 tram and 176 train frames
-relative to base alone. Nine admissions and five evictions used five
-buffer creations for 63 requests with 1,047,444 peak reserved geometry
-bytes including spills. Photo textures are separate. Page arrival times
-vary. Readback and hashing serialize this experiment, so these numbers
-cannot establish a frame rate, prediction benefit or public WebGL speedup.
-
-### Triangle-at-a-time position decoding
-
-After building Pages, run `node tools/detail-decode-profile.js --sheets` and
-`node tools/detail-decode-profile.js --codec` with commit 9e3e5de available.
-The first measures the compiled base sheet reader in a Chrome worker.
-The second measures indexed close-up pages through the decode handler.
-Both alternate old and current code on already inflated buffers and
-compare all vertex, index, normal and culling box bytes before timing.
-
-| Median per sweep | 9e3e5de | XYZ decoder |
-| --- | ---: | ---: |
-| 39 base sheets, ABBA | 43.05 ms | 41.40 ms |
-| 39 base sheets, BAAB | 43.15 ms | 41.20 ms |
-| 305 detail pages, ABBA | 60.50 ms | 57.55 ms |
-| 305 detail pages, BAAB | 60.95 ms | 57.20 ms |
-
-The HSL4 position path unpacks three tags per triangle and advances three
-integer accumulators with 32-bit wraparound. Texture coordinates and older
-formats retain the generic path. The file format and asset data stay the
-same. All 27,641,274 base and 46,172,914 detail output bytes matched.
-A trial linking corners by dictionary position to replace the base vertex
-hash took 45.75–46.25 ms against 42.75–43.5 ms, so the hash stays.
-These timings exclude decompression, network, bitmaps, IPC and rendering.
-
-### Buffered ride prediction
-
-Mounted cameras can use position and bearing reports already received
-for the next 0.75–2.5 seconds of playback. Sample through a private
-cursor, keep the current rail alignment offset and rotate the lens around
-the vehicle. Only the speculative ranking sees the transformed frustum.
-The route and velocity fallback stays current when the buffer runs out.
-The single speculative pair, confirmation, network and cooldown rules
-are unchanged.
-
-Run `node tests/page-lookahead.test.js`. Eight central Helsinki bus and tram
-recordings use the portrait seat camera over flat ground with raw
-headings, a 180 ms scan and two resident pages. The live simulation
-withholds fixes beyond playback time plus 2.6 seconds (three seconds
-of playback delay less 400 ms reporting delay). The full replay uses
-the entire recording. Both use a stub decoder and fixed transfer delay.
-At zero delay both match the demand-only active sequences and decode
-counts. A separate rail-offset test checks cursor isolation.
-
-| Buffer | Delay | Missing page samples, demand / route / buffered | Extra source bytes vs demand | Speculative bytes never activated |
-| --- | ---: | ---: | ---: | ---: |
-| Replay | 540 ms | 183 / 106 / 76 | 0 | 0 |
-| Replay | 1080 ms | 348 / 202 / 160 | 811602 | 0 |
-| Live simulation | 540 ms | 183 / 108 / 96 | 23058 | 23058 |
-| Live simulation | 1080 ms | 348 / 207 / 184 | 23058 | 23058 |
-
-Earlier arrivals can expose another wanted page while the camera is
-still nearby. The extra replay page at 1080 ms became resident. Source
-bytes count raw geometry and photographs before caching and transport
-compression. The test caps unactivated speculation at 1% and overall
-extra requests at 2% of demand bytes. The two delayed cases must improve
-on the route baseline by at least 15% for replay and 5% for simulated
-live playback. These counts measure availability at page scans, not FPS.
 
 ### Paired trackpad power diagnostics
 
@@ -3155,3 +2357,12 @@ The waterfront was 538 parts, each with its own levels of detail. `shore-batch.j
 `sea-sky.js` paints the sky that the water mirrors into 512 x 256 half floats (1 MB) every 200 ms, so a pixel of water reads it once instead of working out gradients, halo and clouds.
 
 The joined quays carry their texture coordinates as 32 bit floats. `color-check.js --harbor` therefore proves only that they are visible. That the values are the same is tested in `tests/harbor.test.js`.
+
+## What drawing with photographs taught
+
+Until 23 December 2026 the close houses were drawn with the city's photographs, and an experiment culled and streamed them with WebGPU. Both are gone. Their 26 sections stood in this file until commit 0460d993, with every number. What they measured, in Chrome on a Mac, some of it with a simple shader, so compare within a line only:
+
+- **Cutting the walls to the view** in JavaScript, by boxes around 32 triangles each: 0.213 to 0.082 ms in the street. Doing it on the graphics card came to 0.090 ms, no better. `survey-view.js` still cuts in JavaScript.
+- **Keeping what is visible** for the next pictures instead of asking again: 0.111 to 0.086 ms, and single runs varied enough to turn the order round.
+- **Leaving the index buffer alone** when a close page arrived, and keeping the ranges that are left out beside it: 5.3 MB of writes on ten changes became none. Nobody has shown that pictures come faster by it.
+- **What walls cost** on the throttled page: 3.5 ms for a whole picture with the full material, 2.6 with the photograph only, 2.4 in one colour, 2.2 without the walls. Most of it was the material, not the triangles.

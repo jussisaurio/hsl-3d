@@ -516,6 +516,7 @@ Bytes are what lay on the card, every buffer counted, in Chromium at 402 x 714 a
 | What | Where | Costs | State |
 | --- | --- | --- | --- |
 | **Landmarks went to the card whole** although above 420 m only the light copies are drawn | `monuments.js`, `monument-parts.js` | 19.4 MB for all models, 4.2 of them light copies (counted in Node) | Repaired, c0f1fc94. The full form is built when the eye is within 700 m and goes 15 s after it is beyond 1,000 m. After a jump the light copy shows until the worker is done |
+| **Landmarks modelled in the browser** on every visit, the same for everybody | `monuments.js`, `tools/bake-monuments.js`, `presentation/landmark-files.js` | First visit at phone size, 9 Mbit, page 5 times slower, workers not, two visits each: all light copies stood 3.6 and 3.5 s after the title lifted, now 1.3 and 1.3. | Repaired on r8/landmarks. Shipped ready made: 711 KB of light copies in six files, 1.54 MB of full forms in 18, each fetched when the eye is within 700 m. Before, the worker's code was 76 KB. The full forms do not come much sooner on such a line |
 | **Street strips on the card from the start**, though they show from 520 m only | `world.js`, `detail`; `presentation/street-surface.js` | 9.2 MB of corners and 1.8 of index | Repaired, e28f74e2 and 31c8acce: sent from 650 m, one tile in a picture. The city lines have corners of their own, 1 MB |
 | **Bollards and ladders shared meshes with walls that show from far** | `shore-batch.js` | 17.3 MB of the waterfront on the card, 10.5 after | Repaired, 5663a9e9 |
 | **Edges of roofs tried against every other edge** | `roof-frames.js`, `nearEdges` | 1,057 ms of a worker for the 39 sheets of the centre, 124 after. All roofs 3,281 to 2,315 (Node, one run, busy machine) | Repaired, ee3156a2, same output for 567,232 cells |
@@ -529,6 +530,61 @@ Bytes are what lay on the card, every buffer counted, in Chromium at 402 x 714 a
 | **Banks of snow made and sent again whole** every 21 m on a phone | `snow-banks.js:117` | About 0.5 MB each time, with a walk through the whole scene. Snow only | Open |
 | **One changed label makes the small copies of all 64 layers again** | `stops.js:234` | Not counted | Open, only read |
 | **Lawn mask read back twice**, heights of patches and lamps looked up on the page | `tile.worker.js`, `terrain-blocks.js`, `vegetation.js` | Not counted | Open, only read |
+
+### What a phone holds as textures, one by one
+
+Counted at each `createTexture` with the place that made it, and whether a draw of a turning picture bound it. Chromium, 402 x 714 at density 3, effects on, by night, before the changes of this chapter. Not an iPhone.
+
+| What | Above, MB (pieces) | Street, MB (pieces) | In the street, in the picture |
+| --- | --- | --- | --- |
+| Painted ground of a tile, 768 with small copies, `world.js` `groundMesh` | 21.0 (7) | 30.0 (10) | 3 of 10 |
+| Region beyond the city, 1024 and 512, `regional-backdrop.js` | 21.3 (4) | 24.0 (6) | 2 of 6 |
+| Ground by lamp light, 1536, `night-ground.js` | 24.0 (2) | 24.0 (2) | 2 of 2 |
+| Targets of the picture | 20.5 | 20.6 | all |
+| Walls: tables and signs, `municipal.js`, `shop-signs.js` | 15.5 (24) | 20.0 (39) | 12 of 39 |
+| Light of the station hall, 22 layers, `great-hall.js` | 0 | 16.8 (1) | bound |
+| Photographs, `street-photo.js` | 0 | 13.7 (4) | 3 of 4 |
+| Classes of the ground, 768, `paving.js` | 6.8 (3) | 11.3 (5) | 2 of 5 |
+| Night ground from afar, 384 | 6.6 (9) | 10.8 (14) | 3 of 14 |
+| Clouds, two sheets | 7.3 | 7.3 | 1 of 2 at a time |
+| Light by the houses, 608, `horizonMap` | 4.9 (7) | 7.1 (10) | 4 of 10 |
+| Everything else | 27 | 50 | |
+| **All textures** | **155** | **235** | 153 |
+| Buffers beside them | 49 | 89 | |
+
+**The pictures of 768 x 768** are two families: the painted ground of each tile (3.0 MB with its small copies) and the classes of its ground (2.3 MB). **The six of 1024 x 1024** are three to four sheets of the region (5.3 MB each), the leaves (`vegetation.js`) and the sheet of the street signs (`boards.js`).
+
+| What can go | Gain in the street | State |
+| --- | --- | --- |
+| Classes of the ground where a pixel is too large to show them, seen at the slant of a street (`domain/ground-pixel.js`) | 11.3 to 4.5 MB, counted. Above nothing: there all are used | Repaired, bd14599a |
+| Region at half size where a pixel covers more ground than a point of it | 4 MB counted at 385 x 685: one sheet from 5.3 to 1.3. Nothing at 495 x 879. A second sheet is near the limit at 353 x 628 (worked out, not counted) | Repaired, bd14599a and 8ce78a5f |
+| Hall light: two to six of 22 layers at a time | up to 12 MB, 17 where the hall is only seen from the street | Open, see area A |
+| Painted ground of far tiles at 384 | about 16 MB for seven tiles | Open: the worker paints it and the page keeps no copy, so coming nearer means painting again |
+| Photograph of the grill kiosk, 1200 x 900, loaded within 390 m, where it is 8 pixels wide | 5.5 MB, or 4.1 at half size | Open: at half size it is softer from close by |
+| Colours and depth with four samples, 13 MB, never read back | 13 MB where the browser knows `TRANSIENT_ATTACHMENT` | Open, `gpu/`. Not tried |
+
+At 385 x 685 the street went from 219.0 to 204.3 MB of textures. About 11 of that are the two repairs, 3 are a tile that one run held and the other did not. The picture is the same: four views at 390 x 560 as a phone by a low sun, at most 0.02 % of the pixels differ at all, by up to 15 of 255 (`tools/compare.js`). Not compared at night.
+
+**150 MB is out of reach with this alone.** All rows together are about 60 MB of 324 in the street. The largest rest is geometry.
+
+### What is not there the first time
+
+`node tools/first-turns-check.js` goes through 32 turns in one visit at the size of a phone, the processor slowed four times, watches what the browser shows, and fails on a black picture, on one that flashes up between two others, and when the last pass was left out. It pretends not to be automated: for an automated browser the page does not hold back light and snow (`holdVariants` in main.js), and then snow takes the houses for up to 2.4 s and the street for 4.5. **No visitor sees that**, but whoever tests with Playwright does.
+
+| Turn | Shown | State |
+| --- | --- | --- |
+| Quality down, without effects, and back | Whole. Was 1.6 to 2 s of black | Repaired before, 4ff04133 |
+| Dusk, night, day, rain, fog, snow, clear | Whole: old light stays until the new one is built. Rain on the ground 0.3 s later than the rain | |
+| Flat view, region, home, fly, film | Whole | |
+| Walk, station hall, way to the metro | Whole. One landmark up to 0.5 s late | |
+| **Ride a tram, bus, ferry; from one metro to another** | The seat without its cabin, on the bare road: 67, 100, 283 and 50 ms (processor slowed four times) | Repaired, 6d95dda5 and c849a037: none in ten turns with rides. Between two rides the old picture stays for one picture more, a ferry is boarded once its near body can be drawn, at the latest after 5 s as before |
+| Trams, buses and trains coming near | Their near body missing, 0.6 to 1 s after a tap on a ride | Repaired, 6d95dda5: the light body for afar stands in. 2 ms or less in the same turns. On the way down to the street something with the same attributes is still left out for 0.7 to 1.5 s: open, not looked into |
+| **Ride a metro that is under ground, from the street** | The eye flew through the rock: 0.8 s of pictures that are 70 to 97 % black, the tunnel as a tube in it, then the open roof of the train | Changed, be50abb6: the eye arrives close to the seat. Tested by numbers only, not yet seen in a browser |
+| Tunnel walls on a ride that starts in the rock | 37 ms late, black behind the windows | Open, hardly to be seen |
+
+**The black on boarding a metro** was one picture too: `camera-blend.js` lets the old camera go on for one picture, to learn the speed of the new one, while the new train is already the seat. By day from the map it was black, from another metro the bare shell. The black itself was seen in one run and not again. Its cause may as well have been the way through the rock, see the table: not proved for either.
+
+**The class of faults:** `compileAsync` only says that a shader is there. The pipeline is asked for by the first draw, and that draw is left out. Whoever waits for "linked" and then shows something has a gap. `presentation/link-whole.js` links and draws three corners on a stamp until nothing is left out. Tiles go another way: the blocks they replace stay until all their houses are known.
 
 **Joining the originals away** was the first plan for the joined copies. It fails where a second program with fewer attributes comes later.
 
@@ -563,4 +619,4 @@ Bytes are what lay on the card, every buffer counted, in Chromium at 402 x 714 a
 - **Looking up a car's sideways lean only every 3 m** from 140 m on. One look takes 0.15 µs, so it brings less than 0.1 ms. In one of a hundred places the lean would have been off by 1.75 degrees or more, up to 10.
 - `getImageData` in `ground-cover.js` looks expensive (0.7 s in a drag), but its canvas already draws on the processor. The time is the drawing itself.
 - **Faster loops for the ground cover.** Same bytes on all 56 tiles, but 143 instead of 147 ms a tile. A third of it is the drawing on the canvas.
-- **Faster rays for the light of the monuments** (`monument-kit.js`, `bake`), 1.7 s of one worker in the first 30 s. With the bounds checks gone the result was the same byte for byte, and no faster: 630,945 corners take 2.3 to 2.6 s in Node either way. It is spread over rays (1.3 s), voxels (0.35 s) and the modelling. Shipping the light instead would mean three bytes a corner.
+- **Faster rays for the light of the monuments** (`monument-kit.js`, `bake`), 1.7 s of one worker in the first 30 s. With the bounds checks gone the result was the same byte for byte, and no faster: 630,945 corners take 2.3 to 2.6 s in Node either way. It is spread over rays (1.3 s), voxels (0.35 s) and the modelling. Shipping the light instead would mean three bytes a corner. That was the wrong sum: the light copies as a whole, light included, are 711 KB, and the work is gone. See area C, "Landmarks modelled in the browser".

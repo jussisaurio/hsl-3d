@@ -2,7 +2,7 @@ import * as T from "three";
 import { sky } from "../lighting.js";
 import { snowCover } from "../snow.js";
 import { touchScreen } from "../device.js";
-import { strip, tracks, typeUnit, metresToMm } from "../domain/street-strips.js";
+import { strip, tracks, typeUnit } from "../domain/street-strips.js";
 
 // Tracks and lane marks beyond the end of the street strips. They are drawn as
 // a factor on the ground below them, dst*(1+src), so shade, haze and dusk come
