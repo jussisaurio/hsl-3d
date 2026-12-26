@@ -34,18 +34,27 @@ Platforms lie 1.22 to 1.27 m over the bed in the scan. With rails 0.18 m over th
 
 ## Cost
 
-Triangles at phone size (402 x 714) from the street by day, before and after, one visit each. At Siilitie the first version cost 9,000 more, 4 to 5 %: people and benches on the platform, which one hardly sees from below. For an eye lower than the platform they now come within 100 m of its middle instead of 260.
+Phone size (402 x 714), from the street, by day. Counted object by object at the crossing in front of Siilitie's door, the station draws 668 triangles, 0.3 % of the 209,000 there. Its generic slab went away for that. Single visits differ by up to 9,000, because trains, cars and people pass:
 
-| View | Before | First version |
+| View | Without | With the stations |
 | --- | --- | --- |
-| Siilitie, crossing in front of the door | 209k | 218k |
-| Siilitie, across the street | 179k | 188k |
-| Kulosaari, street door | 294k | 292k |
+| Siilitie, crossing in front of the door | 938k, 950k | 947k, 947k |
+| Siilitie, across the street | 901k | 908k |
+| Kulosaari, street door | 2,686k | 2,687k |
+| Kalasatama, street door | 1,199k | 1,194k |
+
+These numbers are from after the merge with r8/christmas on 26 December, where the counter gives 742,000 triangles for the trees alone at Siilitie. Before that merge it gave 209k and 218k for the first row. Whether the card draws them all is not checked here.
+
+On the platform itself, at 1200 x 750 and before that merge, a train with people and benches came to 318k triangles in 83 draws at Siilitie, 708k in 199 at Kalasatama and 612k in 157 at Kulosaari.
+
+For an eye lower than the platform, people and benches come within 100 m of its middle instead of 260. That was meant to save what one cannot see from the street. No saving is shown for it.
+
+Tried in the app with a made-up train, walked in, boarded, rode, got off at the height of the platform and walked out: Kalasatama to Kulosaari and back, Kulosaari to Siilitie and back, Kalasatama to Siilitie, and Kulosaari to Siilitie at night. Each once, 0 wrong floors inside.
 
 ## What failed
 
 - Walking in before the station had been built: on a busy machine a test walker went into the hill at Kulosaari. The station needs to stand first, a visitor who opens the page right at the door can meet the same for a moment.
-- People drawn at the street door of Siilitie from 260 m on: see the cost above.
+- The first explanation for 9,000 more triangles at Siilitie, people on the platform: a count object by object showed passing traffic.
 
 - Rails at the height of our ground: 2.3 m too high at Siilitie. No escalator of the mapped length reaches a platform there.
 - A test that jumped to a time before the start of the recording. It begins 60 s after its first row, and only goes forward from the last jump.
