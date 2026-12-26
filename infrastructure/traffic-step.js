@@ -17,10 +17,10 @@ const report = layout("mode", "angle", "speed", "x", "z");
 export const transitStride = report.stride;
 const person = layout("x", "z", "vx", "vz");
 
-export function checkpointSize(count) {
+function checkpointSize(count) {
   return count * car.stride;
 }
-export function snapshot(cars, state) {
+function snapshot(cars, state) {
   let k = 0;
   for (const c of cars) {
     state[k + car.t] = c.t;
