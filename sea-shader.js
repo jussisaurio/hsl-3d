@@ -245,7 +245,7 @@ vec3 harbor(vec3 eye,sampler2D noise,vec3 land,float weight,vec3 chart,float sun
  #endif
  if(!daylight){
    sea+=clear*seaGlow(s,eye,chart);
-   if(lampView.w>0.)sea+=clear*lampMix*lampsOnSea(s,eye)*max(vec3(0.),1.-sea);
+   if(lampView.w>0.)sea+=clear*lampsOnSea(s,eye)*max(vec3(0.),1.-sea);
  }
  sea+=pock*(daylight?vec3(.30,.33,.34)*skyLight:vec3(.10,.12,.16));
  if(sun>0.)sea+=sun*seaGlitter(s,eye);

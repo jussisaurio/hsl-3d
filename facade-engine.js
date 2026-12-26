@@ -420,7 +420,8 @@ float glint(Wall w){return .045+.955*pow(1.-clamp(w.eye.z,0.,1.),5.);}
 vec3 bulbOf(Hole o,float h2){
  // Shops that sell or cut under white light.
  if(o.shop>3&&o.shop<10)return mix(vec3(1.,.90,.74),vec3(.90,.95,1.),h2);
- return h2>.93?vec3(.72,.84,1.):mix(vec3(1.,.63,.30),vec3(1.,.82,.58),h2);
+ // No two rooms alike, from a shaded lamp to a white ceiling light.
+ return (h2>.93?vec3(.72,.84,1.):mix(vec3(1.,.67,.36),vec3(1.,.90,.72),h2))*mix(.75,1.55,fract(h2*7.));
 }
 // Decks are lit all night, greenhouses never, all else but homes empties before the homes do.
 float litRoom(Hole o,float h){return o.shop>0?(o.open?1.:.14):o.shop==-2?.55:o.shop==-5?.8:step(h,o.shop<0?rooms.z:rooms.y)*(o.shop==-3?0.:great(o)?.5:1.);}
@@ -534,7 +535,7 @@ vec3 wallRoom(Wall w,vec2 q,vec2 lo,vec2 hi,float deep,Hole o){
  float fall=1.6/(1.+.55*dot(gap,gap));
  vec3 light;
  if(daylight)light=vec3(.36,.40,.45)*exp(-(w.p.y<w.street?2.4:2.)*back)+.22*lit*step(.72,h3)*bulb*fall;
- else light=lit*bulb*(.30+1.15*fall)*(.55+.65*h3)+(1.-lit)*vec3(.018,.024,.040);
+ else light=lit*bulb*(.75+2.2*fall)*(.55+.65*h3)+(1.-lit)*vec3(.018,.024,.040);
  c*=light;
  // The shade itself glows.
  if(!daylight){
@@ -549,7 +550,7 @@ vec3 wallRoom(Wall w,vec2 q,vec2 lo,vec2 hi,float deep,Hole o){
      float who=person(vec2(q.x+drift.x*1.1-mix(lo.x,hi.x,.35+.3*h2),q.y+drift.y*1.1-lo.y+.12));
      c=mix(c,daylight?vec3(.07,.07,.08):bulb*vec3(.10,.07,.06),who*.94);
    }
-   vec3 lightIn=daylight?vec3(.36,.39,.43)+vec3(.60,.50,.36)*paneSun:lit*bulb*.62+vec3(.02,.026,.04);
+   vec3 lightIn=daylight?vec3(.36,.39,.43)+vec3(.60,.50,.36)*paneSun:lit*bulb+vec3(.02,.026,.04);
    vec4 cloth=curtain(o,h,h2,h3,q.x);
    c=mix(c,cloth.rgb*lightIn,cloth.a);
    float shelf=o.d.y+o.h.y-.06;
@@ -596,13 +597,11 @@ float drawn(vec3 id,vec2 d,vec2 h){
  return glow;
 }
 vec3 distantRoom(Hole o){
- bool shop=o.shop>0;
  float h=wallHash(o.id),h2=wallHash(o.id+17.);
  vec3 paper=vec3(.66,.60,.52);
  if(daylight)return paper*vec3(.22,.25,.28);
- float glow=shop?1.3:.95;
  lampLit=litRoom(o,h);
- return paper*(lampLit*bulbOf(o,h2)*glow+vec3(.010,.014,.022));
+ return paper*(lampLit*bulbOf(o,h2)*1.35+vec3(.010,.014,.022));
 }
 vec3 paneHeaven(vec3 ray){
  return mix(horizonColor(ray)*(daylight?.92:.75),daylight?vec3(.33,.50,.74)*skyLight:vec3(.05,.075,.14),smoothstep(.05,.75,ray.y));

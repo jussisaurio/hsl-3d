@@ -203,7 +203,7 @@ export function litSource(source, stage, dusk = false, extra = "") {
    // Keep the lamp's own hue once it is brighter than the blue dusk.
    float power=max(mix(lampMix,sqrt(lampMix),smoothstep(.45,.85,max(lamps.r,lamps.g))),lampLit*min(1.,5.*lampMix));
    float gain=dot(power*lamps.rgb-sum0.rgb,vec3(.3,.6,.1));
-   vec3 dusk=mix(max(sum0.rgb,power*lamps.rgb),lamps.rgb,power*smoothstep(-.04,.10,gain));
+   vec3 dusk=mix(max(sum0.rgb,power*lamps.rgb),lamps.rgb,power*smoothstep(-.06,.24,gain));
    // Where amber light meets the blue of the sky the sum is magenta, which
    // the night corrects in shown(). A pink sky has no lamp in it.
    float amber=max(0.,lamps.r-lamps.b);
@@ -213,7 +213,7 @@ export function litSource(source, stage, dusk = false, extra = "") {
    // a touch of violet from the sky.
    float grey=1.-smoothstep(.3,.5,1.-min(dusk.g,dusk.b)/max(.02,dusk.r));
    float dim=grey*min(1.,3.*power*amber/max(.02,lamps.r))*(1.-smoothstep(.22,.42,dusk.r));
-   dusk=mix(dusk,dot(dusk,vec3(.3,.6,.1))*vec3(1.,.98,1.12),.8*dim);
+   dusk=mix(dusk,dot(dusk,vec3(.3,.6,.1))*vec3(1.,.98,1.12),.8*dim*(1.-lampLit));
    sum0=mix(lamps,vec4(dusk,sum0.a),dayMix);
   }`
     : guarded(fields, ({ name }, i) => `sum${i}+=(1.-dayMix)*${name};`);
