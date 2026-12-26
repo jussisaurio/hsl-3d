@@ -2,13 +2,28 @@
 status: active
 priority: high
 area: rides
-branch: r8/open-stations
+branch: r8/open-myllypuro
 
 Goal of the owner: the whole metro joined to the city on foot. `underground.md` and `underground` on the forum have the stations in the rock, this file has the ones in the open: Kalasatama, Kulosaari, Siilitie, Myllypuro, Kontula, Mellunmäki, Rastila and Vuosaari. Puotila lies in the rock.
 
 Done when: at each of them a visitor walks from the street over the mapped entrances and stairs to the platform, waits among people, boards, rides, gets off at the next one and walks out, without a menu or a loading screen, in both directions. From the street at phone size at most 3 % more triangles, nothing of it in the opening script, and what is loaded goes again.
 
 How it is built: one entry for each station in `domain/surface-stations.js`, drawn by `surface-platforms.js`. A station comes within 2.6 km and goes beyond 3.4 km. `surface-platforms.md` has what was learnt at the first two.
+
+## State on 26 December, paused
+
+Kalasatama, Kulosaari and Siilitie are live. Myllypuro, Kontula and Mellunmäki are on `r8/open-myllypuro`, merged with r8/christmas, **not handed in**.
+
+- Seen in the app by day: Myllypuro to Kontula and back with bridges, new ground and the open view from the seat, 0 bad places, off the train within 2 cm of the platform. Kontula to Mellunmäki and back only before Mellunmäki's street was raised to its hall.
+- Not seen in the app: the platform left out behind the hall (`behindHall`), and the name and lamp over the doors as part of the shell. Tests of the stations and the metro line pass (19), the related tests of the hand-in have not run.
+- Triangles at phone size in front of the doors, `HSL_GL.counts`, one visit each, before that change: Myllypuro 66k and 77k without, 84k with. Kontula 125k without, 148k and 155k with. Mellunmäki 265k without, 281k with. That is over the 3 % agreed. A station is 2,700 to 3,700 of it, most of the rest is people. The eye also stands higher than before, on the corrected land.
+
+Next:
+
+1. Count again at the three doors and on the bridge at Kontula. On the bridge one sees the people, 117k without and 125k with.
+2. Ride Kontula to Mellunmäki and back, look at the view from the seat and at the doors by night.
+3. Merge r8/christmas, `node tools/hand-in.js`. Say in it that `tests/bridges.test.js` allows 102,000 triangles instead of 100,000 (the two bridges are 1,464), and that the shader table has to be made anew, because the text of `paint()` changed.
+4. Rastila and Vuosaari: heights are in the table below, `roofs` for Vuosaari in `bake-metro.js` goes when it is built.
 
 ## Known, and where from
 
