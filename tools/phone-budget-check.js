@@ -2,7 +2,8 @@
 // the limits in tools/phone-budget.json. No times: the clock of the page only moves
 // with its pictures and chance repeats itself, so a busy machine changes nothing.
 //   node tools/phone-budget-check.js [built page, dist-pages]
-//   --lower    writes limits that have become smaller, 3 % above what was counted
+//   --lower    writes limits that have become smaller: counts three times and takes 3 %
+//              above the highest, because the traffic in the street is never quite the same
 //   --raise    writes them all, also larger ones. Say in the commit what is worth it
 //   --json     prints the counts as JSON as well
 // In a scene:
@@ -20,7 +21,7 @@ import { parseArgs } from "node:util";
 import { preview } from "vite";
 import { homeView } from "../domain/home-view.js";
 import { chromium } from "./browser.js";
-import { alone } from "./stage.js";
+import { alone, requestsOf } from "./stage.js";
 
 const flag = { type: "boolean" };
 const { values: say, positionals: [dir = "dist-pages"] } = parseArgs({ allowPositionals: true, options: { lower: flag, raise: flag, json: flag } });
@@ -128,8 +129,7 @@ function prepare({ view, light }) {
 async function visit(browser, url, { view, light, scenes }) {
   const context = await browser.newContext({ viewport: { width: 402, height: 716 }, deviceScaleFactor: 3, isMobile: true, hasTouch: true, serviceWorkers: "block" });
   const page = await context.newPage(), faults = [];
-  let open = 0, changed = Date.now();
-  for (const [event, by] of [["request", 1], ["requestfinished", -1], ["requestfailed", -1]]) page.on(event, () => { open += by; changed = Date.now(); });
+  const requests = requestsOf(page);
   page.on("pageerror", ({ message }) => faults.push(message));
   await page.addInitScript(prepare, { view, light });
   await page.goto(url);
@@ -137,17 +137,17 @@ async function visit(browser, url, { view, light, scenes }) {
   // Until everything stands: nothing on its way, and nothing new for two seconds.
   const rest = async () => {
     await page.evaluate(() => budget.start());
-    changed = Date.now();
-    for (let last; Date.now() - changed < 2000;) {
+    let changed = Date.now();
+    for (let last; Date.now() - Math.max(changed, requests.changed) < 2000;) {
       await page.waitForTimeout(200);
       const now = await page.evaluate(() => [HSL_GL.waiting + HSL_GL.missing, HSL_GL.counts.pipelines, Math.round(budget.held)]);
-      if (now[0] || open > 0 || String(now) !== last) changed = Date.now();
+      if (now[0] || requests.open() || String(now) !== last) changed = Date.now();
       last = String(now);
-      if (Date.now() - began > 140000) throw Error("The city did not come to rest: " + JSON.stringify({ waiting: now[0], pipelines: now[1], bytes: now[2], open, faults }));
+      if (Date.now() - began > 140000) throw Error("The city did not come to rest: " + JSON.stringify({ waiting: now[0], pipelines: now[1], bytes: now[2], open: requests.open(), faults }));
     }
   };
   await page.waitForFunction(() => globalThis.hslStart?.pose && HSL_GL.counts.draws > 50, null, { timeout: 60000 });
-  while (open > 0 || Date.now() - changed < 700) await page.waitForTimeout(100);
+  while (requests.open() || Date.now() - requests.changed < 700) await page.waitForTimeout(100);
   await rest();
   const stood = (Date.now() - began) / 1000, found = {};
   let at = 600000;
@@ -179,12 +179,13 @@ const server = await preview({ configFile: false, base: "/hsl-3d/", build: { out
 const browser = await chromium.launch({ args: [alone, "--ignore-gpu-blocklist"] });
 const counted = {};
 try {
-  const places = Object.entries(views).flatMap(([name, one]) => ["day", "night"].map((light) => [`${name}, ${light}`, { ...one, light }]));
-  const visits = await Promise.all(places.map(async ([name, one]) => [name, await visit(browser, server.resolvedUrls.local[0], one)]));
-  for (const [name, { found, whole, stood, seconds }] of visits) {
+  const site = server.resolvedUrls.local[0], places = Object.entries(views).flatMap(([name, one]) => ["day", "night"].map((light) => [`${name}, ${light}`, { ...one, light }]));
+  for (let round = say.lower || say.raise ? 3 : 1; round; round--)
+  for (const [name, { found, whole, stood, seconds }] of await Promise.all(places.map(async ([name, one]) => [name, await visit(browser, site, one)]))) {
+    const note = (scene, sums) => { const row = counted[scene] ??= {}; for (const [key, value] of Object.entries(sums)) row[key] = Math.max(row[key] ?? 0, value); };
     for (const [scene, sums] of Object.entries(found))
-      counted[`${name}, ${scene}`] = Object.fromEntries(["pictures", "draws", "triangles", "calls", "passes", "uploads", "KB", "made"].map((key) => [key, sums[key] ?? 0]));
-    counted[name + ", whole visit"] = { pipelines: whole.pipelines, MB: whole.MB };
+      note(`${name}, ${scene}`, Object.fromEntries(["pictures", "draws", "triangles", "calls", "passes", "uploads", "KB", "made"].map((key) => [key, sums[key] ?? 0])));
+    note(name + ", whole visit", { pipelines: whole.pipelines, MB: whole.MB });
     console.log(`${name}: drawn ${whole.drawn.join(" x ")}, stood after ${stood.toFixed(0)} s, counted after ${seconds.toFixed(0)} s`);
   }
 } finally {
