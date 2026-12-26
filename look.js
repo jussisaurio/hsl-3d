@@ -6,11 +6,13 @@ import { workerJob } from "./infrastructure/worker-job.js";
 import { compactDevice } from "./device.js";
 import * as T from "three";
 import { bumpSky, daylight } from "./lighting.js";
+import { noonSky, noonSun } from "./domain/daylight.js";
 import "./lit-shader.js";
 import { cloudMapGLSL } from "./cloud-sky.js";
 import { hazeGLSL, skyUniforms, starsGLSL, waveTime } from "./sky-uniforms.js";
 export { skyUniforms, waveTime };
 
+const glsl = (v) => `vec3(${v.map((x) => x.toFixed(4))})`;
 // All map materials use display-referred colours. Keep the sky, distant base
 // map and current vector tiles on the same horizon at a low camera angle.
 // Seen from above, the air below the horizon catches less of a low sun.
@@ -26,34 +28,13 @@ vec3 horizonColor(vec3 ray) {
  // Low light spreads further around the horizon than a midday glow.
  return mix(skyAway,skyGlow,mix(lobe*lobe,lobe,skyParams.y));
 }
-// Materials are calibrated for one midday sun. Recover the ratio between
-// that light and the current sun and sky at the same exposure and shadow.
-vec3 relight(vec4 city) {
- if(skyParams.z>=1.&&cityFrame.w<=0.)return vec3(1.);
- const vec3 fill=vec3(.65,.73,.83), key=vec3(.55,.46,.35);
- // Lit walls and paving return part of the skylight without its blue.
- vec3 around=mix(vec3(dot(skyLight,vec3(.333))),skyLight,.5);
- // These are display values: half the skylight looks like seven tenths.
- return mix((fill*around*sqrt(city.a)+.62*city.rgb+sunHit*key*sunLight)/(fill+sunUsed*key),vec3(1.),selfLit);
-}
-// What the light of this place and hour makes of a colour calibrated for midday.
+// What the light of this place and hour makes of a colour painted for noon. Sun,
+// sky and what the street returns add up as light, see domain/daylight.js. Its
+// root is the display colour, like the paint, and goes over the noon already in it.
 vec3 streetLight(vec3 p, vec4 city) {
- float taken=sunHit*(1.-cloudSun(p));
- sunHit-=taken;
- // Sunlight sets the exposure, so shade falls to a clear step below it.
- // Without a sun, cloud spreads the light and the eye opens up instead.
- float lit=smoothstep(0.,.58,sunHit*(1.-weatherAir.x));
- vec3 shade=mix(vec3(1.12,1.09,1.06),vec3(1.10,1.09,1.08),weatherAir.x);
- // Out of the sun a road sees twice the sky that a wall sees.
- shade*=mix(.90,1.18,skyward);
- vec3 grade=relight(city)*mix(mix(shade,vec3(1.22,1.18,1.11),lit),vec3(1.),selfLit);
- // The eye opens up under a low sun, whose long shadows fill the streets. In
- // a December noon hardly anything else is there to set the exposure.
- grade*=1.+(1.-smoothstep(.05,.45,sunRay.y))*(.14+.34*smoothstep(-.02,.045,sunRay.y)*(1.-lit)*(1.-selfLit));
- // The cloud that takes the sun away is bright itself: its shade is lighter
- // than that of a house, and hardly blue. Where no sun was, nothing changes.
- grade*=1.+smoothstep(.2,.7,taken)*(1.-weatherAir.x)*vec3(.26,.14,0.);
- return grade*vec3(1.02,1.,.968);
+ sunHit*=cloudSun(p);
+ vec3 light=${glsl(noonSun)}*sunLight*sunLight*sunHit+${glsl(noonSky)}*skyLight*skyLight*city.a*(.5+.5*skyward)+.6*city.rgb;
+ return mix(sqrt(light)/(vec3(.65,.73,.83)+sunUsed*vec3(.55,.46,.35)),vec3(1.),selfLit);
 }
 ${hazeGLSL}
 // The air between the eye and a finished colour.

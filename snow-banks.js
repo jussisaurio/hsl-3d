@@ -65,7 +65,7 @@ void main(){
  float seen=daylight?exposureAt(pos,normalize(N),1.):0.;
  float sun=clamp(max(0.,dot(n,sunVector))/max(.35,sunVector.y),0.,1.25)*seen;
  sunUsed=seen*.743;
- sunHit=sunUsed*max(sqrt(max(0.,sunRay.y)/.743),max(0.,dot(n,sunVector))/.743);
+ sunHit=seen*max(max(0.,sunRay.y),dot(n,sunVector));
  // The night map gives a lit street this tone, and the snow beside the bank
  // reflects it. Lamps are known near the eye only; further off, half of it.
  float lit=daylight?0.:max(smoothstep(.01,.22,lamp.r),.5*smoothstep(55.,95.,range));

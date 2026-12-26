@@ -1,4 +1,5 @@
 import { setWeatherAir, sky } from "./lighting.js";
+import { lightOf } from "./domain/daylight.js";
 import { setClouds } from "./cloud-sky.js";
 import { thickness } from "./showers.mjs";
 import { fogAt, placed, showery } from "./weather-air.js";
@@ -12,8 +13,7 @@ export function overcast(c, gloom) {
   c.away = grey(c.away, 0.97);
   c.glow = grey(c.glow, 0.88);
   c.zenith = grey(c.zenith, 1.25);
-  c.sun = c.sun.map((v) => v * (1 - 0.92 * gloom));
-  c.ambient = c.ambient.map((v, i) => v * (1 + [-0.17, -0.13, -0.09][i] * gloom));
+  Object.assign(c, lightOf(c.height, gloom));
   c.veil *= 1 - gloom;
 }
 

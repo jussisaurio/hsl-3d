@@ -1,0 +1,54 @@
+// How much light the sun and the sky give, by the height of the sun and the
+// share of cloud, and how far a camera opens for it.
+//
+// Illuminance in thousand lux: IES Lighting Handbook, daylight availability
+// (Gillette and Pierpoint). The colour of the sun: what three bands of the air let
+// through, after Leckner (molecules, ozone) and Angstrom (haze, clean northern air).
+// Air mass: Kasten and Young 1989. Sky light: about 11,000 K when clear, 6,500 K
+// under cloud. A camera set to noon light has its white where sun and sky meet.
+const radians = Math.PI / 180;
+const airMass = (h) => 1 / (Math.sin(h * radians) + .50572 * (h + 6.07995) ** -1.6364);
+// Red 610 nm, green 550 nm, blue 465 nm.
+const depth = [.188, .222, .322];
+const clearSky = [.80, 1, 1.42], dusk = [.62, 1, 2.2], cloudSky = [1, 1, 1.03];
+const mix = (a, b, t) => a + (b - a) * t;
+
+// Direct sun on a surface that faces it, and the sky on open level ground.
+export function illuminance(h, cloud = 0) {
+  const up = Math.max(0, h), rise = Math.sin(up * radians), m = airMass(up);
+  const sun = depth.map((d) => 127.5 * Math.exp(-d * m) * (1 - cloud) * Math.min(1, Math.max(0, h + .8)));
+  // Below the horizon the sky fades by the hour of dusk, half a degree above it is still .4.
+  // The formula is steeper than any sunrise at the horizon itself, so round it off there.
+  const clear = h > 0 ? .8 + 15.5 * (Math.sqrt(rise + .005) - .0707 * Math.exp(-rise / .05)) : .8 * 10 ** (h * .36);
+  const covered = h > 0 ? .3 + 21 * rise : .3 * 10 ** (h * .36);
+  // Without the sun the ozone of the high air makes it bluer (Lee and Hernandez-Andres 2003).
+  const blue = Math.min(1, Math.max(0, (2 - h) / 8));
+  return { rise, sun, sky: clearSky.map((c, i) => mix(clear * mix(c, dusk[i], blue), covered * cloudSky[i], cloud)) };
+}
+
+// What a light meter in the street sees: paving, a wall in the sun, two in the
+// shade, and the sky above them. In thousand lux on something white.
+const paving = .2, wall = .4;
+function metered({ rise, sun, sky }, i = 1) {
+  const level = sun[i] * rise + sky[i], shade = .5 * sky[i] + .5 * paving * level;
+  return paving * level + wall * (sun[i] * Math.sqrt(1 - rise * rise) + 2 * shade) + sky[i];
+}
+// The sun of the fixed Day view, for which the materials are painted.
+export const noon = 34.053;
+const full = [0, 1, 2].map((i) => metered(illuminance(noon), i));
+// Full light on white is 1. A camera follows the light of the day. Of dusk it leaves
+// a part, and of the colour of the light more than half.
+const white = 67, dim = 8, follows = .56, balance = .4;
+export function exposed(h, cloud = 0) {
+  const light = illuminance(h, cloud), seen = [0, 1, 2].map((i) => metered(light, i));
+  const open = full[1] / Math.max(seen[1], dim) * (dim / Math.min(seen[1], dim)) ** follows / white;
+  const gain = seen.map((v, i) => open * (seen[1] / v * full[i] / full[1]) ** balance);
+  return { sun: light.sun.map((v, i) => v * gain[i]), sky: light.sky.map((v, i) => v * gain[i]) };
+}
+const known = exposed(noon);
+export const noonSun = known.sun, noonSky = known.sky;
+// The same as factors on the display colours of noon, whose square is light.
+export function lightOf(h, cloud = 0) {
+  const { sun, sky } = exposed(h, cloud);
+  return { sun: sun.map((v, i) => Math.sqrt(v / noonSun[i])), ambient: sky.map((v, i) => Math.sqrt(v / noonSky[i])) };
+}

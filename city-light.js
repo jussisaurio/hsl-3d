@@ -1,6 +1,7 @@
 import * as T from "three";
 import { sky, skyEpoch } from "./lighting.js";
 import { heightAt, terrainReady } from "./terrain.js";
+import { noonSky, noonSun } from "./domain/daylight.js";
 import { tileSize } from "./domain/grid.js";
 import { linkPasses } from "./presentation/program-ready.js";
 import { invalidateAerial } from "./aerial-cache.js";
@@ -221,8 +222,8 @@ function aimLight() {
   early = ahead;
   const { ray, sun, air } = ahead ?? { ray: sky.sunRay.value, sun: sky.sunLight.value, air: sky.skyLight.value };
   light.ray = [...ray];
-  light.power = sun.map((v) => v * (ray[1] > 0 ? .5 : 0));
-  light.air = air.map((v) => v * .34);
+  light.power = Array.from(sun, (v, i) => ray[1] > 0 ? .5 * noonSun[i] * v * v : 0);
+  light.air = Array.from(air, (v, i) => .34 * noonSky[i] * v * v);
 }
 // Two sweeps a frame, eleven at once would hold up a slow card. Returns
 // whether the last one is done.

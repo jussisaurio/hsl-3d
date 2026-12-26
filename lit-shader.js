@@ -92,22 +92,14 @@ float sunHit=.3,sunUsed=.3;
 // Share of the colour that is already reflected or emitted light.
 float selfLit=0.;
 #define sunVector (daylight?sunRay:${sunGLSL})
-// The one tone for everything outdoors, from streets to vehicles. By day it
-// rolls the brightest channel off and carries the others with it. Rolling
-// each off by itself turns every sunlit plaster to the same cream.
+// The one tone for everything outdoors, from streets to vehicles. By day the
+// brightest channel carries the others with it. Each by itself, every sunlit
+// plaster would turn to the same cream.
 vec3 shown(vec3 c){
  ${cut("tone") ? "return c;" : ""}
  if(daylight){
-  // Deepen the darks by their brightness. Taking a fixed amount from each
-  // channel would turn a grey shade navy.
-  c*=max(.90,1.07-.015*dot(skyLight,vec3(.333))/max(.01,dot(c,vec3(.3,.59,.11))));
-  float peak=max(c.r,max(c.g,c.b));
-  // An eye, and a camera, opens up for a dark road without burning out the
-  // pale wall above it: the darker, the more it gains.
-  float open=1.334/(1.+.45*peak);
-  c*=open;peak*=open;
-  float over=max(peak-.7,0.),top=peak-over+over/(1.+over*2.5);
-  return mix(c*(top/peak),vec3(top),.22*smoothstep(.1,1.2,over));
+  // Film: steep in the dark, level towards white, one factor for all channels.
+  return c*(1.5/(1.+.66*max(c.r,max(c.g,c.b))));
  }
  c=max(vec3(.008),c*vec3(1.065,1.072,1.14)-vec3(.013,.011,.008));
  // Amber lamps over blue skylight sum to magenta in display colour.

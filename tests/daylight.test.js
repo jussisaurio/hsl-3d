@@ -1,0 +1,38 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { exposed, illuminance, lightOf, noon } from "../domain/daylight.js";
+
+const ground = ({ rise, sun, sky }) => sun[1] * rise + sky[1];
+const near = (value, low, high, what) => assert(value >= low && value <= high, `${what}: ${value}`);
+
+// Thousand lux on open level ground, as handbooks and weather stations give it.
+test("sun and sky give the light that is measured", () => {
+  near(ground(illuminance(53)), 80, 100, "a clear June noon in Helsinki");
+  near(ground(illuminance(6.4)), 5, 10, "a clear noon at Christmas");
+  near(ground(illuminance(53, 1)), 14, 22, "overcast in June");
+  near(ground(illuminance(6.4, 1)), 1.5, 4, "overcast at Christmas");
+  near(ground(illuminance(0)), .3, 1.2, "sunset");
+  near(ground(illuminance(-6)), .002, .02, "the end of civil dusk");
+});
+
+test("a low sun is warm, the sky is blue and cloud is neutral", () => {
+  const low = illuminance(6).sun, high = illuminance(53).sun;
+  assert(low[0] / low[2] > 2.5 && high[0] / high[2] < 1.3);
+  assert(illuminance(30).sky[2] > 1.3 * illuminance(30).sky[0]);
+  const [r, , b] = illuminance(30, 1).sky;
+  assert(Math.abs(r / b - 1) < .05);
+});
+
+test("in the picture shade is deeper in June than at Christmas", () => {
+  const share = (h) => { const { sun, sky } = exposed(h); return sky[1] / (sun[1] * Math.sin(h * Math.PI / 180) + sky[1]); };
+  near(share(53), .12, .22, "June");
+  near(share(6.4), .6, .85, "Christmas");
+  assert(exposed(6.4).sky[1] > exposed(53).sky[1]);
+});
+
+test("the camera keeps up with the day, and night falls all the same", () => {
+  const level = (h, cloud) => { const { sun, sky } = exposed(h, cloud); return Math.sqrt(sun[1] * Math.max(0, Math.sin(h * Math.PI / 180)) + sky[1]); };
+  for (let h = 5; h < 55; h++) for (const cloud of [0, .5, 1]) near(level(h, cloud), .55, 1.2, `${h} degrees, cloud ${cloud}`);
+  assert(level(-3) < .5 && level(-6) < .3);
+  for (const v of [...lightOf(noon).sun, ...lightOf(noon).ambient]) assert.equal(v, 1);
+});
