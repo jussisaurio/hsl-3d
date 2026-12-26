@@ -58,6 +58,7 @@ import { invalidateAerial, prepareAerial, sceneryVersion, terrainLayer } from ".
 import { keepPrograms } from "./presentation/keep-programs.js";
 import { layoutOf } from "./presentation/pipelines.js";
 import { prepareDetailIndex } from "./asset-url.js";
+import { warmRoutes } from "./route-data.js";
 import { titleNotes } from "./presentation/title-notes.js";
 import { drawUnseen } from "./presentation/unseen.js";
 import { below, cityWaits, inTheDark, rehearseCity } from "./presentation/underground.js";
@@ -210,6 +211,7 @@ const updateStops = onDemand(async () => {
 }, { needed: (x, z, range) => range < 900, ready: () => wake() });
 shaders.opened.then(updateStops.prepare);
 shaders.opened.then(prepareDetailIndex);
+shaders.opened.then(warmRoutes);
 async function receiveCrowd({ near, far }) {
   await shaders.opened;
   const { installCrowd, paintCrowd } = await peopleReady();

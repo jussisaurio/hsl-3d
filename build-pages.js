@@ -1,4 +1,4 @@
-import { directRoutePaths, parseRouteFile } from "./domain/route-assets.js";
+import { parseRouteFile } from "./domain/route-assets.js";
 import { openingRequest } from "./domain/fleet-assets.js";
 import { stationTile } from "./domain/grid.js";
 import { searchRows } from "./street-stop-codec.js";
@@ -128,8 +128,7 @@ for (const [path, rows] of stopPages(JSON.parse(await readFile("public/stops.jso
   add(path, gzipSync(JSON.stringify(rows), {level:9}));
 add("/skyline.bin",cityStart());
 const replay=JSON.parse(await readFile("public/replay.json"));
-const directRoutes=directRoutePaths(replay);
-const deferredRoutes=Object.fromEntries(Object.entries(files).filter(([path])=>path.startsWith("/routes/")&&!directRoutes.has(path)));
+const deferredRoutes=Object.fromEntries(Object.entries(files).filter(([path])=>path.startsWith("/routes/")));
 add(routeIndex,gzipSync(JSON.stringify(deferredRoutes),{level:9}));
 const [{columns, ...opening},remaining] = splitReplay(replay);
 opening.hours = [opening.start,opening.end].map(t=>localHour(t*1000));

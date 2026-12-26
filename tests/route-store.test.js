@@ -4,7 +4,6 @@ import {
   parseRouteFile,
   routeKey,
   routePath,
-  directRoutePaths,
   overviewRoutes,
 } from "../domain/route-assets.js";
 import { modes } from "../domain/transit-modes.js";
@@ -181,7 +180,7 @@ test("unknown modes cannot alias a real route and missing lines never fetch", as
   assert.deepEqual(keys, []);
 });
 
-test("every baked route round trips and the startup index retains replay and trunk lines", () => {
+test("every baked route round trips and the trunk lines are among them", () => {
   const keys = new Set();
   for (const name of readdirSync("public/routes")) {
     const route = parseRouteFile(name);
@@ -197,11 +196,6 @@ test("every baked route round trips and the startup index retains replay and tru
     for (const other of modes)
       if (mode !== other)
         assert(!mode.startsWith(other), "Ambiguous route prefix " + mode);
-  const replay = JSON.parse(readFileSync("public/replay.json"));
-  const direct = new Set(["/routes/metroM1.json", "/routes/metroM2.json"]);
-  for (const [, mode, , line] of replay)
-    direct.add("/routes/" + mode + line + ".json");
-  assert.deepEqual(directRoutePaths(replay), direct);
   for (const key of overviewRoutes) assert(keys.has(key));
   for (const name of [
     "tram.json",
