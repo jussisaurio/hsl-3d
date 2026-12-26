@@ -79,7 +79,7 @@ for c in "$@"; do t=$(date +%s); echo "=== $c"; limited quiet $([ -n "$DEPLOY" ]
 if [ $(wc -l < $seen) -ge 2 ]; then
   what=$(sort $seen | uniq -c | sort -rn | head -3 | sed 's/^ *//' | paste -sd';' -)
   echo "DISTURBED, do not use these times. Outside the queue ran: $what. Queue again."; tell "DISTURBED: the times of $me do not count. Outside the queue ran: $what"
-  note quiet $(( t-began )) 0 76 "DISTURBED: $what"; bad=76
+  note quiet 0 0 76 "DISTURBED: $what"; bad=76
 fi
 rm -f "${seen:?}"
 exit $bad
