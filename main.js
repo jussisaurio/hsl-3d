@@ -66,7 +66,7 @@ import { windowTemplate } from "./street-fronts.js";
 import { createMapOverlay, cities } from "./presentation/map-overlay.js";
 import "./pages-client.js";
 import {gestureWork,navigating,zoomWork,zooming,rideUploadCut} from "./uploads.js";
-import { streetFocus, walkerDetailRange } from "./visibility.js";
+import { streetFocus, walkerDetailRange, crowdSight } from "./visibility.js";
 import { compactDevice, phoneFloor, plainTouch, smoothTouch, touchScreen } from "./device.js";
 import { cadence, pacing } from "./pacing.js";
 import { installAmbience } from "./ambience.js";
@@ -1494,6 +1494,8 @@ function frame(now, elapsed, targetRate, rate) {
     const mirrorView = below.deep ? null : planGlazing(camera, dist, quality, now);
     panes = !!mirrorView;
     // @frame crowd
+    // Whoever is not seen is worked out less often.
+    platform.view = crowdSight(camera.position, roadView, mirrorView);
     const crowd = sampleCrowd(street, now * 0.001, platform);
     // @frame traffic
     // @ride cars
