@@ -1,3 +1,4 @@
+import { foggy } from "./weather-air.js";
 import { cameraCell } from "./radar-cell.mjs";
 import { kaisaniemi } from "./station-cache.mjs";
 import { observations, sample } from "./weather-state.mjs";
@@ -48,6 +49,7 @@ export function createWeather(
     spray,
     canopies,
     precipitation,
+    lampLight,
     snapshot,
     wet,
     loading,
@@ -227,6 +229,12 @@ export function createWeather(
     if (snapshot.cover || snapshot.mist || snapshot.showers.length || snapshot.cloud !== null) sky ??= skyLayer();
     sky?.update(now, snapshot, altitude, p.y);
     if (!indoor && altitude < 700 && (snapshot.demo || snapshot.grid)) soak(now, strength, p);
+    opts.air = renderer.getContext && { renderer, view: camera, cars, actors, heightAt };
+    // Fog marches through the light of the lamps, also when nothing falls.
+    if (foggy() && !wet && opts.air && altitude < 180) {
+      lampLight ??= import("./lamp-air.js").then((module) => { lampLight = module; }, console.warn);
+      lampLight.lightAir?.(renderer, camera, { ...opts.air, gather: false });
+    }
     if (!wet || indoor || altitude >= 180) return;
     if (!rain) {
       rain = precipitation.precipitation({ compact, noise: skyNoise });
@@ -260,7 +268,11 @@ export function createWeather(
   }
   function hide() {
     roadUniforms.roadFilm.value = 0;
-    if (rain) rain.mesh.visible = false;
+    if (rain) {
+      rain.mesh.visible = false;
+      precipitation.rest?.();
+    }
+    lampLight?.rest?.();
     if (spray) spray.mesh.visible = false;
     if (canopies) canopies.mesh.visible = false;
   }

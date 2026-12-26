@@ -176,3 +176,28 @@ test("worker-delivered batches use separate idle turns and recover from synchron
   assert.deepEqual(seen, [a, b]);
   assert.equal(queue.size, 0);
 });
+
+test("a phone gets the inside of the vehicle it offers, and no other", () => {
+  let mode;
+  const { warm, state, calls, queue } = fixture({ compact: true, offered: () => mode, expect: (one) => calls.push("inside of a " + one), atlas: { prepared: true } });
+  const insides = () => calls.filter((call) => /cabins|inside/.test(call));
+  warm.start();
+  warm.sample(6000);
+  warm.sample(9000);
+  assert.deepEqual(insides(), [], "nothing is offered");
+  mode = "tram";
+  warm.sample(10000);
+  mode = "bus";
+  warm.sample(10900);
+  warm.sample(11800);
+  assert.deepEqual(insides(), [], "the offer has not stood for a second");
+  state.active = false;
+  warm.sample(12000);
+  state.active = true;
+  warm.sample(12100);
+  assert.deepEqual(insides(), [], "the map has just moved");
+  warm.sample(13200);
+  assert.deepEqual(insides(), ["inside of a bus"]);
+  while (queue.size) { const [[key, job]] = queue; queue.delete(key); job({ timeRemaining: () => 10 }); }
+  assert(!calls.includes("cabins"));
+});

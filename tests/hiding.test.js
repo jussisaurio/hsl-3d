@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { BoxGeometry, Group, Mesh, MeshBasicMaterial, PerspectiveCamera } from "three";
+import { BoxGeometry, Group, Mesh, MeshBasicMaterial, PerspectiveCamera, Points } from "three";
 import { bundledKeys } from "../domain/map-source.js";
 
 // The worker itself, called at the next turn like a real one.
@@ -13,7 +13,7 @@ globalThis.Worker = class {
   set onmessage(call) { answer = call; }
 };
 globalThis.fetch = async () => new Response(readFileSync("public/solids.bin"));
-const { hidingNow, lookAhead, startHiding, withoutHidden } = await import("../presentation/behind-houses.js");
+const { alsoHidden, hiddenFrom, hidingNow, lookAhead, startHiding, withoutHidden } = await import("../presentation/behind-houses.js");
 
 const scenery = new Group(), box = (x, z, y = 5, size = 4) => {
   const mesh = new Mesh(new BoxGeometry(size, size, size), new MeshBasicMaterial());
@@ -73,4 +73,33 @@ test("nobody asks from high above, and a fault of the drawing leaves all in plac
   place(267, 400, 421);
   await look();
   assert.deepEqual(seen(), everything);
+});
+
+test("the same answer holds for one lamp or one person", async () => {
+  place(267, 12, 421);
+  await look();
+  seen();
+  const hidden = hiddenFrom(camera.position);
+  assert.equal(hidden(420, 960, 3, 7, 1), true);
+  assert.equal(hidden(267, 410, 3, 7, 1), false);
+  assert.equal(hidden(430, 975, 298, 302, 1), false);
+  renderer.absent = () => 1;
+  seen();
+  assert.equal(hiddenFrom(camera.position), undefined, "a house may still wait for its program");
+  renderer.absent = () => 0;
+  seen();
+  place(272, 12, 421);
+  assert.equal(hiddenFrom(camera.position), undefined, "too far from the point");
+});
+
+test("points are left out only with a box that has room for them", async () => {
+  const cloud = () => { const mesh = new Points(new BoxGeometry(4, 4, 4), new MeshBasicMaterial()); mesh.position.set(420, 5, 960); mesh.updateMatrixWorld(); alsoHidden.add(mesh); return mesh; };
+  const [plain, roomy] = [cloud(), cloud()];
+  roomy.userData.roomy = true;
+  place(267, 12, 421);
+  await look();
+  seen();
+  withoutHidden(renderer, camera, () => assert.deepEqual([plain.visible, roomy.visible], [true, false]));
+  assert(roomy.visible);
+  alsoHidden.clear();
 });

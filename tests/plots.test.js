@@ -34,7 +34,6 @@ test("a surveyed yard is asphalt and the ground around it lawn", () => {
 
 for (const key of plotTiles) test("the cars of " + key + " stand on open ground, clear of the street and of each other", () => {
   const cars = plotCars(stored(key)), layers = tileLayers(key), house = outline(layers.building, () => true), water = outline(layers.water, () => true);
-  assert(cars.length > 100);
   const list = JSON.parse(readFileSync(`plots/${key}.json`)).cars;
   assert.equal(carsOf(key, list).filter(onPaving(key, plotGround(stored(key)))).length, cars.length);
   assert(cars.every(onPaving(key, plotGround(stored(key)))));

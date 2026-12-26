@@ -595,8 +595,10 @@ export function lightPools(pools, heightAt, { cell = 3.5, twice = false } = {}) 
     }
     return n;
   };
-  const cells = new Set();
-  for (const [i, j] of lit.values())
+  // Neighbours follow each other in the list, so that a view can leave out the rest.
+  const cells = new Set(), plot = (n) => Math.floor((n * cell) / 56), rows = [...lit.values()];
+  rows.sort(([a, b], [c, d]) => plot(a) - plot(c) || plot(b) - plot(d));
+  for (const [i, j] of rows)
     for (const [u, v] of [[i, j], [i - 1, j], [i, j - 1], [i - 1, j - 1]]) {
       const k = key(u, v);
       if (cells.has(k)) continue;

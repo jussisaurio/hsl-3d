@@ -8,7 +8,7 @@ const bedOf = [];
 for (const [name, kind] of Object.entries(cover))
   bedOf[kind] = name === "grass" || name === "rock" ? beds.soft : name === "yard" || name === "ballast" ? beds.road : beds.paving;
 // Five or six bits of coverage for each of three channels, see ground-cover.js.
-const channels = [(p) => (p >> 11) / 31, (p) => ((p >> 5) & 63) / 63, (p) => ((p >> 1) & 31) / 31];
+const shifts = [11, 5, 1], tops = [31, 63, 31];
 const last = coverSide - 1;
 const texel = (map, x, z) => map[Math.min(last, Math.max(0, x)) + coverSide * Math.min(last, Math.max(0, z))];
 function bedAt(map, x, z) {
@@ -16,8 +16,8 @@ function bedAt(map, x, z) {
   const p = texel(map, i, j), q = texel(map, i + 1, j), r = texel(map, i, j + 1), s = texel(map, i + 1, j + 1);
   let kind = 0;
   for (let k = 0; k < 3; k++) {
-    const read = channels[k];
-    if ((read(p) * (1 - a) + read(q) * a) * (1 - b) + (read(r) * (1 - a) + read(s) * a) * b > 0.5) kind |= 1 << k;
+    const by = shifts[k], top = tops[k];
+    if (((p >> by & top) / top * (1 - a) + (q >> by & top) / top * a) * (1 - b) + ((r >> by & top) / top * (1 - a) + (s >> by & top) / top * a) * b > 0.5) kind |= 1 << k;
   }
   return bedOf[kind];
 }
@@ -30,7 +30,7 @@ function coarse(map, x, z) {
 }
 const turns = 16, stride = 0.9;
 export const reach = 6.3;
-const ways = Array.from({ length: turns }, (_, k) => [Math.cos((k * 2 * Math.PI) / turns), Math.sin((k * 2 * Math.PI) / turns)]);
+const cosines = Float64Array.from({ length: turns }, (_, k) => Math.cos((k * 2 * Math.PI) / turns)), sines = Float64Array.from({ length: turns }, (_, k) => Math.sin((k * 2 * Math.PI) / turns));
 // A carriageway this wide is a main street, and the city sweeps it.
 const mainStreet = 13;
 // `map` is the cover of the tile, x and z are metres from its corner.
@@ -40,7 +40,7 @@ export function edgeNear(map, x, z) {
     // Several ways cross an edge at once. It lies across the middle of them.
     let east = 0, south = 0, first = -1;
     for (let k = 0; k < turns; k++) {
-      const [c, s] = ways[k];
+      const c = cosines[k], s = sines[k];
       if (coarse(map, x + c * d, z + s * d) === here) continue;
       if (first < 0) first = k;
       east += c;
@@ -48,8 +48,8 @@ export function edgeNear(map, x, z) {
     }
     if (first < 0) continue;
     let k = (Math.round((Math.atan2(south, east) * turns) / (2 * Math.PI)) + turns) % turns;
-    if (coarse(map, x + ways[k][0] * d, z + ways[k][1] * d) === here) k = first;
-    const [c, s] = ways[k], other = coarse(map, x + c * d, z + s * d);
+    if (coarse(map, x + cosines[k] * d, z + sines[k] * d) === here) k = first;
+    const c = cosines[k], s = sines[k], other = coarse(map, x + c * d, z + s * d);
     let low = Math.max(0, d - stride), high = Math.min(reach, d + 0.5);
     for (let i = 0; i < 4; i++) {
       const middle = (low + high) / 2;

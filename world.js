@@ -72,7 +72,7 @@ import { clothGLSL } from "./roof-engine.js";
 import { hues, shades } from "./roof-tones.js";
 import { reflectionUniforms, invalidateReflection } from "./reflection.js";
 import { drainTile, floodTile } from "./water-view.js";
-import { displayMaterial, compileCity, linkReady } from "./optics.js";
+import { displayMaterial, sceneSize, compileCity, linkReady } from "./optics.js";
 import { walkers } from "./street-crowd.js";
 import { mountCatenary } from "./catenary.js";
 import { sunUniforms, sunlightGLSL, invalidateSun } from "./sunlight.js";
@@ -80,7 +80,7 @@ import { concourse, emptyHall, hallMaterial } from "./concourse.js";
 import { surveyVariant, portTile, kiosk } from "./domain/survey-landmarks.js";
 import { compactStages, desktopStages } from "./domain/station-staging.js";
 import { bringLattice, landmarkModels, mountLandmark, mountLandmarks } from "./survey-landmarks.js";
-import { stageMunicipal, surveyMaterial, mountMunicipal, disposeMunicipal, cityDetail, wallTexture } from "./municipal.js";
+import { stageMunicipal, surveyMaterial, mountMunicipal, disposeMunicipal, chooseWalls, cityDetail, wallTexture } from "./municipal.js";
 import { belowDecks, heightAt, surfaceAt, topAt, terrainReady, useDecks } from "./terrain.js";
 import { sampleTile } from "./surface.js";
 import { daylight, inTwilight, lampsLit, setFixedLight, setSkyTime, season, sky, sunCrossing } from "./lighting.js";
@@ -110,7 +110,12 @@ ${lampGLSL}
 // Lamps and shop windows on paving, over what the map tile already holds.
 vec3 lampSpill(vec3 c){
  ${cut("spill") ? "return c;" : ""}
- return daylight?c:c+(.7*c+.075)*localLamp(cameraPosition-eyeVector,vec3(0.,1.,0.),normalize(eyeVector),0.);
+ if(daylight)return c;
+ vec3 p=cameraPosition-eyeVector;
+ // The night colour of the paving is dark already. What comes back from the
+ // houses falls on the stone itself.
+ vec4 back=bounced(p,vec3(0.,1.,0.));
+ return lightUp(c+(.7*c+.075)*lampAt(p,vec3(0.,1.,0.),normalize(eyeVector),0.),min(.55,.05+3.1*dot(c,vec3(.3,.59,.11)))*back.a*back.rgb);
 }
 #ifdef STATION
 ${palacePaving}
@@ -1220,6 +1225,7 @@ export function detail(x, z, quality, dist, camera, renderer, ahead) {
     s.updateGrove?.(camera);
     s.updateLawn(camera);
     fittings?.trimRoofs(s, camera);
+    chooseWalls(s, camera.position, .5 * sceneSize(renderer).height * camera.projectionMatrix.elements[5]);
     // Continue streaming base tiles through intermediate pinch levels.
     if (!moving) {
       if (baseReady) prepareTerrainShader(s, renderer, camera);

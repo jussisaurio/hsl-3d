@@ -245,8 +245,13 @@ async function release(folder) {
       for (const fault of new Set(said)) faults.push(`release, ${name}: ${fault}`);
       const keys = lacking.map(({ key }) => key), file = `built-${phone ? "phone" : "desktop"}-${name}`;
       for (const { key, ...program } of lacking) writeFileSync(join(sources, key + ".json"), JSON.stringify(program));
-      // A second visit, with the table of the first, must not wipe out what that one found.
-      if (keys.length) writeFileSync(join(out, file + ".json"), JSON.stringify({ programs: keys, phases: [{ group: /dusk|snow/.test(name) ? 1 : 0, pipelines: drawn.filter(({ key }) => keys.includes(key)) }] }));
+      // A second visit, with the table of the first, adds what is new. It does not see again
+      // what the first one found, which would leave the table otherwise.
+      if (keys.length) {
+        const kept = join(out, file + ".json"), before = existsSync(kept) ? JSON.parse(readFileSync(kept, "utf8")) : { programs: [], phases: [] };
+        const group = /dusk|snow/.test(name) ? 1 : 0, pipelines = drawn.filter(({ key }) => keys.includes(key));
+        writeFileSync(kept, JSON.stringify({ programs: [...new Set([...before.programs, ...keys])], phases: [...before.phases, { group, pipelines }] }));
+      }
       console.log(`${file}: the table lacks ${keys.join(", ") || "nothing"}`);
       await context.close();
     }));

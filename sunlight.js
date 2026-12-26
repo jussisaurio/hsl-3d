@@ -167,6 +167,7 @@ export function invalidateSun(thin = false, area) {
 }
 // While houses arrive one after the other, `gap` is the least time between two
 // maps that differ by nothing else, in milliseconds.
+export const sunDrawnSince = (now) => drawnAt >= now;
 export function updateSun(renderer, scene, x, z, range, moving = false, gap = 0) {
   const params = sunUniforms.sunParams.value;
   const baked = sunIsBaked();

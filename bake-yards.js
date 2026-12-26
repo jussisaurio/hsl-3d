@@ -362,6 +362,8 @@ export function yardsOf(key) {
       for (let j = 0, t = from; j < 3 + 3 * hash(bx, bz) && t < d - 1; j++, t += 1.5) {
         const out = 1.75 + 0.5 * hash(t, ax), x = ax + ux * t - uz * side * out, z = az + uz * t + ux * side * out;
         if (x < 1 || z < 1 || x > size - 1 || z > size - 1 || !lawn(x, z) || standing.near(x, z, 0.6)) continue;
+        // Stored to half a metre, it must not slip into the wall.
+        if (!free(Math.round(2 * x) / 2, Math.round(2 * z) / 2, 0)) continue;
         standing.add(x, z, 0.5);
         trees.push({ x, z, genus: shrub, size: floor(3 * hash(x, z, 4)) });
       }

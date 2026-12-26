@@ -50,7 +50,7 @@ test("a landmark loses triangles only while its cells stay about two pixels wide
     assert.equal(farRange(part, 1), part.far);
     assert.equal(farRange(part, 1.2), part.stages[0].range);
     assert.equal(farRange(part, 2.4), part.stages[1].range);
-    // A phone may take cells of three of its pixels.
+    // On a phone other sizes of a cell are allowed.
     assert.equal(farRange(part, 1.6, 3), part.stages[1].range);
     assert.equal(farRange(part, 1.5, 3), part.stages[0].range);
   }

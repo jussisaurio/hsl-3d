@@ -44,10 +44,7 @@ float panes(vec2 q,float blur){
 }`;
 const list = (values) => values.map((v) => v.toFixed(3)).join(",");
 
-// The driver takes a tenth of a second to prepare all of it at the first draw. So
-// each kind of surface has a program of its own: 0 what stands in the open, 1
-// plaster and reliefs, 2 the floor, 3 all the rest.
-export const partOf = (id) => ([0, 1, 10].includes(id) ? 1 : id === 2 ? 2 : 3);
+// Each kind of surface has a program of its own, see partOf in great-hall-meshes.js.
 export const hallFragment = `
 precision highp sampler2DArray;
 uniform bool daylight;

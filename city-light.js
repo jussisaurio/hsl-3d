@@ -6,12 +6,14 @@ import { linkPasses } from "./presentation/program-ready.js";
 import { invalidateAerial } from "./aerial-cache.js";
 import { compactDevice } from "./device.js";
 import { crownLayer, crownRay, crownSample } from "./crown-shade.js";
-import { fieldColumns, fieldLevels, fieldRise, fieldSizes, lightField } from "./light-field.js";
+import { fieldColumns, fieldLevels, fieldSizes, afterCity, lightField } from "./light-field.js";
+import { computeOn, RGBA8 } from "./gpu/compute.js";
+import { cut } from "./lit-shader.js";
 
 // Three steps, spread over frames: draw the city from above, sweep the
 // shadow of every roof along the sun, then gather sky and bounced light for
 // each cell of the volume. The last two repeat when the sun has moved.
-const grid = 65;
+
 // Metres across. It grows with the height of the view.
 let size = fieldSizes[0];
 // A phone solves the same area at half the resolution.
@@ -44,13 +46,15 @@ function pass(fragmentShader, uniforms) {
   mesh.frustumCulled = false;
   return mesh;
 }
+// As many heights along each side as the kernel in city-gather.js reads.
+const grid = 65;
 const ground = new T.DataTexture(new Uint16Array(grid * grid), grid, grid, T.RedFormat, T.HalfFloatType);
 ground.minFilter = ground.magFilter = T.LinearFilter;
 const u = {
-  city: { value: null }, shade: { value: null }, ground: { value: ground },
-  leap: { value: new T.Vector3() }, level: { value: 0 }, base: { value: 0 },
-  metre: { value: 1 / size }, ray: { value: sky.sunRay.value }, power: { value: new T.Vector3() }, air: { value: new T.Vector3() },
+  shade: { value: null }, leap: { value: new T.Vector3() }, metre: { value: 1 / size },
 };
+// The light that is being solved: towards the sun, its strength, that of the sky.
+const light = { ray: sky.sunRay.value, power: [0, 0, 0], air: [0, 0, 0] };
 // Each pass doubles the distance over which roofs have cast their shadow.
 const sweep = pass(`
 varying vec2 st;uniform sampler2D shade;uniform vec3 leap;
@@ -60,59 +64,6 @@ void main(){
  if(all(lessThan(abs(q-.5),vec2(.5))))here=max(here,textureLod(shade,q,0.).r-leap.z);
  gl_FragColor=vec4(here,0.,0.,1.);
 }`, { shade: u.shade, leap: u.leap });
-const gather = pass(`
-varying vec2 st;
-uniform sampler2D city,shade,ground;
-uniform float level,base,metre;
-uniform vec3 ray,power,air;
-float roof(vec2 q){return textureLod(city,q,0.).r;}
-float land(vec2 q){return textureLod(ground,q*${(grid - 1) / grid}+${0.5 / grid},0.).r;}
-float sunAt(vec2 q,float y){return smoothstep(-1.,.4,y-textureLod(shade,q,0.).r);}
-void main(){
- vec2 at=st;
- float floorY=land(at),y=max(base+level*${fieldRise}.,floorY+1.2);
- float own=roof(at);
- if(level>${fieldLevels - 1.5}){
-  // The top level serves every roof above the field, up to its rim: there it
-  // is the air over the highest roof within a cell or two.
-  for(int i=0;i<8;i++)own=max(own,roof(st+vec2(cos(float(i)*.785398),sin(float(i)*.785398))*.0029));
-  y=max(y,own+1.);
- }else if(own>y){
-  // A wall reads the street beside it, a roof the air above it.
-  bool found=false;
-  for(int i=0;i<16&&!found;i++){
-   float a=float(i)*.785398,r=i<8?3.:6.;
-   vec2 q=st+vec2(cos(a),sin(a))*r*metre;
-   if(roof(q)<y){at=q;found=true;}
-  }
-  if(!found)y=own+1.;
- }
- float open=0.;vec3 light=vec3(0.);
- for(int i=0;i<16;i++){
-  float a=(float(i)+.5)*.39269908;
-  vec2 d=vec2(cos(a),sin(a));
-  float rise=0.,wall=160.;
-  for(int k=0;k<11;k++){
-   float r=2.+1.35*float(k)*float(k);
-   vec2 q=at+d*r*metre;
-   float h=roof(q)-y;
-   if(h<=0.)continue;
-   float s=h/sqrt(h*h+r*r);
-   if(s<=rise)continue;
-   wall=min(wall,r);
-   float mid=.5*(rise+s),hit=y+r*mid/sqrt(max(.02,1.-mid*mid));
-   float facing=max(0.,dot(-d,ray.xz));
-   light+=(s-rise)*(air*.42+power*facing*(facing>.05?sunAt(q-d*2.5*metre,hit):0.));
-   rise=s;
-  }
-  open+=1.-rise;
-  // Paving below, seen as far as the first wall.
-  float r=clamp(1.3*(y-floorY),1.5,wall*.75);
-  vec2 q=at+d*r*metre;
-  light+=.7*(air*.5+power*max(0.,ray.y)*sunAt(q,land(q)+.6));
- }
- gl_FragColor=vec4(light/16.,open/16.);
-}`, u);
 // Lamp posts, kiosks and wires are too thin for this lattice. Take the lowest
 // roof around each point, then the highest of those, so only houses remain.
 const open = (pick) => pass(`
@@ -134,6 +85,9 @@ varying vec2 st;uniform sampler2D shade;
 void main(){gl_FragColor=vec4(textureLod(shade,st,0.).r,0.,0.,0.);}`, { shade: u.shade });
 const oneCrown = crownSample();
 
+// Light between the houses around the eye. A phone needs all its time for the
+// picture itself (tasks/bounce-light.md). ?bounce measures it there.
+const bounces = !cut("bounce") && (!compactDevice() || !!globalThis.location?.search.includes("bounce"));
 let made, linking, linked, dirty = true, since = 0, asked, stage = 0, plot = 0, frame, solved = -1, centerX, centerZ;
 // `area` is where something changed, a box of the world. The field ends sharply:
 // what lies outside is not drawn into it, and a field that moves is drawn anew.
@@ -152,20 +106,31 @@ let used = Infinity;
 function rest() {
   used = Infinity;
   const { city, shades, houses, shown, glow } = made;
-  for (const target of [city, ...shades, glow[1]]) target.dispose();
-  if (!lightField.cityFrame.value.w) for (const target of [houses, shown, glow[0]]) target.dispose();
+  for (const target of [city, ...shades]) target.dispose();
+  glow[1]?.dispose();
+  glow[1] = null; // a map of a compute pass does not come back by itself
+  // Light between the houses asks for them at night too.
+  if (!lightField.cityFrame.value.w && !bounces) for (const target of [houses, shown]) target.dispose();
 }
 function create(renderer) {
   if (compactDevice()) { fieldTexels = 1024; fieldCells = 256; }
-  const atlas = () => new T.WebGLRenderTarget(fieldCells * fieldColumns, fieldCells * fieldLevels / fieldColumns, {
-    depthBuffer: false, minFilter: T.LinearFilter, magFilter: T.LinearFilter,
-  });
+  const atlas = () => work.texture(RGBA8, fieldCells * fieldColumns, fieldCells * fieldLevels / fieldColumns * 1.5);
+  const work = computeOn(renderer);
+  // Beside the opening script, which has no room for its text.
+  const kernel = import("./city-gather.js").then(({ gatherNumbers, gatherWGSL }) => {
+    Object.assign(made, { gatherNumbers, gather: work.kernel({ name: "city light", code: gatherWGSL(grid) }) });
+    return made.gather.built;
+  }).catch(console.warn);
   made = { city: half({ depthBuffer: true, minFilter: T.NearestFilter, magFilter: T.NearestFilter }),
-    shades: [half(), half()], houses: half(), shown: half({ format: T.RGBAFormat }), glow: [atlas(), atlas()] };
+    shades: [half(), half()], houses: half(), shown: half({ format: T.RGBAFormat }), glow: [null, null], atlas, work, gather: null };
   linking = linkPasses(renderer, [sweep, erode, dilate], camera, made.shades[0])
-    .then(() => linkPasses(renderer, [gather], camera, made.glow[0]))
+    .then(() => kernel)
     .then(() => linkPasses(renderer, [roofline, oneCrown], camera, made.shown))
-    .then(() => { linked = true; used = performance.now(); });
+    .then(() => { linked = !!made.gather?.ready; used = performance.now(); });
+  if (bounces) import("./bounce-light.js").then(({ bounce }) => {
+    afterCity.bounce = (renderer, view, picture, w, h) =>
+      bounce(renderer, view, picture, w, h, cityHouses(), heightAt(view.position.x, view.position.z));
+  }).catch(console.warn);
 }
 
 // What light-change.js has to build before the field can be solved at once.
@@ -173,7 +138,7 @@ export function cityPrograms(renderer) {
   if (!made) create(renderer);
   return {
     linked: linking, camera, casters: { material: heights, camera: above, target: made.city },
-    draws: [[sweep, made.houses], [erode, made.houses], [dilate, made.houses], [gather, made.glow[0]],
+    draws: [[sweep, made.houses], [erode, made.houses], [dilate, made.houses],
       [roofline, made.shown], [oneCrown, made.shown]],
   };
 }
@@ -197,6 +162,10 @@ export function solveAhead(rig, patience = 2500) {
 const foreseen = () => early && sky.dayMix.value === 1 && alike(early.ray, sky.sunRay.value) &&
   alike(early.sun, sky.sunLight.value) && alike(early.air, sky.skyLight.value);
 
+// What bounce-light.js needs, once it is all of one place.
+export const cityHouses = () => made?.frame && stage !== 1 && {
+  city: made.houses.texture, ground, shade: lightField.cityFrame.value.w ? lightField.cityShade.value : made.houses.texture, frame: made.frame, ...light,
+};
 // A few houses at a time. Most have never been drawn before, and the first
 // draw is what uploads their geometry. The camera looks down with north up,
 // so a row further south has a smaller y and the frustum stands on its head.
@@ -245,22 +214,21 @@ function openCity(renderer) {
     renderer.render(screen, camera);
     u.shade.value = shown;
   }
+  made.frame = { ...frame };
 }
 
 function aimLight() {
   solved = ahead ? -1 : skyEpoch();
   early = ahead;
-  const light = ahead ?? { ray: sky.sunRay.value, sun: sky.sunLight.value, air: sky.skyLight.value };
-  u.ray.value = [...light.ray];
-  u.city.value = made.houses.texture;
-  u.power.value.set(...light.sun).multiplyScalar(light.ray[1] > 0 ? .5 : 0);
-  u.air.value.set(...light.air).multiplyScalar(.34);
-  u.base.value = frame.base;
+  const { ray, sun, air } = ahead ?? { ray: sky.sunRay.value, sun: sky.sunLight.value, air: sky.skyLight.value };
+  light.ray = [...ray];
+  light.power = sun.map((v) => v * (ray[1] > 0 ? .5 : 0));
+  light.air = air.map((v) => v * .34);
 }
 // Two sweeps a frame, eleven at once would hold up a slow card. Returns
 // whether the last one is done.
 function sweepShade(renderer) {
-  const [x, y, z] = u.ray.value, level = Math.max(1e-3, Math.hypot(x, z)), slope = Math.max(0.02, y) / level;
+  const [x, y, z] = light.ray, level = Math.max(1e-3, Math.hypot(x, z)), slope = Math.max(0.02, y) / level;
   const texel = frame.size / fieldSizes[0], steps = Math.min(11, Math.ceil(Math.log2(90 / slope / texel)));
   let from = plot ? u.shade.value : made.houses.texture;
   const [spare, done] = made.shades;
@@ -286,7 +254,7 @@ function drawCrowns(renderer, scene) {
   crowns.quaternion.copy(above.quaternion);
   crowns.updateMatrixWorld();
   crowns.updateProjectionMatrix();
-  crownRay.value = u.ray.value;
+  crownRay.value = light.ray;
   renderer.setRenderTarget(made.shown);
   renderer.render(roofline, camera);
   renderer.autoClear = false;
@@ -342,7 +310,9 @@ function groundKnown(x, z, across) {
   return terrainReady(column - reach, row - reach) && terrainReady(column + reach, row + reach);
 }
 function advance(renderer, scene, x, z, range, busy, patience) {
-  if ((!sky.dayMix.value && !ahead) || !stage && !groundKnown(x, z, fieldSizeFor(range))) return;
+  // At night only the houses count, for the light between them.
+  const dark = !sky.dayMix.value && !ahead;
+  if (dark && (!bounces || fieldSizeFor(range) !== fieldSizes[0] && !stage) || !stage && !groundKnown(x, z, fieldSizeFor(range))) return;
   if (!made) create(renderer);
   if (!linked) return;
   if (held && stage === 2 + fieldLevels) return;
@@ -361,33 +331,31 @@ function advance(renderer, scene, x, z, range, busy, patience) {
       dirty = false;
       asked = undefined;
       stage = 1;
-    } else if (ahead ? early !== ahead : solved !== skyEpoch()) {
+    } else if (dark) return;
+    else if (ahead ? early !== ahead : solved !== skyEpoch()) {
       if (!ahead && foreseen()) return void (solved = skyEpoch());
       stage = 2;
     } else return void reached?.();
   }
   if (stage === 1) {
-    if (!plot) survey(centerX, centerZ);
+    if (!plot) { survey(centerX, centerZ); renderer.initTexture(ground); }
     drawCity(renderer, scene, plot);
-    if (++plot === plots * plots) { plot = 0; openCity(renderer); stage = 2; }
+    if (++plot === plots * plots) { plot = 0; openCity(renderer); stage = dark ? 0 : 2; if (dark) { solved = -1; lightField.cityGlow.value ??= made.glow[0] ??= made.atlas(); } }
   }
   else if (stage === 2) {
     if (!plot) aimLight();
     if (sweepShade(renderer)) stage = 3;
   } else {
-    const level = stage - 3, target = made.glow[1];
-    u.level.value = level;
-    const cx = level % fieldColumns, cy = Math.floor(level / fieldColumns);
-    target.viewport.set(cx * fieldCells, cy * fieldCells, fieldCells, fieldCells);
-    renderer.setRenderTarget(target);
-    const clear = renderer.autoClear;
-    renderer.autoClear = false;
-    renderer.render(gather, camera);
-    renderer.autoClear = clear;
+    const level = stage - 3, { work, gather, gatherNumbers } = made, target = made.glow[1] ??= made.atlas();
+    const numbers = work.numbers(gatherNumbers({ level, cells: fieldCells, frame, ...light }));
+    gather.run([{ bind: [target, made.houses.texture, u.shade.value, ground, work.soft, numbers], groups: [fieldCells / 8, fieldCells / 8] }]);
     if (++stage === 3 + fieldLevels) {
       stage = 0;
       made.glow.reverse();
-      lightField.cityGlow.value = target.texture;
+      // The light around the eye moves along, see bounce-light.js.
+      const rows = fieldCells * fieldLevels / fieldColumns;
+      if (lightField.cityGlow.value) work.copy(made.glow[1 - made.glow.indexOf(target)], target, 0, rows, fieldCells * fieldColumns, rows / 2);
+      lightField.cityGlow.value = target;
       drawCrowns(renderer, scene);
       lightField.cityShade.value = made.shown.texture;
       lightField.cityFrame.value.set(frame.x, frame.z, frame.base, 1 / frame.size);

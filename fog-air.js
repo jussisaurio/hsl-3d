@@ -3,7 +3,7 @@ import { sky, celestial } from "./lighting.js";
 import { cloudMatter } from "./cloud-sky.js";
 import { fieldSize, lightField } from "./light-field.js";
 import { lampUniforms } from "./street-irradiance.js";
-import { fogAlongGLSL, veilUniforms } from "./finish.js";
+import { fogAlongGLSL, lampAir, lampLightGLSL, veilUniforms } from "./finish.js";
 import { foggy, placed } from "./weather-air.js";
 import { fogMap } from "./fog-map.js";
 import { linkPasses } from "./presentation/program-ready.js";
@@ -22,6 +22,7 @@ const own = {
   lampMix: sky.lampMix, moonRay: celestial.moonRay,
   cityShade: lightField.cityShade, cityFrame: lightField.cityFrame,
   ...lampUniforms,
+  ...lampAir,
   breath: { value: 0 },
 };
 const march = `
@@ -34,6 +35,7 @@ uniform vec4 fogBank,showerA,showerB,cityFrame;
 uniform vec2 fogDrift,sunSide,lampCorner;
 uniform float lampMix,breath;
 ${fogAlongGLSL}
+${lampLightGLSL}
 // The sky without its blue, as a cloud shows it.
 vec3 pale(float k){vec3 c=mix(skyZenith,skyAway,.70);return mix(vec3(dot(c,vec3(.3,.55,.15))),c,k);}
 float heap(vec2 p,float lod){return textureLod(matter,vec3(p.x,breath,p.y)/860.,lod).r;}
@@ -57,7 +59,8 @@ vec3 inside(vec3 q,vec3 ray,float under,float slope,float lamps){
  }
  return mix(night,day,dayShare);
 }
-// What a lamp close by adds, a ball of light round its head.
+// What a lamp close by adds, a ball of light round its head. Where the volume of
+// lamp-air.js is there, it knows every lamp, window and car.
 float nearLamp(vec3 q){
  vec2 at=(q.xz-lampCorner)/384.;
  if(any(lessThan(at,vec2(.01)))||any(greaterThan(at,vec2(.99))))return 0.;
@@ -128,7 +131,10 @@ void main(){
     float slope=clamp(1.+(big-heap(w+side*70.,lod))*.40/max(.12,dayShare>.5?sunAt.y:moonRay.y),.45,1.7);
     last=inside(q,ray,under,slope,at.g);
     vec3 here=last;
-    if(lampMix>0.)here+=vec3(1.,.72,.44)*.75*lampMix*nearLamp(q);
+    if(airSpan.z>0.){
+     vec3 lit=.16*lampLight(uv,way);
+     here+=lit/(1.+.5*max(lit.r,max(lit.g,lit.b)));
+    }else if(lampMix>0.)here+=vec3(1.,.72,.44)*.75*lampMix*nearLamp(q);
     float gone=exp(-thick*part);
     sum+=left*(1.-gone)*here;
     left*=gone;

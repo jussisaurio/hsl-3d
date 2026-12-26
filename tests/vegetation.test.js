@@ -256,13 +256,16 @@ assert.deepEqual(snapshot(near), branches);
   const { position, build, tint } = dots.geometry.attributes, at = new T.Matrix4(), dry = [];
   for (let i = 0; i < n; i++) if (far.instanceMatrix.array[i * 16 + 13] > -50) dry.push(i);
   assert(dots.isPoints && dry.length > 100);
-  assert.deepEqual([position.count, build.count, tint.count], [dry.length, dry.length, dry.length]);
-  for (const [k, i] of dry.entries()) {
+  assert.deepEqual([dots.geometry.drawRange.count, build.count, tint.count], [dry.length, position.count, position.count]);
+  // They are sorted by place, in groups that are drawn or left out together.
+  const row = (...values) => values.join(), drawn = [];
+  for (let k = 0; k < dry.length; k++) drawn.push(row(...position.array.slice(k * 3, k * 3 + 3), ...build.array.slice(k * 3, k * 3 + 3)));
+  const planted = dry.map((i) => {
     far.getMatrixAt(i, at);
     const m = at.elements;
-    assert.deepEqual([...position.array.slice(k * 3, k * 3 + 3)], m.slice(12, 15));
-    assert.deepEqual([...build.array.slice(k * 3, k * 3 + 3)], [m[0], m[8], m[5]]);
-  }
+    return row(...m.slice(12, 15), m[0], m[8], m[5]);
+  });
+  assert.deepEqual(drawn.sort(), planted.sort());
   camera.userData.riding = false;
   let both = 0;
   for (let height = 20; height < 4900; height += 50) {
