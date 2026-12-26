@@ -160,7 +160,7 @@ let cache,
   lastWidth,
   drawnAt = -Infinity;
 const center = new T.Vector3();
-const spots = [], touched = { x: 0, y: 0, w: 0, h: 0 };
+const spots = [], later = [], touched = { x: 0, y: 0, w: 0, h: 0 };
 // The light field smooths away what is narrower than three metres. `thin`
 // things such as stops and benches do not solve it again, nor does a change
 // whose `area` lies outside the field.
@@ -171,10 +171,9 @@ export const missedLight = (material) => { if (material === depth) dirty = true;
 // came or went names everything that has to be drawn again.
 export function invalidateSun(thin = false, area) {
   if (!thin) invalidateCity(area);
-  if (thin) thinner = true;
-  else if (!area) dirty = true;
+  if (!area) thin ? thinner = true : dirty = true;
   // The rays are not known before the first map, which draws everything anyway.
-  else if (!dirty && !area.isEmpty()) spots.push(area.clone().applyMatrix4(rays));
+  else if (!dirty && !area.isEmpty()) (thin ? later : spots).push(area.clone().applyMatrix4(rays));
 }
 // The cells, of the 8x8 of a map from (left, bottom), that all spots in it lie in.
 function touches(left, bottom, snap) {
@@ -205,7 +204,10 @@ export function updateSun(renderer, scene, x, z, range, moving = false, gap = 0)
   // shader fades to baked shadows outside its coverage.
   const leaving = hasStrips && range < scrollRange;
   // The shadow of a bench can wait until the fingers rest.
-  if (thinner && !moving) dirty = true;
+  if (!moving) {
+    if (thinner) dirty = true;
+    spots.push(...later.splice(0));
+  }
   if (moving && cache && lastWidth && !leaving && !dirty) {
     // Only what has changed, where the map lies now.
     if (performance.now() - drawnAt >= Math.max(gap, 150)) patch(renderer, scene);
@@ -282,7 +284,7 @@ function redraw(renderer, scene, a, b, width, range, part = false) {
     renderer.render(scene, light);
   }
   dirty = false;
-  if (!part && !reuse) thinner = false;
+  if (!part && !reuse) { thinner = false; later.length = 0; }
   spots.length = 0;
   drawnAt = performance.now();
   const prev = renderer.getRenderTarget(),

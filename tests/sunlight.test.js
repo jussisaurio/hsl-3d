@@ -216,6 +216,11 @@ move(4, 0, 1);
   pinch(0, true);
   pinch(1, false);
   pinch(0, false);
+  // With a place it waits as well, and then draws only that.
+  invalidateSun(true, box);
+  pinch(0, true);
+  pinch(cells(box), false);
+  pinch(0, false);
   // An empty place is no change.
   invalidateSun(false, new Box3());
   pinch(0, false);

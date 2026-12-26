@@ -113,12 +113,17 @@ let gather;
 // In every picture: whose full form is worth its memory.
 export const landmarksFrom = (eye) => gather?.approach(eye);
 export const landmarksComing = () => !!gather?.coming();
-export function stand(sites) {
+// `area` is the box of the models. Houses that give way to them add theirs.
+export function stand(sites, area) {
   for (const site of sites) {
     standing.add(site);
-    for (const survey of [...surveys.keys()]) give(survey, site);
+    for (const survey of [...surveys.keys()]) {
+      const reach = reachOver(survey, site), { x, z } = site.survey, { min, max } = survey.boundingBox;
+      if (reach) area?.union(new T.Box3(new T.Vector3(x - reach, min.y, z - reach), new T.Vector3(x + reach, max.y, z + reach)));
+      give(survey, site);
+    }
   }
-  invalidateSun();
+  invalidateSun(false, area);
 }
 export const leave = (sites) => sites.forEach((site) => standing.delete(site));
 // The uniform-array variant changed clock tower shading on Apple GPUs.

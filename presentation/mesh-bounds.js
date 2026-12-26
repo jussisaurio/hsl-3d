@@ -27,6 +27,7 @@ const casters = 1 << 1;
 export function castersOf(root, into = new Box3()) {
   root?.traverse((mesh) => {
     if (!mesh.isMesh || !(mesh.layers.mask & casters)) return;
+    mesh.updateWorldMatrix(true, false); // one that was just added has not been drawn yet
     const boxes = mesh.clusters?.boxes;
     if (boxes?.length) {
       box.makeEmpty();
