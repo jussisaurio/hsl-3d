@@ -7,7 +7,7 @@ import { indexVehicle } from "./fleet-buffers.js";
 import { packNormals } from "./packed-normals.js";
 import { portals } from "./domain/station-entrances.js";
 import { entryGeometry } from "./entry-geometry.js";
-import { openStairGeometry } from "./open-stair-geometry.js";
+import { openStairGeometry } from "./presentation/open-stair-geometry.js";
 import { trackEndGeometry } from "./track-end-geometry.js";
 import { stationBays } from "./station-bays.js";
 import { portal } from "./station-portal.js";

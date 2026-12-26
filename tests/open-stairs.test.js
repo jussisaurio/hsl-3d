@@ -7,7 +7,7 @@ import { climb, covered, holeAt, onOpenStairs, openRoom, openStairs, railings, s
 import { openAt } from "../domain/station-entrances.js";
 import { ring } from "../domain/station-tunnel.js";
 import { tracer, tree } from "../light-rays.js";
-import { openStairGeometry, origin } from "../open-stair-geometry.js";
+import { openStairGeometry, origin } from "../presentation/open-stair-geometry.js";
 import { tunnelMeshes } from "../presentation/station-tunnel-meshes.js";
 import { routes } from "./station-routes.js";
 

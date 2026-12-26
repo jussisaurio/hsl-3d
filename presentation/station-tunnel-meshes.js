@@ -1,5 +1,5 @@
 import { arm, armCeiling, armFloor, armShops, behindDoors, belts, ceiling as top, coveredCeiling, exitA, exitB, exitCity, passages, shops } from "../domain/station-tunnel.js";
-import { climb, covered, doorHeight, openStairs } from "../domain/open-stairs.js";
+import { climb, covered } from "../domain/open-stairs.js";
 import { hall, levels } from "../domain/metro-way.js";
 import { light, pack, planes, sheet } from "../indoor-sheets.js";
 import { finish, stairKit } from "../metro-way-meshes.js";

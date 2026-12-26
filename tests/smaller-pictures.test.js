@@ -1,6 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { levelsOf, stepsOf } from "../gpu/blocks.js";
+import { letPictureGo } from "../presentation/card-only.js";
+import { streetPhoto } from "../street-photo.js";
 import { createSmallerPictures } from "../presentation/smaller-pictures.js";
 
 test("every level has its own place in the buffer, in rows the card can copy", () => {
@@ -20,7 +22,7 @@ test("every level has its own place in the buffer, in rows the card can copy", (
 test("one picture at a time, once it is on the card, and none that has gone", () => {
   const cards = new Map(), frames = [], log = [], context = {};
   const [a, b, c] = ["a", "b", "c"].map((name) => ({ name }));
-  const card = (one, format = "rgba8unorm") => cards.set(one, { name: one.name, gpu: {}, levels: 10, format });
+  const card = (one, format = "rgba8unorm", w = 512) => cards.set(one, { name: one.name, gpu: {}, levels: 10, format, w, h: 512 });
   const renderer = { getContext: () => context, properties: { get: (texture) => ({ __webglTexture: cards.get(texture) }) } };
   const blocks = { ready: false, *shrink(t) { log.push("begin " + t.name); yield; log.push("end " + t.name); t.format = "small"; } };
   let hand = false;
@@ -38,6 +40,9 @@ test("one picture at a time, once it is on the card, and none that has gone", ()
   assert.equal(context.large, 0);
   work.add(a);
   assert.equal(frames.length, 0, "it is small already");
+  const odd = { name: "odd" };
+  card(odd, "rgba8unorm", 510); work.add(odd);
+  assert.equal(frames.length, 0, "blocks do not fill its sides");
   card(b); work.add(b);
   frame();
   hand = true;
@@ -46,4 +51,11 @@ test("one picture at a time, once it is on the card, and none that has gone", ()
   hand = false;
   frame();
   assert.deepEqual(log.slice(2), ["begin b", "end b"]);
+});
+
+test("a photograph from a file is packed", () => {
+  const photo = streetPhoto("/none.jpg", true), { onUpdate } = photo;
+  photo.dispose();
+  assert.notEqual(onUpdate, letPictureGo, "its upload is heard");
+  assert.match(String(onUpdate), /add\(texture\)/);
 });
