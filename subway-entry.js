@@ -6,7 +6,6 @@ import { portals, belt } from "./domain/station-entrances.js";
 import { heightAt } from "./terrain.js";
 import { addFootprints } from "./domain/footprints.js";
 import { addRoom } from "./domain/indoors.js";
-import { openRoom, railings } from "./domain/open-stairs.js";
 import { daylight } from "./lighting.js";
 import { atmosphereGLSL } from "./look.js";
 import { sunUniforms, sunlightGLSL } from "./sunlight.js";
@@ -100,7 +99,10 @@ function signs() {
 // The stairs without a roof, exits O, Q and R, are drawn with entrance K, see presentation/open-stair-geometry.js.
 const seen = 400;
 let railed = false;
-function openTheStairs(entry) {
+// Their plan comes when somebody is near enough to see them, not for a look from above.
+async function openTheStairs(entry) {
+  const { openRoom, railings } = await import("./domain/open-stairs.js");
+  if (entry.retired) return;
   const leave = addRoom(openRoom), release = entry.releaseConcourse;
   entry.releaseConcourse = () => { leave(); release(); };
   if (railed) return;
@@ -271,7 +273,12 @@ export function mountEntries(entry, ground, meshes, unpack) {
       };
     }
   }
-  openTheStairs(entry);
+  // Asked in every picture, also below ground, from where one may come up.
+  const ask = () => {
+    entry.nearStairs = undefined;
+    openTheStairs(entry).catch(() => { setTimeout(() => { entry.nearStairs = ask; }, 20000); });
+  };
+  entry.nearStairs = ask;
 }
 
 export function reflectCommuter(r) {
