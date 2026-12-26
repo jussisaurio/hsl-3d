@@ -275,7 +275,7 @@ function trackMaterial() {
       else if(k==${surface.guard}.)c=vec3(.60,.50,.23);
       else if(k==${surface.grass}.)c=mix(vec3(.27,.30,.17),vec3(.40,.37,.27),stones*.2+.25+.2*sin(at.x*.21))*(daylight?1.:1.5);
       float sun=max(0.,dot(n,sunVector))*exposureAt(p,n,1.);
-      vec3 light=daylight?vec3(.62,.70,.79)*(.82+.18*n.y)+sun*vec3(.66,.55,.42):vec3(.25,.31,.44)*(.8+.3*n.y);
+      vec3 light=daylight?skyTone*(.82+.18*n.y)+sun*sunTone:vec3(.25,.31,.44)*(.8+.3*n.y);
       c*=light;
       if(k==${surface.steel}.&&n.y>.5)c=mix(c,horizonColor(reflect(-v,n)),.35);
       gl_FragColor=vec4(airlight(eye,c),1.);

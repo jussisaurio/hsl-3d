@@ -16,6 +16,8 @@ Done when: a check that somebody else can run.
 Notes: what was tried and what failed.
 ```
 
+Priority is `critical`, `high`, `medium` or `low`, nothing else; `node tools/hand-in.js` looks after that.
+
 - **idea**: worth keeping, not thought through. **ready**: anyone can start from the file alone. **active**: being worked on in `branch`. **review**: finished in `branch`, not merged. **done**: merged. **dropped**: decided against, with a `Dropped:` line, so that nobody tries again.
 - The coordinating session creates tasks, hands them out, merges them and sets `done`. Whoever works on a task gets the file as the brief, changes only that file here, writes down what failed, and sets `review` in the commit that finishes the work.
 - A side discovery is not fixed on the way. Report it, and it becomes a task of its own.

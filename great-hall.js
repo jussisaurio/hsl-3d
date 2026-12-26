@@ -9,7 +9,7 @@ import { farLight, openHall } from "./domain/hall-door.js";
 import { createHallFolk } from "./simulation/hall-folk.js";
 import { stationWalls as walls } from "./domain/monuments.js";
 import { inside as plan, site } from "./domain/great-hall.js";
-import { layersFor, layersOf, sunLight } from "./domain/hall-light.js";
+import { layersFor, layersOf, lightRoom, sunLight } from "./domain/hall-light.js";
 import { stand, leave, minerals } from "./landmarks.js";
 import { daylight, sky } from "./lighting.js";
 import { sunUniforms } from "./sunlight.js";
@@ -38,19 +38,20 @@ async function lightMap(renderer) {
   if (!response.ok) throw Error("Light of the station hall unavailable");
   const all = await response.blob();
   const { width, height, lengths } = light;
-  const map = new T.DataArrayTexture(null, width, height, lengths.length);
+  const map = new T.DataArrayTexture(null, width, height, lightRoom), peaks = light.peaks.map(() => 0);
   map.format = T.RedFormat;
   map.minFilter = map.magFilter = T.LinearFilter;
   map.source.dataReady = false;
   map.needsUpdate = true;
-  const here = layersOf(lengths.length, async (layer) => {
+  const here = layersOf(lengths.length, lightRoom, async (layer, place) => {
     const from = lengths.slice(0, layer).reduce((a, b) => a + b, 0);
     const picture = await createImageBitmap(all.slice(from, from + lengths[layer], "image/webp"), { premultiplyAlpha: "none", colorSpaceConversion: "none" });
     await uploadSlot();
-    renderer.copyTextureToTexture(new T.Texture(picture), map, null, new T.Vector3(0, 0, layer));
+    renderer.copyTextureToTexture(new T.Texture(picture), map, null, new T.Vector3(0, 0, place));
+    peaks[place] = light.peaks[layer];
     picture.close();
   });
-  return { map, here };
+  return { map, here, peaks };
 }
 
 // Built on the page they took a tenth of a second on a slow phone, in the middle of a drag.
@@ -69,7 +70,7 @@ export async function greatHall(renderer, camera, scene) {
   const uniforms = {
     daylight, minerals, ...sunUniforms,
     colours: { value: colours.map((c) => new T.Vector3(...c)) },
-    baked: { value: baked.map }, lightSize: { value: new T.Vector2(light.width, light.height) }, peaks: { value: light.peaks },
+    baked: { value: baked.map }, lightSize: { value: new T.Vector2(light.width, light.height) }, peaks: { value: baked.peaks },
     sunLayers: { value: new T.Vector4(2, 2, 2, 2) }, sunShares: { value: new T.Vector4() }, sunAt: { value: new T.Vector3(0, 1, 0) }, eyeAt: { value: new T.Vector3() }, haze: { value: 0.007 },
     // How far the eye has got used to the light of the hall.
     used: { value: 1 },
@@ -104,6 +105,7 @@ export async function greatHall(renderer, camera, scene) {
       await next.here.bring(layersFor(present()));
       baked = next;
       uniforms.baked.value = next.map;
+      uniforms.peaks.value = next.peaks;
       drawn = "";
     },
     drop: () => uniforms.baked.value.dispose(),
@@ -128,11 +130,13 @@ export async function greatHall(renderer, camera, scene) {
       if (now === drawn) return;
       const light = sunLight(towards.set(x, y, z).transformDirection(back));
       // The light from before stays until the new one is there.
-      if (!baked.here.all(layersFor(light)) && drawn) return;
-      drawn = now;
+      const there = baked.here.all(layersFor(light));
+      if (!there && drawn) return;
+      drawn = there ? now : "";
+      const { places, shares } = baked.here.sun(light);
       uniforms.sunAt.value.copy(towards);
-      uniforms.sunLayers.value.set(...light.layers);
-      uniforms.sunShares.value.set(...light.shares);
+      uniforms.sunLayers.value.set(...places);
+      uniforms.sunShares.value.set(...shares);
     },
     release() {
       openHall();
