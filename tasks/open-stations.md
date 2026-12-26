@@ -81,6 +81,7 @@ Tried in the app with a made-up train, walked in, boarded, rode, got off at the 
 ## What failed
 
 - A bank of earth in front of the hall that begins where the hall ends: the grid drew it down to the tracks, and the doors of Kontula and Mellunmäki hung in the air. It has to begin a grid step before the hall.
+- Track that the map calls covered was a tunnel for whoever rides, with walls outside the windows, also at Myllypuro and Kontula where the real roof now stands. Numbers did not show it, the picture from the seat did. Within 180 m of a built station covered track is now open.
 - Explaining the bare slope at Siilitie by coarse cells of a photograph: there are none for streamed tiles.
 
 - Walking in before the station had been built: on a busy machine a test walker went into the hill at Kulosaari. The station needs to stand first, a visitor who opens the page right at the door can meet the same for a moment.

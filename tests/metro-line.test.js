@@ -3,6 +3,7 @@ import { readFile } from "node:fs/promises";
 import { test } from "node:test";
 import { hasBody } from "../domain/fleet-assets.js";
 import { bodyPose, loadTracks, locate, railHeight, surfacePose, trackPoint, tracks, way, wayAt } from "../domain/metro-line.js";
+import { stations as openStations } from "../domain/surface-stations.js";
 import { train } from "../domain/train.js";
 import { interpolate } from "../timeline.js";
 import { drive, fleetOf, pose as drawn, recording } from "../tools/glide-check.js";
@@ -39,7 +40,7 @@ test("the rails lie on the ground outdoors, in the rock below it, and nowhere to
       if (last !== undefined) steepest = Math.max(steepest, Math.abs(y - last) / 10);
       last = y;
       const mouth = Math.min(...track.mouths.map((m) => Math.abs(m.s - s)));
-      if (kind !== way.tunnel) assert(y > ground - 0.25 || mouth < 24 || kind === way.cover && underHall(track, s), `buried at ${s}`);
+      if (kind !== way.tunnel) assert(y > ground - 0.25 || mouth < 24 || underHall(track, s), `buried at ${s}`);
       // The crown of the tunnel is 5 m above the rails. At Herttoniemi the street
       // lies right over the trains, which are 3.7 m high.
       else if (mouth > (street(x) ? 40 : x > 5400 ? 72 : 60) && ground > 0.8 && !shallow(track, s)) assert(y < ground - (street(x) ? 3.9 : 4.4), `the tunnel comes out at ${s}: ${y} below ${ground}`);
@@ -91,6 +92,16 @@ test("every station has its stop on a straight piece beside its platform", () =>
       assert(out.offsets.every((q) => Math.abs(q) < 1.6), `${name} bends ${out.offsets}`);
     }
   }
+});
+
+test("no tunnel walls stand outside the windows at a built station in the open", () => {
+  let seen = 0;
+  for (const track of tracks) for (const { name, from, to } of track.stations) {
+    if (!openStations.some((o) => o.name === name)) continue;
+    seen++;
+    for (let s = from; s <= to; s += 4) assert([way.ground, way.raised].includes(wayAt(track, s)), `${name} at ${s}`);
+  }
+  assert(seen >= 12, `${seen} platforms`);
 });
 
 test("bridges cover the water and the tunnel ends in the hill of Sörnäinen", () => {

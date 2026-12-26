@@ -12,6 +12,7 @@ import { join } from "node:path";
 import { followRails, layHeights } from "./bake-rails.js";
 import { project } from "./domain/grid.js";
 import { packTracks, sampleStep, way } from "./domain/metro-line.js";
+import { stations as openStations } from "./domain/surface-stations.js";
 import { heightAt, loadTerrain } from "./terrain.js";
 
 const read = (path) => JSON.parse(readFileSync(new URL(path, import.meta.url)));
@@ -247,6 +248,7 @@ const stops = rails.map((rail, k) => services[k].shape.stops.map(([lat, lon, nam
 }));
 
 const portal = mapped.portal, within = (list, x) => list.some(([a, b]) => x > a && x < b);
+const built = new Set(openStations.map(({ name }) => name)), aroundStation = 180;
 const laid = [];
 const tracks = rails.map((rail, k) => {
   const n = Math.floor(rail.length / sampleStep) + 1, spots = Array.from({ length: n }, (_, i) => along(rail, i * sampleStep));
@@ -262,6 +264,8 @@ const tracks = rails.map((rail, k) => {
     i = end;
   }
   for (const house of houses) if (house.track === k) spots.forEach(([u, w], i) => { if (Math.hypot(u - house.x, w - house.z) < house.r) kind[i] = way.cover; });
+  // Where the station itself is built one sees its own roof, not the walls of a tunnel.
+  for (const stop of stops[k]) if (built.has(stop.name)) for (let i = 0; i < n; i++) if (kind[i] === way.cover && Math.abs(i * sampleStep - stop.s) < aroundStation) kind[i] = way.ground;
   // The portal is a box of 64 m where no hill covers it. It would stand on the street
   // under which the rails go down at Itäkeskus, so it begins that much earlier.
   const flat = [];
