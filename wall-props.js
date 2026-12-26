@@ -128,7 +128,7 @@ const deckMaterial = (grain) => (decks ??= new T.ShaderMaterial({
 
 let pools;
 const poolMaterial = () => (pools ??= new T.ShaderMaterial({
-  transparent: true, depthWrite: false, side: T.DoubleSide, blending: T.AdditiveBlending,
+  transparent: true, depthWrite: false, side: T.DoubleSide, forceSinglePass: true, blending: T.AdditiveBlending,
   polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -3000,
   uniforms: { daylight },
   vertexShader: `
