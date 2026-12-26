@@ -3,7 +3,9 @@ import { metro as layout } from "./domain/metro.js";
 import { coupleMetros } from "./domain/metro-pairs.js";
 import { bodyPose, loadTracks, locate, way, wayAt } from "./domain/metro-line.js";
 import { assetFetch } from "./asset-url.js";
-import { underSea } from "./metro-cabin.js";
+import { lightCabin, slidingDoors, underSea } from "./metro-cabin.js";
+import { moveDoors, platformSide } from "./domain/metro-doors.js";
+import { doorByte } from "./domain/metro-leaves.js";
 import { halls, metroRide } from "./metro-ride.js";
 import { blastRock } from "./metro-tunnel.js";
 import { metroTracks } from "./metro-tracks.js";
@@ -28,7 +30,7 @@ export async function metroLine({ scene, paint, link }) {
   await loadTracks(assetFetch);
   await inPieces(blastRock());
   const { group: track, mouths, look, see } = await inPieces(metroTracks());
-  const body = new T.ShaderMaterial({ vertexShader: paint.vertexShader, fragmentShader: underSea(paint.fragmentShader), defines: paint.defines });
+  const body = new T.ShaderMaterial({ vertexShader: slidingDoors(paint.vertexShader), fragmentShader: underSea(paint.fragmentShader), defines: paint.defines });
   body.uniforms = paint.uniforms;
   body.defaultAttributeValues = paint.defaultAttributeValues;
   const meshes = [];
@@ -70,7 +72,7 @@ export async function metroLine({ scene, paint, link }) {
   function find(v) {
     const old = last.get(v), spot = locate(v, old?.track, old?.s);
     if (!spot) return void last.delete(v);
-    const kept = Object.assign(old ?? { v }, spot);
+    const kept = Object.assign(old ?? { v, doors: {} }, spot);
     kept.at = kept.s + (kept.shift ?? 0);
     if (!old) last.set(v, kept);
     return kept;
@@ -103,7 +105,8 @@ export async function metroLine({ scene, paint, link }) {
     });
   };
   // Mark the services that have a body, so the map can drop their dots.
-  // `seat` is the train the camera sits in, `cabin` the open body for it. Returns
+  // `seat` is the train the camera sits in. `cabin` is the open body for it, or for the
+  // train beside whoever stands at a platform, who looks in through its doors. Returns
   // whether a train is so near that somebody may get in.
   function draw(vehicles, eye, range, cast, seat, cabin) {
     const spots = [];
@@ -126,7 +129,15 @@ export async function metroLine({ scene, paint, link }) {
       mesh.count = 0;
       mesh.position.copy(corner);
     }
-    let close = false;
+    let close = false, open = seat, least = 60;
+    for (const { v, track, at, drawn, doors } of spots) if (drawn) {
+      moveDoors(v, doors, track, at, halls);
+      if (seat || !cabin || range > 60 || !platformSide(track, at, halls)) continue;
+      held({ track, s: at });
+      const along = Math.max(-36, Math.min(36, (eye.x - pose.x) * Math.sin(pose.yaw) + (eye.z - pose.z) * Math.cos(pose.yaw)));
+      const away = Math.hypot(pose.x + along * Math.sin(pose.yaw) - eye.x, pose.y + 1 - eye.y, pose.z + along * Math.cos(pose.yaw) - eye.z);
+      if (away < least) { least = away; open = v; }
+    }
     for (const { v, track, at, drawn } of spots) {
       v.trails = !drawn;
       v.below = [-33, 33].every((d) => wayAt(track, at + d) === way.tunnel);
@@ -136,7 +147,9 @@ export async function metroLine({ scene, paint, link }) {
       held({ track, s: at });
       const far = Math.hypot(pose.x - eye.x, pose.z - eye.z, eye.y - pose.y);
       if (v !== seat && far > (deep || hall ? 420 : see)) continue;
-      const mesh = v === seat ? cabin : meshes[+(far < 330)];
+      const mesh = v === open ? cabin : meshes[+(far < 330)];
+      // What lights the inside is the same for all, so it follows this one.
+      if (v === open && v !== seat && v.below) lightCabin(0, at, 0);
       close ||= far < 145;
       if (mesh.count >= capacity) continue;
       obj.position.set(pose.x, pose.y + bodyLift, pose.z).sub(corner);
@@ -146,6 +159,7 @@ export async function metroLine({ scene, paint, link }) {
       offsets.setXYZW(mesh.count, ...pose.offsets);
       grades.setXYZW(mesh.count, ...pose.grades);
       routeCode(lineCode, mesh.count, v.line, false, v === seat);
+      lineCode.setW(mesh.count, doorByte(v.doorsOpen, v.doorsSide));
       mesh.setMatrixAt(mesh.count++, obj.matrix);
       // On a bridge a ground shadow would hang in the air beside it.
       if (wayAt(track, at) === way.ground) cast(pose);
@@ -157,7 +171,7 @@ export async function metroLine({ scene, paint, link }) {
     hall?.update(eye, down, deep ? ride.place : undefined);
     below.company = !!(deep && hall);
     if (!hall && below.place?.other) below.place.other = undefined;
-    if (deep || hall) below.show([...(deep ? ride.parts : []), ...(hall?.parts ?? []), ...meshes, ...(deep && cabin ? [cabin, cabin.glazing] : [])]);
+    if (deep || hall) below.show([...(deep ? ride.parts : []), ...(hall?.parts ?? []), ...meshes, ...(open ? [cabin, cabin.glazing] : [])]);
     else if (showing) below.show([]);
     showing = !!(deep || hall);
     return close;

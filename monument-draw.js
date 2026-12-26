@@ -6,12 +6,11 @@ import { invalidateSun } from "./sunlight.js";
 import { cardOnly } from "./presentation/card-only.js";
 export { monumentMaterial } from "./monument-material.js";
 
-// Beyond fullRange a light copy stands in, and farther on one with larger cells, as long as
-// they stay about two pixels wide, or four on a phone. From high above a phone the first copy alone was
-// a sixth of all triangles of the picture, most of them smaller than a pixel.
-export function farRange({ far, stages = [] }, pixel, wide = touchScreen ? 4 : 2) {
+// Beyond fullRange a light copy stands in, and farther on one with fewer triangles, as long
+// as its surface is at most 0.7 pixels off, or 1.4 of the finer ones of a phone.
+export function farRange({ far, stages = [] }, pixel, share = touchScreen ? 1.4 : .7) {
   let range = far;
-  for (const stage of stages) if (stage.cell <= wide * pixel) ({ range } = stage);
+  for (const stage of stages) if (stage.off <= share * pixel) ({ range } = stage);
   return range;
 }
 const port = new T.Vector4();

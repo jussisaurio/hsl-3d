@@ -3,7 +3,7 @@ import { drawOrder } from "./domain/draw-order.js";
 import { hallPlace, towardsHall } from "./domain/hall-door.js";
 import { skipInWater } from "./mirror-cull.js";
 import { hallLighting } from "./presentation/station-hall.js";
-import { shownFrom, widths } from "./broad-first.js";
+import { clusterReaches, shownFrom, widths } from "./broad-first.js";
 import { sceneSize } from "./optics.js";
 import { clipSurvey } from "./survey-view.js";
 import {streetPhoto} from "./street-photo.js";
@@ -374,7 +374,7 @@ export function concourse(entry, tracks, sections, extras) {
   const details = [], sorted = [];
   // The ribs of 21 cm under the glass roof darken it, also where they are too thin to be drawn.
   const ribsOut = { value: 0 }, ribs = widths.indexOf(.25) + 1;
-  let ends, hall, bringing;
+  let ends, hall, bringing, lens;
   entry.concourse = [];
   // The hall behind the front comes when somebody is near. Its doors and its
   // window stay shut until then.
@@ -399,6 +399,12 @@ export function concourse(entry, tracks, sections, extras) {
   entry.updateConcourse = (eye, renderer, camera, scene) => {
     seenFrom = eye;
     const focal = .5 * sceneSize(renderer).height * camera.projectionMatrix.elements[5];
+    // Parts of 12 cm and less go where they are far, though the eye may stand among others.
+    // The ribs go all at once, for the glass answers for them.
+    if (Math.abs(focal / lens - 1) > .02 || !lens) {
+      lens = focal;
+      for (const mesh of sorted) clusterReaches(mesh.reaches, mesh.userData.ends, focal, .12);
+    }
     for (const mesh of sorted) {
       const { center, radius } = mesh.geometry.boundingSphere;
       mesh.userData.shown = shownFrom(mesh.userData.ends, distance(eye, center) - radius, focal);
@@ -460,6 +466,7 @@ export function concourse(entry, tracks, sections, extras) {
       skipInWater(mesh);
       mesh.userData.ends = section.ends;
       mesh.userData.shown = Infinity;
+      mesh.reaches = new Float32Array(section.boxes.length / 6).fill(Infinity);
       sorted.push(mesh);
       // The sun sees all of it, for its map stays when the eye comes nearer.
       const prepare = before;

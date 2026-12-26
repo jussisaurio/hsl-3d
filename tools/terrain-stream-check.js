@@ -99,7 +99,8 @@ try {
   await page.click("#home");
   await page.waitForTimeout(500);
   await page.waitForFunction(()=>patches.tiles>=2);
-  assert.equal(await page.evaluate(()=>patches.indices),1);
+  // Tiles share one index. The first ones may need none: sea and level ground have their own.
+  assert(await page.evaluate(()=>patches.indices)<=1, "The index of the ground was sent again");
   assert.equal(await page.evaluate(()=>patches.uv),1);
   console.log(
     "Regional position buffers uploaded",
