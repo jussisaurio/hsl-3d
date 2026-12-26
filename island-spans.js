@@ -1,6 +1,6 @@
 import { Vector4 } from "three";
 import { keyAt } from "./domain/grid.js";
-import { standingAt as walkingHeight, levelAt, raisedNear, cellFooting } from "./terrain.js";
+import { levelAt, raisedNear, cellFooting } from "./terrain.js";
 
 import { spans, spanHalf } from "./bridge-model.js";
 export { spans };
@@ -49,5 +49,3 @@ function slope(raised, y, before, after) {
   if (Math.abs(after - y) > edge) after = 2 * y - before;
   return after - before;
 }
-
-export { walkingHeight };

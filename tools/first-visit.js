@@ -233,7 +233,7 @@ try {
         await page.waitForFunction(() => performance.getEntriesByName("hsl-station").length, null, { timeout: 60000 });
         await page.waitForTimeout(wait * 1000);
       }
-      const seen = await page.evaluate(() => ({ ...window.visit, kinds: globalThis.__kinds, origin: performance.timeOrigin,
+      const seen = await page.evaluate(() => ({ ...window.visit, origin: performance.timeOrigin,
         paint: performance.getEntriesByName("first-contentful-paint")[0]?.startTime,
         marks: Object.fromEntries(performance.getEntriesByType("mark").filter((m) => m.name.startsWith("hsl-")).map((m) => [m.name.slice(4), Math.round(m.startTime)])) }));
       if (value("trace")) {
@@ -274,7 +274,6 @@ if (has("timeline")) for (const [b, list] of rows.entries()) {
   console.log("build", b, "marks", JSON.stringify(seen.marks), "title lifts", picture);
   for (const p of seen.programs.toSorted((x, y) => x.asked - y.asked)) if (p.asked < picture)
     console.log("program", String(p.asked).padStart(6), String(p.there ?? "-").padStart(6), String(p.KB).padStart(4) + " KB", p.name, p.own);
-  for (const k of seen.kinds ?? []) if (parseInt(k) < picture + 9000) console.log("kind", k);
   for (const w of seen.workers) console.log("worker", String(w.made).padStart(6), w.url, w.answers.join(", "));
   console.log("uploads", Object.entries(seen.uploads).map(([k, v]) => k + ": " + Object.entries(v).map(([n, x]) => n + " " + (x / 1048576).toFixed(1)).join(" ")).join("\n        "));
 }

@@ -3,7 +3,6 @@
 const rad = Math.PI / 180;
 export const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 export const mix = (a, b, k) => a + (b - a) * k;
-export const smooth = (t) => (t = clamp(t, 0, 1), t * t * (3 - 2 * t));
 
 // Share of a move after t of its seconds: it gathers speed, runs evenly and
 // comes to rest. What waits for the next shot afterwards stands still.
