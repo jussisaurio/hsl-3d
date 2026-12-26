@@ -166,9 +166,11 @@ export function createMakeWay() {
   };
   // A look of a second or two at who comes, not a stare.
   function look(p, s, visitor, time, passed) {
-    if (s.weight > 0) s.noticed ??= time;
+    // About two seconds before they meet.
+    const near = Math.hypot(visitor.px - p.px, visitor.pz - p.pz) < 1.2 + 1.8 * Math.hypot(p.vx - vx, p.vz - vz);
+    if (s.weight > 0 && near) s.noticed ??= time;
     const angle = turned(p.dir + p.lean - Math.atan2(visitor.px - p.px, visitor.pz - p.pz));
-    const goal = s.weight > 0 && time - s.noticed < 1.6 + 1.4 * p.hair && Math.abs(angle) < 1.8 ? 1 : 0;
+    const goal = s.weight > 0 && s.noticed !== undefined && time - s.noticed < 1.6 + 1.4 * p.hair && Math.abs(angle) < 1.8 ? 1 : 0;
     s.look += (goal - s.look) * (1 - Math.exp(-5 * passed));
     if (s.look > 0.01) p.gaze += (clamp(angle, -1.1, 1.1) - p.gaze) * s.look;
   }
