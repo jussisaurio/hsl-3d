@@ -58,13 +58,17 @@ export const modelled = (tile, points) => monumentsIn(tile).some((m) => {
 // with the 5 m of the map it stood out of the deck, across both tracks.
 // Last the hall and the platform roof of Kulosaari, see surface-stations.js.
 const ofBridges = [[pylon.x, pylon.z, 16], [3963, 466, 16], [3766.5, -1605.5, 17], [3828, -1616, 51]];
-// The parts of Kalasatama metro station, in metres along and across its tracks:
-// roof, deck and street hall, then the shafts beside them.
-const kalasatama = { x: 2050.5, z: -1478, ux: 0.97473, uz: 0.22339, boxes: [[-3, 131, -10, 10.5], [40, 58, -11.5, 13]] };
-const ofStation = (points, west, north) => kalasatama.boxes.some(([a0, a1, w0, w1]) => points.every((p) => {
-  const dx = west + p.x - kalasatama.x, dz = north + p.y - kalasatama.z, a = dx * kalasatama.ux + dz * kalasatama.uz, w = dz * kalasatama.ux - dx * kalasatama.uz;
+// The houses that the map has for metro stations of surface-stations.js, in metres along
+// and across their tracks. Kalasatama: roof, deck and street hall, then the shafts beside
+// them. Siilitie: the roof over the platform and hall A.
+const ofStations = [
+  { x: 2050.5, z: -1478, ux: 0.97473, uz: 0.22339, boxes: [[-3, 131, -10, 10.5], [40, 58, -11.5, 13]] },
+  { x: 5772.6, z: -3380.98, ux: 0.5309, uz: -0.8474, boxes: [[36, 187, -9, 12]] },
+];
+const ofStation = (points, west, north) => ofStations.some(({ x, z, ux, uz, boxes }) => boxes.some(([a0, a1, w0, w1]) => points.every((p) => {
+  const dx = west + p.x - x, dz = north + p.y - z, a = dx * ux + dz * uz, w = dz * ux - dx * uz;
   return a > a0 && a < a1 && w > w0 && w < w1;
-}));
+})));
 export const bridgePart = (west, north, points) =>
   ofBridges.some(([x, z, reach]) => points.every((p) => Math.hypot(west + p.x - x, north + p.y - z) < reach)) || ofStation(points, west, north);
 

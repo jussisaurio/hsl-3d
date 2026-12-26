@@ -1,0 +1,38 @@
+# Walk to the metro at every station in the open air
+status: active
+priority: high
+area: rides
+branch: r8/open-stations
+
+Goal of the owner: the whole metro joined to the city on foot. `underground.md` and `underground` on the forum have the stations in the rock, this file has the ones in the open: Kalasatama, Kulosaari, Siilitie, Myllypuro, Kontula, Mellunmäki, Rastila and Vuosaari. Puotila lies in the rock.
+
+Done when: at each of them a visitor walks from the street over the mapped entrances and stairs to the platform, waits among people, boards, rides, gets off at the next one and walks out, without a menu or a loading screen, in both directions. From the street at phone size at most 3 % more triangles, nothing of it in the opening script, and what is loaded goes again.
+
+How it is built: one entry for each station in `domain/surface-stations.js`, drawn by `surface-platforms.js`. A station comes within 2.6 km and goes beyond 3.4 km. `surface-platforms.md` has what was learnt at the first two.
+
+## Known, and where from
+
+- **Entrances, stairs, escalators, lifts, platforms, corridors, step counts:** OpenStreetMap, extracts of 25 December 2026, ODbL.
+- **Heights of platforms, track beds, roofs and streets from Siilitie on:** laser scan of the City of Helsinki of 2021 ([data](https://hri.fi/data/en_GB/dataset/helsingin-laserkeilausaineistot), CC BY 4.0, N2000), fetched on 26 December 2026. Raw files are not in the repository. `station-ground.json` keeps the beds, `bake-station-ground.py` makes them.
+- **Houses near the stations:** the streamed map (OpenFreeMap, OpenStreetMap data). Its shapes of a station itself are left out, see `ofStations` in `domain/monuments.js`.
+
+Platforms lie 1.22 to 1.27 m over the bed in the scan. With rails 0.18 m over the bed that is the 1.05 m we had assumed.
+
+| Station | Platform, scan | Rails before | Rails now |
+| --- | --- | --- | --- |
+| Siilitie | 13.47 | 14.71 | 12.42 |
+| Rastila | 8.27 | 10.00 | |
+| Vuosaari | 9.85 | 10.82 | |
+
+## Siilitie
+
+- **From the map:** the island platform (ways 560085513 and 35696431), the corridor behind it (201823445, 1255031414), three escalators (201823786, 1255031415, 1255031416), hall A with its outline and door, the foot paths under the bridge at 147 and 164 m.
+- **From the scan:** platform 13.47 m, street 5.5 m, the roof over platform and tracks 19.6 m, hall A 10.2 m, its porch 8.1 m, and the roof over the escalators, which falls from 12.1 to 10.2 m between 168 and 172 m.
+- **Our estimate:** where the escalators begin and end. On the map they are 11.9 m long, at 30 degrees that is a rise of 6.9 m, and the scan has 7.9 m. With that rise and the measured roof over them they reach from 161 to 175 m, five metres further west than mapped. Also the thickness of the roofs, whether the platform roof has walls (none are drawn), the walls of the corridor without windows, the columns, all materials, lamps and benches.
+- **Not there:** the lift and with it entrance B, the closed stairs at the western end, moving steps. One walks on the escalators.
+- **The land:** its grid has a point every 16 m, and the cutting on the north side is steeper. So the land lay over the rails, and they had been raised over it. `terrain-cuts.json` lowers the points beside the rails, the banks are flatter than the real ones for that.
+
+## What failed
+
+- Rails at the height of our ground: 2.3 m too high at Siilitie. No escalator of the mapped length reaches a platform there.
+- A test that jumped to a time before the start of the recording. It begins 60 s after its first row, and only goes forward from the last jump.
