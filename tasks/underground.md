@@ -413,7 +413,18 @@ The owner asked for it: from the great hall down the stairs, through the tunnel 
 - **Seen in the app** at phone size, in Chromium on a Mac, on foot without getting stuck: from the square through the great hall, down the stairs, by the eastern arm to the compass level and up the escalator into the hall again, by day. By exit A down, round the ring, over both short escalators and out to Kaivokatu, at night. Where only the underground is drawn: at most 64,721 triangles and 25 draws. No milliseconds of a phone, no iPhone.
 - **Material and light from photographs.** 50 pictures from Wikimedia Commons, looked at and not used in the app, none of them in the repository. Their list with title, author, licence and date is outside of it as well, most are by JIP, CC BY-SA 4.0. Taken from them: floor tiles in cream, white slats over the passages, ribs of beige concrete over the compass level, both passages open to it over a brown front with a pane, brown granite, a band with the name of the station, round seats at the columns, dark cladding round the long escalators, green light between the handrails of the short ones, the blue sign over the stairs in the great hall, brass handrails, and there a second escalator: a picture of April 2024 shows one on each side of the stairs, the western one running down. The colours are read by eye.
 - **Hesburger moved down.** The map has it on level -2, so it stands on the compass level under the northern passage and no longer beside K-Market. Shelves and counters behind the windows stand for a shop and show nobody's goods.
-- **HATCHNUMBERS**
+- **What one sees through the well.** From below the floor of the great hall only what stands in the opening of the well is drawn, see `domain/hatch.js`. Triangles that go to the card at phone size by day, everything against the opening, one place each, Chromium on a Mac:
+
+  | Place | Everything | Through the well |
+  |---|---|---|
+  | Foot of the stairs, towards the passage | 291,314 | 74,284 |
+  | Foot of the stairs, looking up | 463,936 | 131,634 |
+  | Further into the passage, looking up | 480,646 | 154,412 |
+  | Half way on the escalator | 441,191 | 376,048 |
+
+  Picture pairs of these places show nothing missing. Looking up is still above the 100,000 that hold elsewhere below ground: the rest is the hall itself, whose parts are large. Half way, the eye is so close under the floor that the opening shows nearly all of it. No milliseconds, no iPhone.
+- **Seen again after the rebuild,** at phone size in Chromium on a Mac, without getting stuck: in by exit A, round the ring, down the short escalator and across the compass level by day, along the cross passage and out at Citycenter by day, out by exit B at night. Where only the underground is drawn: at most 70,337 triangles and 28 draws.
+- **What went wrong in the rebuild:** a strip of 10 cm at the western end of both galleries had no wall, a test route found it. One ride was shared by several people, who then jumped by metres. The blue sign hung 2.02 m over the escalator.
 - **What the tests found before anybody saw it:** one could stand on the end of the low wall beside an escalator (at Herttoniemi and Itäkeskus too), and in the handrail where it reaches out into the compass level. A gap of 10 cm at the end of a sill. The city stopped being drawn while a strip of the hall was still to be seen up the stairs.
 
 ## To check by ear
