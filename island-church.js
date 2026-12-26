@@ -119,7 +119,7 @@ export function churchCrown() {
     void main(){
       vec3 n=normalize(N), eye=cameraPosition-p;
       float sun=max(0.,dot(n,sunVector))*exposureAt(p,n,1.);
-      vec3 c=pigment.rgb*(daylight?vec3(.67,.738,.85)+vec3(.54,.44,.33)*sun:vec3(.24,.316,.48));
+      vec3 c=pigment.rgb*(daylight?skyTone+sunTone*sun:vec3(.24,.316,.48));
       if(pigment.a>.5)c+=vec3(1.,.959,.86)*(lamp*4.+.04);
       gl_FragColor=vec4(airlight(eye,c),1.);
     }`,

@@ -89,6 +89,12 @@ uniform vec2 sunSide,weatherAir;
 uniform mat3 starFrame;
 // Direct light that reached the surface, and the amount its material added.
 float sunHit=.3,sunUsed=.3;
+// Shade and sun as every material paints them by day. streetLight() takes them out
+// again and puts in the light of the hour, so no material may have its own.
+#define skyTone vec3(.62,.70,.82)
+#define sunTone vec3(.68,.57,.41)
+// The ground is painted as in full sun, which makes the sum of both 1.
+#define groundUsed .56
 // Share of the colour that is already reflected or emitted light.
 float selfLit=0.;
 #define sunVector (daylight?sunRay:${sunGLSL})

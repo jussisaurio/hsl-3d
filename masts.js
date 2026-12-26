@@ -143,7 +143,7 @@ const material = new T.ShaderMaterial({
     else if(daylight){
       float sun=max(0.,dot(N,sunVector));
       if(sun>0.)sun*=exposureAt(world,N,1.);
-      c=pigment*(vec3(.62,.68,.76)*(.8+.2*N.y)+vec3(.70,.58,.45)*sun)+.34*sun*pow(max(0.,dot(N,normalize(view+sunVector))),30.);
+      c=pigment*(skyTone*(.8+.2*N.y)+sunTone*sun)+.34*sun*pow(max(0.,dot(N,normalize(view+sunVector))),30.);
     }else c=pigment*(vec3(.17,.21,.30)+vec3(.50,.34,.18)*(.6-.4*N.y)*(1.-.6*smoothstep(3.,9.,world.y-foot)));
     gl_FragColor=vec4(airlight(eye,c),1.);
   }`,

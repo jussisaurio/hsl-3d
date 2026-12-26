@@ -192,7 +192,7 @@ const material = () => new T.ShaderMaterial({
     if(daylight){
       if(sun>0.)sun*=exposureAt(world,N,1.);
       vec3 h=normalize(view+sunVector);
-      c=base*(vec3(.60,.66,.74)*(.80+.20*N.y)+vec3(.70,.58,.45)*sun)+gloss*sun*pow(max(0.,dot(N,h)),38.);
+      c=base*(skyTone*(.80+.20*N.y)+sunTone*sun)+gloss*sun*pow(max(0.,dot(N,h)),38.);
       c+=gloss*.10*vec3(.62,.73,.86)*pow(1.-max(0.,dot(N,view)),4.);
     }else{
       vec3 lamps=localLamp(world,N,view,gloss*.8);
@@ -240,7 +240,7 @@ const lampMaterial = new T.ShaderMaterial({
     else if(daylight){
       float sun=max(0.,dot(N,sunVector));
       if(sun>0.)sun*=exposureAt(world,N,1.);
-      c=tint*(vec3(.62,.68,.76)*(.8+.2*N.y)+vec3(.70,.58,.45)*sun)
+      c=tint*(skyTone*(.8+.2*N.y)+sunTone*sun)
         +.34*sun*pow(max(0.,dot(N,normalize(view+sunVector))),30.);
     }else c=tint*(vec3(.24,.29,.40)+vec3(.62,.42,.22)*(.6-.4*N.y));
     gl_FragColor=vec4(airlight(eye,c),1.);

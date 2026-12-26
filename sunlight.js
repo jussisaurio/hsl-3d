@@ -103,7 +103,7 @@ float exposureAt(vec3 p,vec3 normal,float outside){
 }
 // Ground colour already includes the midday sun at full exposure.
 void groundSun(float exposure){
- sunUsed=exposure*.743;
+ sunUsed=exposure*groundUsed;
  sunHit=exposure*max(0.,sunRay.y);
 }
 `;

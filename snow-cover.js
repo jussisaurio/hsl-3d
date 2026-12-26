@@ -107,8 +107,8 @@ vec3 snowOn(vec3 c,vec3 n,vec3 eye){
  if(lie<=0.)return c;
  float sun=clamp(sunHit/max(.05,sunVector.y),0.,1.);
  // A grazing sun still lights a rough surface. Matches groundSun.
- float used=sun*.743;
- sunHit=mix(sunHit,used/.743*max(0.,sunRay.y),lie);
+ float used=sun*groundUsed;
+ sunHit=mix(sunHit,sun*max(0.,sunRay.y),lie);
  sunUsed=mix(sunUsed,used,lie);
  vec3 s=snowLit(c,p,eye,sun,1.);
  s*=1.+near*.16*dot(lump.yz,sunVector.xz);

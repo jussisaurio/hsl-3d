@@ -34,7 +34,7 @@ vec3 horizonColor(vec3 ray) {
 vec3 streetLight(vec3 p, vec4 city) {
  sunHit*=cloudSun(p);
  vec3 light=${glsl(noonSun)}*sunLight*sunLight*sunHit+${glsl(noonSky)}*skyLight*skyLight*city.a*(.5+.5*skyward)+.6*city.rgb;
- return mix(sqrt(light)/(vec3(.65,.73,.83)+sunUsed*vec3(.55,.46,.35)),vec3(1.),selfLit);
+ return mix(sqrt(light)/(skyTone+sunUsed*sunTone),vec3(1.),selfLit);
 }
 ${hazeGLSL}
 // The air between the eye and a finished colour.

@@ -135,7 +135,7 @@ export function balconies(grain) {
   vec2 uv=vec2(dot(pos.xz,vec2(-.57318803,-.81942387)),pos.y)+d*.74;
   float grit=texture2D(grain,uv*.17).r-.5;
   float traces=texture2D(grain,uv*vec2(.09,.004)).r-.5;
-  vec3 light=daylight?vec3(.69,.78,.87)*ao+sun*vec3(.5,.42,.3):vec3(.276,.362,.531)*ao;
+  vec3 light=daylight?skyTone*ao+sun*sunTone:vec3(.276,.362,.531)*ao;
   vec3 c=tint*light*(1.+.085*grit+.043*traces);
   #ifdef SNOW
   c=snowCap(c,eye);
