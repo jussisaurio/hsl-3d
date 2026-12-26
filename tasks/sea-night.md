@@ -29,7 +29,7 @@ Lookups a pixel of night water makes for the light of lamps, read from both shad
 | Mirror picture (computers, ferry) | 5 | 1 |
 | Picture of the paths | 0 | 1 |
 
-What the picture of the paths fills, worked out from the lamps and houses in the data (`openWater`, 384 x 64 texels), in pictures of 353 x 628 as a phone draws them:
+What the picture of the paths fills, worked out from the lamps and houses in the data (`openWater`, 384 x 64 texels, before the edge got wider for `stillGood()`), in pictures of 353 x 628 as a phone draws them:
 
 | | Harbour | 900 m | Hakaniemi | Töölönlahti | Quay | From above |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -37,18 +37,18 @@ What the picture of the paths fills, worked out from the lamps and houses in the
 | 5.2 m/s, the usual breeze | 0.39 | 0.47 | 0.27 | 0.48 | 0.35 | 0.22 |
 | 13 m/s | 0.61 | 0.72 | 0.43 | 0.78 | 0.55 | 0.31 |
 
-A dot of it is some arithmetic and no lookup, and it is painted only when the camera, the wind or the lamps change, every second picture while the camera moves smoothly.
+A dot of it is some arithmetic and no lookup, and it is painted only when the camera, the wind or the lamps change, at most every 120 ms while the camera moves smoothly.
 
-Time on the card, `tools/pass-times.js --phone --sky night --grade .88 --frames 60` with these places as `--view`, 2bfa2b35 against d5da256c, camera turning, one quiet run in the order old, new, new, old, on a Mac at phone size. The clock of the card changes between runs, so the city pass (with the new pass, by its share of the pictures) is given as a multiple of the effects passes of the same run, which are the same in both. Median of 60 pictures, two runs each:
+Time on the card, `tools/pass-times.js --phone --sky night --grade .88 --frames 60` with these places as `--view`, 57a11889 against bebecae2, camera turning slowly, one quiet run in the order old, new, new, old, on a Mac at phone size. The clock of the card changes between runs, so the city pass (with the new pass, by its share of the pictures) is given as a multiple of the effects passes of the same run, which are the same in both. Median of 60 pictures, two runs each:
 
 | | Harbour | Hakaniemi | Quay | 900 m |
 | --- | --- | --- | --- | --- |
-| Before | 6.30, 6.60 | 4.66, 4.90 | 3.91, 3.54 | 9.19, 10.11 |
-| After, with the new pass | 6.13, 6.21 | 4.41, 4.50 | 3.52, 3.28 | 9.42, 9.63 |
-| New pass, ms, every second picture | 0.015 | 0.014 | 0.022 | 0.028 |
-| City pass after, ms | 0.74 | 0.54 | 0.60 | 0.82 |
+| Before | 6.68, 6.40 | 4.83, 4.70 | 3.85, 3.60 | 9.65, 9.46 |
+| After, with the new pass | 6.25, 6.32 | 4.67, 4.69 | 3.47, 3.41 | 9.94, 9.21 |
+| New pass, ms when it runs | 0.017 | 0.020 | 0.025 | 0.030 to 0.048 |
+| In how many pictures | 12 % | 12 % | 17 % | 12 % |
 
-So it costs no more than before. The runs differ by up to a tenth, so the gain itself is not certain. Painted in every picture, the quay had cost 4 % more than before. **Not measured on an iPhone.**
+So it costs no more than before. The runs differ by up to 8 %, so the gain itself is not certain. Painted in every picture, the quay had cost 4 % more than before. In the check for a phone, above the city at night with the camera spinning, there are 7.67 passes a picture (7.46 before, limit 7.76). **Not measured on an iPhone.**
 
 ## What failed on the way
 
@@ -60,6 +60,7 @@ So it costs no more than before. The runs differ by up to a tenth, so the gain i
 - The list held 1,600 lamps. 3,986 have open water in the 49 tiles around the station.
 - The width of a path, worked out at the corners of its strip, made it too wide in between. Each dot works it out now.
 - Strips outside the picture were left out corner by corner. The far corner of a strip is wider, so a slanted piece of it stayed, a brown beam across the water at the quay. Found by reading the picture back from the card.
+- The first hand-in (0b1123a0) failed in `phone-budget-check.js`: above, night, moving had 8.28 passes a picture, the limit is 7.76. The base has 7.46, the new pass made 0.79 of the rest. It should have run in every second picture, but the arrow key turns the camera 117 degrees a second, and each picture counted as a jump. The sea now looks the paths up around the eye they were painted for (`lampEye`), so they stay at their lamps, and high above the city one picture lasts through two more of that turn. `stillGood()` has the limits.
 - A lamp colour of 1, 0.62, 0.27 looked grey-brown over the blue water in a wide window, beside the old orange. It is 1, 0.55, 0.18 now, more yellow near the lamp, and brighter.
 
 The foam at night was a field of blue blotches at 13 m/s. It has a third of the light now.
