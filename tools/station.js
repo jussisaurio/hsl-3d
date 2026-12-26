@@ -26,12 +26,12 @@ const circles = Object.keys(entries).map((one) => {
   const wide = Math.max(...at.map(([a, b]) => Math.hypot(a - middle[0], b - middle[1])));
   return [middle[0], middle[2] + 1, middle[1], 200 + wide].map(Math.round);
 });
-writeFileSync("station-entrances.json", JSON.stringify(circles) + "\n");
+writeFileSync("domain/metro-stations/circles.json", JSON.stringify(circles) + "\n");
 
-const plan = stationPlan(name), routes = routesOf(entryWays[name], plan, platformRoom(plan)), all = JSON.parse(readFileSync("station-routes.json"));
+const plan = stationPlan(name), routes = routesOf(entryWays[name], plan, platformRoom(plan)), all = JSON.parse(readFileSync("domain/metro-stations/routes.json"));
 for (const [way, list] of [["down", routes.down], ["up", routes.up]]) console.log(way, list.map(({ door, mouth, legs }) => `${door} ${mouth} (${legs.length} legs)`).join(", ") || "NOTHING");
 console.log(routes.spots.length, "places to wait");
-writeFileSync("station-routes.json", JSON.stringify(Object.fromEntries(Object.keys(entries).flatMap((one) => (one === name ? [[one, routes]] : all[one] ? [[one, all[one]]] : [])))) + "\n");
+writeFileSync("domain/metro-stations/routes.json", JSON.stringify(Object.fromEntries(Object.keys(entries).flatMap((one) => (one === name ? [[one, routes]] : all[one] ? [[one, all[one]]] : [])))) + "\n");
 
 if (!has("dark")) for (const part of [file, file + "-way"]) node("bake-metro-way.js", part);
 node("--test", "--test-name-pattern", name, "tests/metro-stations.test.js", "tests/station-halls.test.js");

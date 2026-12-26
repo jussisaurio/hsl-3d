@@ -1,4 +1,4 @@
-import baked from "../station-routes.json" with { type: "json" };
+import baked from "../domain/metro-stations/routes.json" with { type: "json" };
 import { entryWays } from "../domain/metro-stations.js";
 import { rounds } from "./rounds.js";
 

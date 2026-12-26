@@ -5,7 +5,7 @@ import { find } from "./deep-ways.js";
 // places where one waits. tools/station.js bakes them, the crowd (simulation/way-folk.js) and
 // the tests walk them. `stones` lets them take stone steps too, on which the crowd of
 // way-folk.js cannot go yet.
-const cell = 0.25, room = 0.32, eye = 1.68, outside = 3.5;
+const cell = 0.25, room = 0.32, eye = 1.68;
 const round = (v) => Math.round(v * 100) / 100, far = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 const ring = Array.from({ length: 8 }, (_, i) => [room * Math.cos(i * Math.PI / 4), room * Math.sin(i * Math.PI / 4)]);
 
@@ -133,10 +133,4 @@ export function routesOf(way, plan, hall, stones = false) {
     if (lines.every(Boolean)) spots.push({ at: p, turn: inward > 0 ? round(Math.PI) : 0, lines });
   }
   return { down, up, spots };
-}
-// One of these routes as a line for the feet, from the street before the door or back to it.
-export function lineOf({ door, legs }, way, sense) {
-  const own = way.doors.find(({ name }) => name === door), street = own.at(0, -outside);
-  const line = legs.flatMap(({ walk }) => walk ?? []).map(([u, w]) => [u, w]);
-  return sense > 0 ? [street, ...line] : [...line, street];
 }

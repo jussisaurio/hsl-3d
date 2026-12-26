@@ -1,4 +1,4 @@
-import baked from "../station-entrances.json" with { type: "json" };
+import baked from "./metro-stations/circles.json" with { type: "json" };
 import { supportsRide } from "./fleet-assets.js";
 
 // The rails of the metro are known from end to end, but metro-line.js holds them

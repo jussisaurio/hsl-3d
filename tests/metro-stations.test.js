@@ -1,15 +1,21 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
-import baked from "../station-routes.json" with { type: "json" };
+import baked from "../domain/metro-stations/routes.json" with { type: "json" };
 import { platformRoom } from "../domain/metro-hall.js";
 import { entries, entryWays } from "../domain/metro-stations.js";
 import { stationHalls, stationPlan } from "../domain/station-halls.js";
 import { waysUp } from "../domain/ways-up.js";
-import { lineOf, routesOf } from "../domain/way-routes.js";
+import { routesOf } from "../domain/way-routes.js";
 import { wayFolk } from "../simulation/way-folk.js";
 import { checkWay } from "./deep-way-checks.js";
 
+// One of these routes as a line for the feet, from the street before the door or back to it.
+function lineOf({ door, legs }, way, sense) {
+  const own = way.doors.find(({ name }) => name === door), street = own.at(0, -3.5);
+  const line = legs.flatMap(({ walk }) => walk ?? []).map(([u, w]) => [u, w]);
+  return sense > 0 ? [street, ...line] : [...line, street];
+}
 // Every station that is an entry walks through the same checks, on the routes that its own
 // floors give. Nothing has to be written here for a new one.
 for (const [name, { sources, level }] of Object.entries(entries)) {
@@ -38,4 +44,4 @@ for (const [name, { deep: way, plan: own }] of Object.entries(waysUp)) if (way &
 test("the light of every hall and way lies where the app asks for it", () => {
   for (const [name, { file }] of Object.entries(waysUp)) for (const part of [`hall-${file}-way-light`, ...(stationHalls[name] ? [`hall-${stationHalls[name].file}-light`] : [])]) assert(existsSync(`public/${part}.webp`), part);
 });
-test("the opening script knows the circles round all doors", () => assert.equal(JSON.parse(readFileSync("station-entrances.json")).length, Object.keys(entries).length));
+test("the opening script knows the circles round all doors", () => assert.equal(JSON.parse(readFileSync("domain/metro-stations/circles.json")).length, Object.keys(entries).length));
