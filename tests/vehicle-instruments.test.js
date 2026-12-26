@@ -1,7 +1,7 @@
 // One of the quick checks: npm run test:contracts
 import test from "node:test";
 import assert from "node:assert/strict";
-import { doorLabel, doorChange, slowing } from "../domain/vehicle-instruments.js";
+import { doorLabel, doorChange, slowing, speedOf } from "../domain/vehicle-instruments.js";
 import { reports } from "../domain/report-window.js";
 import { instrumentTrace } from "../recorder-data.js";
 const a = {
@@ -72,4 +72,11 @@ test("route reassignments cannot synthesize a chime or connect recorder traces",
   assert.deepEqual(reports({ points: [first, next], cursor: 1 }, 2), [next]);
   const trace = instrumentTrace([{ ...first, doors: 1 }, next]);
   assert(!trace.doors.includes("H"));
+});
+
+test("a metro shows the speed of its way, not of its last report", () => {
+  assert.equal(speedOf({ mode: "metro", speed: 12.2, pace: 0 }), 0);
+  assert.equal(speedOf({ mode: "metro", speed: 12.2 }), 12.2);
+  assert.equal(speedOf({ mode: "tram", speed: 5, pace: 4 }), 5);
+  assert.equal(speedOf({ mode: "bus" }), undefined);
 });

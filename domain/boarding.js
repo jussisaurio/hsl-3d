@@ -1,4 +1,4 @@
-import { stoppedSpeed } from "./vehicle-instruments.js";
+import { speedOf, stoppedSpeed } from "./vehicle-instruments.js";
 import { vehicleClearance, nearBody } from "./vehicle-footprint.js";
 import { central, atCentralPlatform } from "./rail-network.js";
 import { deepFloor } from "./indoors.js";
@@ -55,11 +55,8 @@ export function servedStop(v, stops, route) {
 }
 
 export function stationary(v, time) {
-  // A metro is silent while it stands, and its last report still tells the speed on
-  // the way in. Whether it stands follows from its way, see metro-plan.js.
-  const speed = v.mode === "metro" && Number.isFinite(v.pace) ? v.pace : v.speed;
   return (
-    stoppedSpeed(speed) &&
+    stoppedSpeed(speedOf(v)) &&
     (v.reportedSpeed === undefined || stoppedSpeed(v.reportedSpeed)) &&
     time >= v.time &&
     (time - v.time <= 10 || (v.mode === "ferry" && time < v.mooredUntil))

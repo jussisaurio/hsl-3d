@@ -1,9 +1,11 @@
+import { pictureOnly } from "./presentation/card-only.js";
 import { tileSize } from "./domain/grid.js";
 import { layer, layers } from "./domain/paving-layers.js";
 import { assetFetch } from "./asset-url.js";
 import { compactDevice } from "./device.js";
 import { decodeMap } from "./decode-map.js";
 import { uploadSlot } from "./uploads.js";
+import { coverOf, keepCover } from "./presentation/tile-cover.js";
 import * as T from "three";
 
 // Terrain, road strips and tram islands share one stack of materials.
@@ -31,7 +33,7 @@ async function load() {
     data.set(c.getImageData(0, 0, side, side).data, i * texels);
   }
   image.close();
-  const map = new T.DataArrayTexture(data, side, side, layers.length);
+  const map = pictureOnly(new T.DataArrayTexture(data, side, side, layers.length));
   map.wrapS = map.wrapT = T.RepeatWrapping;
   map.magFilter = T.LinearFilter;
   map.minFilter = T.LinearMipmapLinearFilter;
@@ -48,7 +50,9 @@ bare.needsUpdate = true;
 export const coverSlot = () => ({ value: bare });
 export function showCover(tile, near) {
   const slot = tile.ground?.material.uniforms.cover;
-  if (!slot || !tile.cover || tile.coverPending || near === (slot.value !== bare)) return;
+  if (!slot || !(tile.cover || tile.packedCover) || tile.coverPending) return;
+  if (!tile.retired) keepCover(tile);
+  if (near === (slot.value !== bare)) return;
   if (!near) {
     slot.value.dispose();
     slot.value = bare;
@@ -56,15 +60,18 @@ export function showCover(tile, near) {
   }
   // Several tiles come into range at once. Send them one at a time.
   tile.coverPending = true;
-  uploadSlot().then(() => {
-    tile.coverPending = false;
-    if (tile.retired) return;
-    const side = Math.sqrt(tile.cover.length);
-    const map = new T.DataTexture(tile.cover, side, side, T.RGBAFormat, T.UnsignedShort5551Type);
-    map.magFilter = map.minFilter = T.LinearFilter;
-    map.needsUpdate = true;
-    slot.value = map;
-  });
+  bring(tile, slot).catch((error) => console.warn("Ground map unavailable", error)).finally(() => { tile.coverPending = false; });
+}
+
+async function bring(tile, slot) {
+  const cover = tile.cover ?? await coverOf(tile);
+  await uploadSlot();
+  if (tile.retired) return;
+  const side = Math.sqrt(cover.length);
+  const map = pictureOnly(new T.DataTexture(cover, side, side, T.RGBAFormat, T.UnsignedShort5551Type));
+  map.magFilter = map.minFilter = T.LinearFilter;
+  map.needsUpdate = true;
+  slot.value = map;
 }
 
 const metres = (name) => layers[layer[name]].metres.toFixed(2);

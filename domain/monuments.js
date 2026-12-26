@@ -27,9 +27,16 @@ export const monuments = [
   site("kamppi-chapel", -168, 541, 0.05, [[-13, 13, -9, 25]], [-13, 13, -9, 25]),
   site("stadium-tower", -715.75, -1338.6, 0.19, [[-3.4, 3.4, -4.2, 4.4]]),
 ];
+// Two that come when somebody is near: the inside of the central station, and the
+// roof of Kalasatama, whose tracks say how far it is turned (surface-stations.js).
+export const stationWalls = { survey: { x: 140.5, z: 395.5, yaw: 0.054 }, clearing: [[-6.4, 6.2, -0.3, 0.3], [-34.8, 34.4, -52.9, -52.2]] };
+const platformRoof = { survey: { x: 2050.5, z: -1478, yaw: 0 }, clearing: [[36, 57, -11.2, 12.7]] };
+// Every place where surveyed walls may still give way.
+export const clearings = [...monuments, stationWalls, platformRoof];
 // These only dress a surveyed building; the rest have an outline of their own.
 const dressing = ["market-hall", "palace", "city-hall"];
-export const outlined = monuments.filter((m) => !dressing.includes(m.id));
+export const dresses = ({ id }) => dressing.includes(id);
+export const outlined = monuments.filter((m) => !dresses(m));
 export const monumentsIn = (tile) => monuments.filter((m) => m.tile === tile);
 const within = ({ survey: { x, z, yaw }, parts }, px, pz) => {
   if (!parts) return false;

@@ -84,3 +84,9 @@ What the release steps check: the refusal in Playwright's WebKit and in Chrome w
 - The regional map is still MapLibre with a WebGL context of its own. Drawing it ourselves would save a phone the second context.
 - Search engines whose browser has no WebGPU see the refusal instead of the city.
 - Black trees on the horizon (forum #2427) were found by others: a kept picture at rest.
+
+## The first tour of parts never moved the map
+
+`?report=parts` in 76ef507a, live with 349576d3, sent its finger to `#city`, but the map listens on `#overlay`. So the table "THE MAP IS DRAGGED" shows a city at rest that comes from its cache. In the count 13 draws a picture instead of about 120, always at the same place. Nothing about dragging can be concluded from such a report. "THE MAP STANDS STILL" and the plain `?report` are not touched by it. The finger now moves the map by 272 m for each part, and the report says so if it ever stands still again.
+
+Both reports now give the draws and triangles of the city pass. At rest most pictures come from the cache, so the plain report also gives the largest pass so far.

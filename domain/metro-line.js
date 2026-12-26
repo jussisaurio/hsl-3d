@@ -1,12 +1,14 @@
 import { train } from "./train.js";
-import { hasTrack } from "./metro-stretch.js";
 
 // The rails of M1 and M2 from end to end, four of them: both directions of each
 // branch, the same up to Itäkeskus. bake-metro.js lays them from the published
 // shapes and the map and says what about them is an estimate, above all every
 // height. They arrive in /metro.bin when somebody comes near the line or
-// boards. Until then, and beyond Herttoniemi, a metro has no body.
-export const way = { ground: 0, raised: 1, tunnel: 2, unknown: 3 };
+// boards. Until then a metro has no body.
+// A cover is a tunnel for whoever rides through it, but from outside a house or a
+// street of the map over rails that lie on the ground.
+export const way = { ground: 0, raised: 1, tunnel: 2, cover: 3 };
+const roofed = (kind) => kind === way.tunnel || kind === way.cover;
 export const sampleStep = 8;
 export const tracks = [];
 
@@ -53,7 +55,7 @@ export function layTracks(buffer) {
       track.kind.fill(kind, from, runs[i + 1]?.[0] ?? count);
       // Where it goes into the rock and comes out of it.
       const before = runs[i - 1]?.[1];
-      if (i && (kind === way.tunnel) !== (before === way.tunnel)) track.mouths.push({ s: from * sampleStep, into: kind === way.tunnel });
+      if (i && roofed(kind) !== roofed(before)) track.mouths.push({ s: from * sampleStep, into: roofed(kind), cover: kind === way.cover || before === way.cover });
     });
     for (let i = 0; i < count - 1; i += 32) {
       const end = Math.min(count - 1, i + 32), x = (track.x[i] + track.x[end]) / 2, z = (track.z[i] + track.z[end]) / 2;
@@ -102,7 +104,6 @@ const spot = [0, 0], a = [0, 0], b = [0, 0];
 const place = { track: null, s: 0 };
 // `near` is the place on it a moment ago, which spares the search.
 export function locate(v, held, near) {
-  if (!hasTrack(v)) return;
   const h = (v.angle * Math.PI) / 180, fx = Math.sin(h), fz = -Math.cos(h);
   let best = 30;
   place.track = null;
@@ -131,7 +132,7 @@ export function locate(v, held, near) {
       if (Math.hypot(v.x - block.x, v.z - block.z) < block.r + 31) search(track, block.from, block.end, own);
   }
   const { track, s } = place;
-  if (track && s >= anchors.tail && s <= track.length - anchors.tail && wayAt(track, s) !== way.unknown) return place;
+  if (track && s >= anchors.tail && s <= track.length - anchors.tail) return place;
 }
 export function bodyPose(track, s, out) {
   trackPoint(track, s, spot);

@@ -1,4 +1,5 @@
 import { BufferAttribute, BufferGeometry, Sphere, Vector3 } from "three";
+import { cardOnly } from "./presentation/card-only.js";
 
 // Keep triangle order (including the provoking vertex for flat varyings).
 // Weld only bit-identical records, including UV islands, normals and finish.
@@ -62,7 +63,7 @@ export function indexVehicle(geometry) {
   return geometry;
 }
 
-export function unpackVehicle({ index, attributes, bounds }) {
+export function unpackVehicle({ index, attributes, bounds, large }) {
   const geometry = new BufferGeometry();
   // Three sorts even empty instanced batches by sphere centre. Avoid a
   // main-thread position scan when an interior first finishes linking.
@@ -72,6 +73,9 @@ export function unpackVehicle({ index, attributes, bounds }) {
   geometry.setIndex(new BufferAttribute(index, 1));
   for (const [name, { array, itemSize }] of Object.entries(attributes))
     geometry.setAttribute(name, new BufferAttribute(array, itemSize));
+  // See presentation/far-bodies.js.
+  if (large) geometry.userData.large = large;
+  cardOnly(geometry);
   return geometry;
 }
 

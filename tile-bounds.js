@@ -18,3 +18,13 @@ export function roadMesh(strips, grid, surface, cut) {
     lines: airLines(road, index),
   };
 }
+
+// The lines for views from the air with corners of their own. They use a few of those
+// of the strips, and would keep all of them on the card where no strip is drawn.
+export function ownCorners(road, index, stride) {
+  const swap = new Map();
+  for (const i of index) if (!swap.has(i)) swap.set(i, swap.size);
+  const corners = new Float32Array(swap.size * stride);
+  for (const [from, to] of swap) corners.set(road.subarray(from * stride, (from + 1) * stride), to * stride);
+  return { corners, index: new (swap.size > 65535 ? Uint32Array : Uint16Array)(Array.from(index, (i) => swap.get(i))) };
+}
