@@ -307,6 +307,25 @@ Counted at phone size (390 x 844 at 3) by day, camera still, first 60 s and 6 s 
 | Whole buffers sent for a few ships | `ais-ships.js` | With each change of a ship (read) | Open, small |
 | Market, harbour, obelisk and Christmas come for everybody, wherever the view opens | `main.js` `startMap` | One time each. The harbour is the largest | Open. `horizon` has reduced the harbour |
 
+**The sun map by cells, 26 December.** A tile that comes or goes, a roof and a landmark give `invalidateSun` their box, and only the cells of the map under it are drawn. The map looks along the rays, so a shadow of any length lies in the same cells as its house. Benches, stops and the full forms of landmarks wait until the scale has rested for 100 ms.
+
+Each tile with casters that stood was taken out and brought back, quiet Mac, `done` is until the card is through. Mean of a tile that arrives, with those that touch no cell and now cost nothing:
+
+| View | Sun | Tiles that touch the map | Draws | Triangles | Page, ms | Done, ms |
+| --- | --- | --- | --- | --- | --- | --- |
+| Street, 160 m | high | 2 of 12 | 54 to 9 | 234,000 to 37,000 | 0.30 to 0.06 | 0.70 to 0.13 |
+| Street, 160 m | 17 degrees | 3 of 12 | 55 to 12 | 303,000 to 63,000 | 0.30 to 0.07 | 0.90 to 0.20 |
+| 800 m up, 2,048 m | high | 7 of 12 | 72 to 31 | 488,000 to 120,000 | 0.30 to 0.13 | 0.97 to 0.39 |
+| 800 m up, 2,048 m | 17 degrees | 9 of 12 | 73 to 41 | 595,000 to 196,000 | 0.34 to 0.22 | 0.94 to 0.52 |
+| Phone size, 448 m | high | 2 of 8 | 59 to 15 | 360,000 to 83,000 | 0.35 to 0.10 | 1.05 to 0.25 |
+| Phone size, 448 m | 17 degrees | 4 of 8 | 69 to 32 | 396,000 to 145,000 | 0.42 to 0.18 | 1.15 to 0.49 |
+
+- One pinch from the opening view to the station square, two runs each: 18 and 20 maps before, 9 and 7 after. In the seconds until the first pinch nothing is gained: 23 and 22 before, 23 and 22 after.
+- Near the street the tile under the eye still costs a whole map, 0.7 to 1.2 ms. Differences of 0.1 to 0.2 ms are noise here.
+- Texels against a whole map from the same place: at most 639 of 4.2 million differ, at most 10 of them by more than 50 of 65,535. From 800 m, high sun, the picture differs from the whole map in 1,265 pixels, two loads of the same in 1,233, and without the tile in 162,703. In low sun 537,286, 536,745 and 807,322.
+- One comparison of eleven, during a flight over the city, had 2,206 texels off by more. Not seen again. A guess: the street furniture goes out of sight from high up without saying so, as before.
+- Not measured on an iPhone.
+
 **Draws at rest:** 34.8 a picture on 76ef507a, 4.7 on 803ebf54. The second includes the work of the others that was merged by then. The card held 298 and 240 MB after the first minute, with the same remark.
 
 **Nothing to repair:** `rooms.js`, `wall-props.js`, `meadow.js` and `masts.js` pack only what is near and send only that part. Weather, side trips, radio, finder, postcards, history and the travel map start nothing before somebody asks. `setInterval` runs only in the departure board, the event panel and the radio, while they are open.
