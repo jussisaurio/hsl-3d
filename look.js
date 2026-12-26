@@ -6,13 +6,11 @@ import { workerJob } from "./infrastructure/worker-job.js";
 import { compactDevice } from "./device.js";
 import * as T from "three";
 import { bumpSky, daylight } from "./lighting.js";
-import { noonSky, noonSun } from "./domain/daylight.js";
 import "./lit-shader.js";
 import { cloudMapGLSL } from "./cloud-sky.js";
 import { hazeGLSL, skyUniforms, starsGLSL, waveTime } from "./sky-uniforms.js";
 export { skyUniforms, waveTime };
 
-const glsl = (v) => `vec3(${v.map((x) => x.toFixed(4))})`;
 // All map materials use display-referred colours. Keep the sky, distant base
 // map and current vector tiles on the same horizon at a low camera angle.
 // Seen from above, the air below the horizon catches less of a low sun.
@@ -33,7 +31,7 @@ vec3 horizonColor(vec3 ray) {
 // root is the display colour, like the paint, and goes over the noon already in it.
 vec3 streetLight(vec3 p, vec4 city) {
  sunHit*=cloudSun(p);
- vec3 light=${glsl(noonSun)}*sunLight*sunLight*sunHit+${glsl(noonSky)}*skyLight*skyLight*city.a*(.5+.5*skyward)+.6*city.rgb;
+ vec3 light=sunPower*sunHit+skyPower*city.a*(.5+.5*skyward)+.6*city.rgb;
  return mix(sqrt(light)/(skyTone+sunUsed*sunTone),vec3(1.),selfLit);
 }
 ${hazeGLSL}

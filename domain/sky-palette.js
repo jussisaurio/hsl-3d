@@ -15,9 +15,9 @@ const rows = [
   { at: 1.5, away: [.565, .60, .725], glow: [1, .68, .40], zenith: [.145, .285, .47], fire: [1.1, .64, .39], noon: 0, veil: .75 },
   // From here to the next is all that a day around Christmas has: golden walls
   // before a deep blue sky.
-  { at: 3.5, away: [.55, .67, .80], glow: [1, .78, .56], zenith: [.13, .315, .52], fire: [1.09, .75, .52], noon: .16, veil: .52 },
-  { at: 6, away: [.60, .72, .845], glow: [1, .87, .71], zenith: [.145, .37, .61], fire: [1.08, .83, .64], noon: .34, veil: .36 },
-  { at: 14, away: [.66, .76, .85], glow: [.95, .87, .74], zenith: [.21, .44, .70], fire: [1.04, .92, .78], noon: .6, veil: .15 },
+  { at: 3.5, away: [.55, .67, .80], glow: [1, .75, .50], zenith: [.13, .315, .52], fire: [1.09, .75, .52], noon: .16, veil: .52 },
+  { at: 6, away: [.60, .72, .845], glow: [1, .82, .61], zenith: [.145, .37, .61], fire: [1.08, .83, .64], noon: .34, veil: .36 },
+  { at: 14, away: [.66, .76, .85], glow: [.95, .86, .72], zenith: [.21, .44, .70], fire: [1.04, .92, .78], noon: .6, veil: .15 },
   { at: 32, away: [.64, .77, .87], glow: [.86, .88, .87], zenith: [.176, .451, .722], fire: [1, .97, .92], noon: 1, veil: 0 },
 ];
 

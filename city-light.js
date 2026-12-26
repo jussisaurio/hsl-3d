@@ -1,7 +1,6 @@
 import * as T from "three";
 import { sky, skyEpoch } from "./lighting.js";
 import { heightAt, terrainReady } from "./terrain.js";
-import { noonSky, noonSun } from "./domain/daylight.js";
 import { tileSize } from "./domain/grid.js";
 import { linkPasses } from "./presentation/program-ready.js";
 import { invalidateAerial } from "./aerial-cache.js";
@@ -160,7 +159,7 @@ export function solveAhead(rig, patience = 2500) {
 }
 // The light that was solved ahead has arrived.
 const foreseen = () => early && sky.dayMix.value === 1 && alike(early.ray, sky.sunRay.value) &&
-  alike(early.sun, sky.sunLight.value) && alike(early.air, sky.skyLight.value);
+  alike(early.sun, sky.sunPower.value) && alike(early.air, sky.skyPower.value);
 
 // What bounce-light.js needs, once it is all of one place.
 export const cityHouses = () => made?.frame && stage !== 1 && {
@@ -220,10 +219,10 @@ function openCity(renderer) {
 function aimLight() {
   solved = ahead ? -1 : skyEpoch();
   early = ahead;
-  const { ray, sun, air } = ahead ?? { ray: sky.sunRay.value, sun: sky.sunLight.value, air: sky.skyLight.value };
+  const { ray, sun, air } = ahead ?? { ray: sky.sunRay.value, sun: sky.sunPower.value, air: sky.skyPower.value };
   light.ray = [...ray];
-  light.power = Array.from(sun, (v, i) => ray[1] > 0 ? .5 * noonSun[i] * v * v : 0);
-  light.air = Array.from(air, (v, i) => .34 * noonSky[i] * v * v);
+  light.power = Array.from(sun, (v) => ray[1] > 0 ? .5 * v : 0);
+  light.air = Array.from(air, (v) => .34 * v);
 }
 // Two sweeps a frame, eleven at once would hold up a slow card. Returns
 // whether the last one is done.

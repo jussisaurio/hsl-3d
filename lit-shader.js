@@ -1,5 +1,6 @@
 import { ShaderMaterial, Vector2, Vector3, CustomBlending, NormalBlending, OneFactor, ZeroFactor } from "three";
 import { daylight, inTwilight, sky, celestial, sunGLSL } from "./lighting.js";
+import { curve } from "./domain/daylight.js";
 import { snowCover, snowing, snowKit } from "./snow.js";
 import { lightField, lightFieldGLSL } from "./light-field.js";
 import { cloudGround, cloudSunGLSL } from "./cloud-sky.js";
@@ -83,7 +84,7 @@ export function moving(shader, material) {
 const shared = { daylight, ...sky, ...celestial, ...lightField, ...cloudGround, snowCover, detailScale, detailBias };
 const declarations = `
 uniform float dayMix,lampMix;
-uniform vec3 sunRay,sunLight,skyLight,skyAway,skyGlow,skyZenith,moonRay;
+uniform vec3 sunRay,sunLight,skyLight,sunPower,skyPower,skyAway,skyGlow,skyZenith,moonRay;
 uniform vec4 skyParams;
 uniform vec2 sunSide,weatherAir;
 uniform mat3 starFrame;
@@ -105,8 +106,9 @@ float selfLit=0.;
 vec3 shown(vec3 c){
  ${cut("tone") ? "return c;" : ""}
  if(daylight){
-  // Film: steep in the dark, level towards white, one factor for all channels.
-  return c*(1.75/(1.+max(c.r,max(c.g,c.b))));
+  // onScreen() of domain/daylight.js, one factor for all channels.
+  float peak=max(c.r,max(c.g,c.b)),steep=${curve.map((v) => v.toFixed(1)).join("+peak*(")}));
+  return c*(steep/(1.+peak*steep));
  }
  c=max(vec3(.008),c*vec3(1.065,1.072,1.14)-vec3(.013,.011,.008));
  // Amber lamps over blue skylight sum to magenta in display colour.
