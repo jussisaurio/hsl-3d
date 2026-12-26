@@ -67,7 +67,7 @@ import { below, cityWaits, inTheDark, rehearseCity } from "./presentation/underg
 import { windowTemplate } from "./street-fronts.js";
 import { createMapOverlay, cities } from "./presentation/map-overlay.js";
 import "./pages-client.js";
-import {gestureWork,navigating,zoomWork,zooming,rideUploadCut} from "./uploads.js";
+import {gestureWork,navigating,scaling,zoomWork,zooming,rideUploadCut} from "./uploads.js";
 import { streetFocus, walkerDetailRange, crowdSight } from "./visibility.js";
 import { compactDevice, phoneFloor, plainTouch, smoothTouch, touchScreen } from "./device.js";
 import { cadence, pacing } from "./pacing.js";
@@ -1528,7 +1528,7 @@ function frame(now, elapsed, targetRate, rate) {
   // Houses that arrive together bring their light together, under the title at its end.
   const coming = city && housesComing(), parts = city && partsComing();
   // No sun gets to somebody under the ground, and its map holds 300,000 triangles.
-  if (city && !below.afoot) updateSun(renderer, scene, x, z, dist, zooming() || work.rideCut, coming ? covered() ? 6000 : 700 : parts ? 2000 : 0);
+  if (city && !below.afoot) updateSun(renderer, scene, x, z, dist, zooming() || work.rideCut, coming ? covered() ? 6000 : 700 : parts ? 2000 : 0, scaling());
   // Both draw the city from elsewhere, so not in the same picture.
   if (city && !below.afoot && !sunDrawnSince(now)) updateCityLight(renderer, scene, x, z, dist, zooming() || work.rideCut, mapFocus.film?.next, coming || parts ? 6000 : 0);
   // The flat map covers the sky and the sea. Under it the wind goes on.

@@ -193,7 +193,7 @@ function touches(left, bottom, snap) {
 // While houses arrive one after the other, `gap` is the least time between two
 // maps that differ by nothing else, in milliseconds.
 export const sunDrawnSince = (now) => drawnAt >= now;
-export function updateSun(renderer, scene, x, z, range, moving = false, gap = 0) {
+export function updateSun(renderer, scene, x, z, range, moving = false, gap = 0, scaling = moving) {
   const params = sunUniforms.sunParams.value;
   const baked = sunIsBaked();
   const lit = daylight.value && sky.sunLight.value[0] > 0;
@@ -204,7 +204,7 @@ export function updateSun(renderer, scene, x, z, range, moving = false, gap = 0)
   // shader fades to baked shadows outside its coverage.
   const leaving = hasStrips && range < scrollRange;
   // The shadow of a bench can wait until the fingers rest.
-  if (!moving) {
+  if (!moving && !scaling) {
     if (thinner) dirty = true;
     spots.push(...later.splice(0));
   }

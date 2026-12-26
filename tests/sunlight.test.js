@@ -221,6 +221,15 @@ move(4, 0, 1);
   pinch(0, true);
   pinch(cells(box), false);
   pinch(0, false);
+  // A long pinch counts as one, also when the map may move again.
+  const long = (expected, scaling) => {
+    pixels = 0;
+    updateSun(renderer, scene, 185 + 128 * 0.6, 515 - 128 * 0.8, 1370, false, 0, scaling);
+    assert.equal(pixels / size ** 2, expected);
+  };
+  invalidateSun(true);
+  long(0, true);
+  long(1, false);
   // An empty place is no change.
   invalidateSun(false, new Box3());
   pinch(0, false);
