@@ -25,11 +25,11 @@ Notes:
 - The land cover was worth as much as the photograph: it has sharp outlines in the shade and under crowns, where a photograph shows nothing. The photograph tells gravel from asphalt, single crowns in a closed canopy, and cars.
 - Cars: of 364 finds that had not been judged before, 328 were cars in the right place (90 %). Wrong were boats on land, containers, roofs and shadows. Only the 571 that were looked at are used, and 505 of them stand clear of streets, lanes, bays and the walls of the map. 140 of those stood, with at least three of five points, on ground that is drawn as lawn or rock (55) or as pavement (85), although the photograph shows them there: the streets of the map are narrower than some real ones. They are left out, so 365 remain, none with a trunk in it. Cars in deep shade or under crowns are missed. How many is not measured.
 - Only places are taken from the photograph. Which car stands there is illustrative.
-- `find-cars.js` is the tidy form of the scripts that found these cars. Run once from start to end it proposed 557 places, 428 of them among the 571, so it finds a quarter fewer than the scripts did. Dropping weak candidates later (limit -6 instead of -2.5) was stopped twice, after 8 and 6 minutes of computing, without a result. `--sure` and the mark for car parks were added after the full run and have not been run.
+- `find-cars.js` is the tidy form of the scripts that found these cars. Run once from start to end it proposed 557 places, 428 of them among the 571, so it finds a quarter fewer than the scripts did. Dropping weak candidates later (limit -6 instead of -2.5) was stopped twice, after 8 and 6 minutes of computing, without a result. `--sure` has been run on this tile since: 248 places, 225 of them among the 571. Of a sample of 50, 47 were cars in the right place, one was a shrub and two were cars at a wrong angle.
 - Trees: 1,572 in the yards, instead of about 620 estimated ones. Thinning them out was tried on paper and dropped. Mapped woods are left to the layer of woods anyway, and the trees between the houses stand so far apart that even a strict rule (at most two larger ones within 8 m) would take away only 136 of the 1,745 trees of the yards.
 - What a yard tree costs from above on a phone lies in how trees are drawn everywhere: crowns with 232 triangles reach 240 m, on phones too (`branchRange` in `vegetation.js`), and the card, the shade and the distant point of a tree are drawn as well. Not changed here, reported to those who work on it.
 - The survey gives the middle of a crown, not the trunk. 173 trees with hard ground for 2 m all round looked wrong in a drive and are left out.
-- `bake.js` was not run. The lamps at doors in `public/ground/9324-4743.webp` still belong to the 1,525 porches of before, now there are 1,622.
+- `bake.js` was not run here, so the lamps at doors in `public/ground/9324-4743.webp` belong to the porches of an earlier bake.
 - A first rule for conifers, dark and not green, took shaded broad trees for conifers. The older score decides now.
 
 ## What it costs
@@ -47,7 +47,24 @@ The first count from above showed 13,859 triangles more for the tile. Most of th
 
 The time of the card is not settled. Measured on the older state 5f09d5e5 with 505 cars, on a loaded Mac: the same version gave 1.6 to 8.2 ms for a whole picture. In the main pass alone the median from above is 0.94 ms before and 0.93 after (five runs each). At the street it was higher in each of four pairs, by about 0.2 ms. This version always ran second. Nothing was measured on a phone.
 
-## The next tiles, if this one succeeds
+## The rest of Lauttasaari, 26 December 2026
+
+Four more tiles: 9324-4744, 9323-4743, 9323-4742, 9324-4742. Their cars come from `find-cars.js --sure`, trees and hedges as before. Of each tile up to 50 finds were looked at: 50 of 50, 47 of 50, 40 of 40 and 13 of 13 were cars. 201 of 306 finds are drawn, the others would stand on lawn, pavement or too near a street. The search finds fewer cars than an eye does, about two in five on the trial tile.
+
+Bytes, packed: 8.5, 11.6, 5.6 and 2.5 KB with the tiles, 6.9 KB more in `yards.bin`.
+
+Triangles of one picture on a phone (390 x 844 at 3), without and with the four tiles:
+
+| View | Before | After |
+| --- | --- | --- |
+| 330 m over the south | 110,055 | 112,239 (+2.0 %) |
+| 330 m over the west | 78,937 | 82,474 (+4.5 %) |
+| 1,400 m over all of it | 158,998 | 162,483 (+2.2 %) |
+| A yard that was empty, now with cars | 332,161 | 361,072 (+8.7 %) |
+
+At most one draw and 2.3 MB on the card more. Weak: a car may stand with its nose on the lawn, since two of its five points may.
+
+## The next tiles
 
 What counts as success (from the coordinating session): the city stays as fast, about 18 KB for a tile and nothing in the opening, and nothing wrong in the picture: no car on a lawn, a roof or in the water, no tree in a street or a wall.
 
