@@ -1,6 +1,26 @@
 // Textures as WebGL knows them, kept in WebGPU. Row 0 is the bottom of the picture.
 import { makeVolume } from "./volume.js";
 
+// Four values in 16 bits, 4444 or 5551, as four bytes. Atlases of 1024 x 1024 arrive in
+// the middle of a drag, so no object for a texel: 60 to 100 ms were at stake.
+export function spread16(from, even) {
+  const s = new Uint16Array(from.buffer, from.byteOffset, from.byteLength >> 1), to = new Uint8Array(s.length * 4);
+  for (let i = 0, k = 0; i < s.length; i++, k += 4) {
+    const v = s[i];
+    if (even) {
+      to[k] = (v >> 12) * 17;
+      to[k + 1] = (v >> 8 & 15) * 17;
+      to[k + 2] = (v >> 4 & 15) * 17;
+      to[k + 3] = (v & 15) * 17;
+    } else {
+      to[k] = (v >> 11) * 255 / 31;
+      to[k + 1] = (v >> 6 & 31) * 255 / 31;
+      to[k + 2] = (v >> 1 & 31) * 255 / 31;
+      to[k + 3] = (v & 1) * 255;
+    }
+  }
+  return to;
+}
 const { COPY_SRC, COPY_DST, TEXTURE_BINDING, RENDER_ATTACHMENT } = globalThis.GPUTextureUsage ?? {};
 // WebGL's inner format: [format, channels, bytes of a channel]
 const formats = {
@@ -68,7 +88,7 @@ export function makeTextures(gl) {
   const bytesOf = (data) => data instanceof Uint8Array ? data : new Uint8Array(data.buffer ?? data, data.byteOffset ?? 0, data.byteLength);
   function write(t, level, x, y, z, w, h, d, format, type, data, unpack) {
     if (!w || !h || !d) return;
-    if (type === 0x8033 || type === 0x8034) return write(t, level, x, y, z, w, h, d, 0x1908, 0x1401, spread16(bytesOf(data), type), { ...unpack, align: 1 });
+    if (type === 0x8033 || type === 0x8034) return write(t, level, x, y, z, w, h, d, 0x1908, 0x1401, spread16(bytesOf(data), type === 0x8033), { ...unpack, align: 1 });
     if (type === 0x1406 && t.bytes === 2) data = halves(data);
     const unit = t.bytes, given = format === 0x1907 || format === 0x8d98 ? t.channels === 1 ? 1 : 3 : format === 0x1908 ? t.stored : t.channels, texel = given * unit;
     const from = bytesOf(data), row = Math.ceil((unpack.row || w) * texel / unpack.align) * unpack.align, image = (unpack.image || h) * row;
@@ -91,11 +111,6 @@ export function makeTextures(gl) {
     }
     gl.counts.bytes += to.length;
     device.queue.writeTexture({ texture: t.gpu, mipLevel: level, origin: [x, y, z] }, to, { bytesPerRow: w * out, rowsPerImage: h }, [w, h, d]);
-  }
-  function spread16(from, type) {
-    const s = new Uint16Array(from.buffer, from.byteOffset, from.byteLength >> 1), to = new Uint8Array(s.length * 4);
-    s.forEach((v, i) => to.set(type === 0x8033 ? [(v >> 12) * 17, (v >> 8 & 15) * 17, (v >> 4 & 15) * 17, (v & 15) * 17] : [(v >> 11) * 255 / 31, (v >> 6 & 31) * 255 / 31, (v >> 1 & 31) * 255 / 31, (v & 1) * 255], i * 4));
-    return to;
   }
   const f32 = new Float32Array(1), u32 = new Uint32Array(f32.buffer);
   function halves(data) {

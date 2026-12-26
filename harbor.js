@@ -194,7 +194,9 @@ export function mountHarbor(scene, { xyz, uv, finish, index, ranges, bounds: [x,
     const e = camera.matrixWorld.elements;
     let seen = false;
     for (let i = 0, k = 0; i < parts; i++, k += record) {
-      const away = Math.hypot(e[12] - ranges[k], e[13] - ranges[k + 1], e[14] - ranges[k + 2]) / (camera.zoom || 1);
+      // Math.hypot makes garbage at each call, here half a megabyte a second.
+      const a = e[12] - ranges[k], b = e[13] - ranges[k + 1], c = e[14] - ranges[k + 2];
+      const away = Math.sqrt(a * a + b * b + c * c) / (camera.zoom || 1);
       level[i] = nextLevel(away, ranges[k + 4], ranges[k + 5], level[i]);
       seen ||= level[i] !== 2;
     }

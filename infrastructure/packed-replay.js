@@ -12,7 +12,9 @@ async function load(path) {
   return response.arrayBuffer();
 }
 
-export async function loadPackedReplay(recorded, replay, direct, primeReplay) {
+// `wanted` is a promise. The rest is fetched at once, for the network may be what
+// fails next, but stays packed until then.
+export async function loadPackedReplay(recorded, replay, direct, primeReplay, wanted) {
   const path = "/replay-start.pack";
   const opening = takeBoot(path) ?? load(path);
   const pending = load("/replay.pack").then(
@@ -33,6 +35,7 @@ export async function loadPackedReplay(recorded, replay, direct, primeReplay) {
   // fallback if the requested recording actually fails to load.
   if (!direct) publishOpening(head);
   const tail = await pending;
+  await wanted;
   let detail;
   try {
     if (tail.error) throw tail.error;

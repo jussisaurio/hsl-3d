@@ -31,8 +31,8 @@ Notes:
 | **A text put together for every draw** | `presentation/whole-picture.js`, `kindKey` | 0.13 ms dragging, 0.05 ms more for `knows` when walking | 170 to 9 µs for 220 draws in Node | Measured. Repaired |
 | **Every vehicle of the city planned in every picture** on a ride, with a vehicle selected, while searching and from 2 km up, because the distance of the eye arrived as 0 | `application/street-frame.js`, `infrastructure/far-motion.js` | 0.45 ms riding, 0.17 walking | 546 to 124 planned on a ride, 546 to 88 from above, about 0.2 ms (Node, the recording) | Repaired |
 | **First tile of a phone prepared for the canvas** instead of the target with four samples that the city is drawn into. From then on the canvas also had a depth buffer that every last pass cleared and stored | `presentation/tile-binding.js`, was `world.js` | Phone size, first 30 s: 17 pipelines of that kind, 4 drawn with. 1.07 last passes a picture with depth, 2 MB each at 480 x 1039 | 17 to 1 pipelines, last pass without depth in every picture | Repaired, counted |
+| **Height of the ground under each car**, four looks a car in every picture | `car-fleet.js`, `settle` and `bank` | 0.17 ms dragging | Repaired, fd05546b, see area B | Done |
 | **Three looks at every attribute of every object** although nearly none changes | Three, `WebGLGeometries.update` | 0.27 ms dragging, 0.34 riding, 0.14 at rest | Most of it | Tried, no gain, see "What failed" |
-| **Height of the ground under each car**, four looks a car in every picture | `car-fleet.js`, `settle` and `bank` | 0.17 ms dragging | See "What failed" | Measured, open |
 | **Materials marked as moving twice in every picture**, with a new object each | `temporal.js`, `markMoving` | about 0.03 ms walking, and garbage | Garbage | Measured, open |
 | **The last pass draws into an image that is then copied** to the canvas upside down | `gpu/context.js`, `finish` | 0.09 ms of the card, 20 MB (sharp, street) | Both | Measured. Open, belongs to the context |
 | **Tiles made again** when the view returns | `tile.worker.js` | 5.2 s of one worker in a drag of 20 s that goes to and fro | Not known | Measured, but not whether tiles repeat. Open |
@@ -195,9 +195,9 @@ Counted at phone size (390 x 844 at 3) by day, camera still, first 60 s and 6 s 
 | **Surface line of the metro in one block**, when a metro is chosen or near its line, not for everybody | `metro.js` `trackGeometry`, `metro-tunnel.js` `grain` | 66,924 corners: 275 ms cold in Node, 17 to 30 warm. The rock: 119 ms cold | Repaired, 1cfbff97: 732 and 11 steps, up to 3.4 ms warm. Cold single steps still took up to 161 ms in Node while the code was compiled |
 | **Sky for the sea painted five times a second**, though its clouds move a quarter of a texel in two seconds | `sea-sky.js` | 297 passes of 256 x 256 in 60 s | Repaired, 670a55f8, and again at once when fog drifts in |
 | **Clouds and the sky for the sea drawn on under the flat map** | `main.js` `frame` | 256 cloud tiles and 38 pieces of sky in 7.7 s (counted by an earlier entry) | Repaired, f3fcbce7 |
-| Heights of the ground under vehicles, asked for in every picture also from above | `floorAt` through `surfaceAt`: `car-fleet.js` `settle` and `bank`, `domain/rail-profile.js` `railGrades` and `railLevel`, `main.js` `screen` | 2.7 million looks in 60 s, about 750 a picture. Cars 58 %, trams and trains 26 %, labels 11 % | Open, belongs to the vehicles |
+| Heights of the ground under vehicles, asked for in every picture also from above | `floorAt` through `surfaceAt`: `car-fleet.js` `settle` and `bank`, `domain/rail-profile.js` `railGrades` and `railLevel`, `main.js` `screen` | 2.7 million looks in 60 s, about 750 a picture. Cars 58 %, trams and trains 26 %, labels 11 % | Repaired, fd05546b, see area B |
 | Sun map drawn again every 150 ms while one of its pipelines is missing | `sunlight.js` `updateSun` | 2 to 3 maps at each change of place | Open, small. It could wait for the pipeline instead |
-| The whole recording is fetched and unpacked also when live reports arrive | `infrastructure/packed-replay.js` | 133 KB, 70 ms in 13 slices, 4.7 MB (Node, packed much as the build does) | Open, small. The recording also stands in when the reports stop |
+| The whole recording was unpacked also when live reports arrive | `infrastructure/packed-replay.js`, `feed.js`, `line-hops.js` | 133 KB, 70 ms in 13 slices, 4.7 MB (Node, packed much as the build does) | Repaired, a3bd9fb2: fetched as before, unpacked only when no reports come for 8 s, or when a direct ride asks for it |
 | Heights under the fog, 16,384 at once on the page | `fog-map.js` `fogTops` | Once when fog or a shower comes, again when the wide terrain arrives. First time 35 to 350 ms in Node on a busy machine, then 3 to 27 | Open, small. Nothing in clear weather |
 | Colour image of the sun map, which nobody reads | `sunlight.js` `sunTarget`, the same in `deck-light.js` | 1 MB on a phone, 4 MB elsewhere (read) | Open. Three gives every target a colour, so `gpu/` would have to leave it out |
 | Bollards, benches and bins: buffers for 96,000 corners, and the whole selection again for each tile that arrives | `street-kit.js` | About 3 MB (read) | Open |
@@ -211,6 +211,82 @@ Counted at phone size (390 x 844 at 3) by day, camera still, first 60 s and 6 s 
 **Nothing to repair:** `rooms.js`, `wall-props.js`, `meadow.js` and `masts.js` pack only what is near and send only that part. Weather, side trips, radio, finder, postcards, history and the travel map start nothing before somebody asks. `setInterval` runs only in the departure board, the event panel and the radio, while they are open.
 
 **Tried without gain:** a box for each triangle in `floorAt` (`floor-grid.js`). Over floors 82 ns a look before and after, elsewhere 26 and 29. Small integer keys: 79 and 18, within the noise of a busy machine. Reverted. With 242 of 4,714 ms it still has the largest time of its own on the page. The number of looks is what counts, not the look itself.
+
+### Where the page spends its time while somebody drags
+
+Phone size (390 x 844 at 3), processor slowed 5 times, 60 s of touches on `#overlay` from the home view to the street and up again, three times, with the recording. Chromium on a Mac on which others were working, **not an iPhone**. The sampler starved: 23 to 35 of 61 s lay in gaps over 5 ms and are left out, so the times are too small and only their order counts. Long tasks come from the browser itself and are complete.
+
+| Build | Runs | Long tasks | Together | Longest |
+| --- | --- | --- | --- | --- |
+| 4889727f, before | 3 | 35, 42, 45 | 3.0, 3.5, 3.8 s | 182 ms in the run looked at closely |
+| 1dd72549, with the first four repairs | 3 | 16, 18, 18 | 1.2, 1.3, 1.3 s | 141, 168, 213 ms |
+| 5da4f885, with the cars as well | 1 | 10 | 0.7 s | 186 ms |
+
+Garbage 36.5, 29.5 and 28.5 MB a second, one run each.
+
+**The 25 functions with the most time of their own**, 5da4f885, ms in the 26 s that count. Time of the browser (1,746) and idle (2,333) not listed.
+
+| ms | Function | Owner |
+| --- | --- | --- |
+| 914 | `update` of Three's attributes | opening |
+| 551 | `renderBufferDirect` of Three | opening |
+| 437 | `updateMatrixWorld` of Three | opening |
+| 398 | `multiplyMatrices` of Three | opening |
+| 388 | `step`, `simulation/cyclists.js` | people |
+| 348 | `projectObject` of Three | opening |
+| 341 | `collectWalkers`, `simulation/foot-traffic.js` | people |
+| 338 | `draw`, `gpu/context.js` | webgpu |
+| 310 | `upload` of Three | opening |
+| 288 | `skirt`, `domain/footprints.js` | people |
+| 269 | `setValueV4fArray` of Three | opening |
+| 267 | `draw`, `presentation/map-overlay.js` | polish, open |
+| 265 | `locate`, `simulation/walk-cycle.js` | people |
+| 264 | `floorAt`, `floor-grid.js` | people now. 648 and 649 before the repairs of the cars |
+| 258 | `sample`, `infrastructure/fleet-sampler.js` | polish, open |
+| 257 | `writeBuffer` of the browser | webgpu |
+| 252 | `inView`, `survey-view.js` | horizon |
+| 250 | `renderBufferDirect`, `presentation/whole-picture.js` | webgpu |
+| 244 | second `update` of Three | opening |
+| 240 | `look`, `simulation/traffic-motion.js` | opening |
+| 226 | `end`, `gpu/context.js` | webgpu |
+| 207 | `advanceTraffic`, `simulation/traffic-motion.js` | opening |
+| 195 | `setProgram` of Three | opening |
+| 189 | `samplePose`, `simulation/traffic-routes.js` | opening |
+| 173 | `steer`, `simulation/walk-cycle.js` | people |
+
+**The longest tasks.** Before the repairs at least 13 of the 18 longest were one thing, the paving of an arriving tile. The last run had only 10, so the list goes on with those of the two runs before it.
+
+| ms | At | Cause | Owner |
+| --- | --- | --- | --- |
+| 186 | 8.3 s | First picture of the street: people, cyclists, first draws. 95 of it not explained by samples | people, opening |
+| 70 | 8.9 s | Second one: first draws of new things | opening |
+| 65 | 28.1 s | Mixed, half not explained | - |
+| 63 | 2.5 s | Trees of a tile, and the cars | polish, opening |
+| 62 | 21.1 s | The flat map starts, `overview.js`. Mostly not explained here, 48 ms in the run before | opening |
+| 57 | 1.5 s | Labels 14 ms, parked cars 8 | polish |
+| 54 | 1.0 s | First picture | opening |
+| 54 | 47.9 s | People | people |
+| 53 | 7.8 s | Roofs of a tile | plain |
+| 53 | 28.2 s | Not explained, the sampler saw nothing | - |
+| 91 | 8.6 s, 1dd72549 | People and the outlines of houses they walk round | people |
+| 89 | 19.9 s, 1dd72549 | Textures of new things, 25 ms in `spread16` even now | stall |
+| 83 | 27.4 s, 1dd72549 | Bicycles and cars at the street | people |
+| 79 | 7.9 s, 1dd72549 | Garbage collector 15 ms, roofs 5 | all |
+| 66 | 20.8 s, 1dd72549 | The flat map reads its style | opening |
+
+**Most garbage**, KB a second, 5da4f885: `step` of the cyclists 1,380 (people), `multiplyMatrices` 1,210 (opening), `Math.hypot` 943 and `next` of loops 917 (many callers), `draw` of the parked cars 847 (polish, open), `advanceTraffic` 825 and `yieldTo` 643 (opening), `draw` of `gpu/context.js` 714 (webgpu), `vehicles.js` 712 (polish, open), `rejoin` 562, `clear` of the footprints 448 (people), labels 448 (polish, open).
+
+Repaired from these lists:
+
+- 825585ed: `spread16` in `gpu/textures.js` made an array for each texel. 1024 x 1024 in Node: 49 to 279 ms before, 3 to 22 after, same bytes for all 65,536 values.
+- 91565802: the trees of a tile get a picture of their own. 1dd72549: instruments keep their last values, the harbour uses no `Math.hypot`.
+- 395cc9ea: a parked car is placed once, and again only when the ground has changed. 5da4f885: the fall across the road is looked up only up to 250 m on phones and 700 m elsewhere.
+
+The recording in a release build with an imitated feed (a3bd9fb2): packed during 20 s of live reports, unpacked at 34 s after they stopped. Without any report at 8.2 s, while its first part shows from the start as before.
+
+Pictures of 4889727f and 5da4f885, three views by day: one identical, two with 0.00 % of the pixels clearly different.
+
+For the cyclists: `step` works out angle, sine, cosine and kind of every vehicle again for each rider. Once a picture would do (read, not tried).
 
 **Read from top to bottom:** `aerial-cache`, `air`, `air-lines`, `ais-data`, `ais-feed`, `ais-motion`, `ais-mqtt`, `ais-ships`, `ais-trail`, `ais-wash`, `ambience`, `api-client`, `asset-url`, `atmosphere`, `aurora`, `boot-assets`, `city-light`, `city-pulse`, `clouds`, `clouds.worker`, `concourse`, `counts-store`, `crown-shade`, `deck-height`, `deck-light`, `decode-map`, `decode-map.worker`, `device`, `feature-slot`, `ferry`, `finder`, `finder-keys`, `finish`, `fmi-weather`, `frame-monitor`, `gesture-load`, `gpu-residency`, `great-hall`, `harbor`, `harbor.worker`, `harbour-layer`, `harbour-watch`, `idle-fleet`, `lamp-field`, `lamp-paths`, `lamp-view`, `landmarks`, `light-change`, `light-field`, `light-rays`, `lighting`, `lighting-preview`, `look`, `main`, `map-pixels`, `market`, `market-front`, `market-light`, `metrics`, `metro`, `metro-cabin`, `metro-hall`, `metro-mesh.worker`, `metro-model`, `metro-ride`, `metro-tunnel`, `metro-way`, `monument-draw`, `monuments`, `moorings`, `nearby-poles`, `on-demand`, `optics`, `pack-harbor`, `paving`, `perf-budget`, `platforms`, `precipitation`, `radar-data`, `radar-image`, `rain-cover`, `rain-splash`, `rain-veil`, `reflection`, `road-light`, `roofs`, `sea-sky`, `sea-winter`, `season`, `self-start`, `shore-batch`, `shore-glow`, `sky-uniforms`, `snow`, `snow-banks`, `snow-cover`, `sound-layers`, `square-glow`, `stars`, `station-cache`, `stop-grid`, `stop-label`, `stop-led`, `stop-register`, `stop-source`, `stops`, `street-irradiance`, `street-register`, `street-sound`, `streets`, `sun-shafts`, `sunlight`, `surface-platforms`, `surface-rain`, `sustained-energy`, `temporal`, `terrain`, `traffic`, `traffic-ahead`, `tyre-spray`, `umbrellas`, `vegetation`, `weather-code`, `weather-layer`, `weather-sky`, `weather.worker`, `wet-mirror`, `wet-street`, `world` (`.js` or `.mjs`, all in the main folder), `infrastructure/*`, `backend/*`, `gpu/*` except `wgsl.js`, `interface.js` and parts of `words*.js`, and `aerial-atlas.js`, `atmosphere.mjs`, `branch-view.js`, `building-survey.js`, `buildings.js`, `cloud-noise.js`, `cloud-sky.js`, `energy-windows.js`, `feed.js`, `field-notes.js`, `fmi-weather.mjs`, `grove-view.js`, `gulls.js`, `harbor-meshes.js`, `harbour-chart.js`, `infrastructure/early-worker.js`, `infrastructure/street-sources.js`, `infrastructure/tile-scheduler.js`, `island-spans.js`, `islands.js`, `keisarinnankivi.js`, `lanterns.js`, `markers.js`, `massing.js`, `masts.js`, `meadow.js`, `metro-synth.js`, `opening-region.js`, `overview-programs.js`, `overview-schedule.js`, `overview.js`, `pacing.js`, `pages-sw.js`, `pin-map.js`, `places.js`, `prepare.js`, `presentation/warmup-state.js`, `rail-feed.js`, `relief-index.js`, `road-strips.js`, `rooms.js`, `route-poles.js`, `sea-spectrum.js`, `sea-wind.js`, `sea.worker.js`, `stage-draw.js`, `station-east.js`, `station-meshes.js`, `station-portal.js`, `station.js`, `street-kit.js`, `street-kit.worker.js`, `street-residency.js`, `subway-entry.js`, `surface.js`, `survey-bounds.js`, `survey-codec.js`, `survey-envelope.js`, `survey-feet.js`, `survey-index.js`, `survey-normals.js`, `survey-openings.js`, `survey-sheet.js`, `survey-view.js`, `suspension.js`, `tile-props.js`, `turf.js`, `uploads.js`, `variant-warmup.js`, `visibility.js`, `wall-props.js`, `weather-controller.mjs`, `weather-state.mjs`.
 
@@ -241,11 +317,12 @@ Read file by file at 76ef507a. **Nothing here explains a slow phone.** From abov
 | --- | --- | --- | --- |
 | People of 2.5 to 3.7 pixels drawn with 536 triangles | `crowd.js`, `writeCrowd` | Each picture. 40 to 195 people at 350 to 530 m: 22,000 to 105,000 triangles | 284580e4 and the commit after it: 214 triangles under 8 pixels, so 9,000 to 42,000. Counted |
 | Seats and cabs of buses and trams built from 500 m on, though drawn within 63 m only | `vehicles.js`, `draw` | Once a visit. About 4 MB, a worker, new shaders | 239a886e: phones wait until 220 m, an eye under 130 m or a ride. The size is counted, the gain is not |
-| Shells of vehicles to 302 m, whatever the pixels | `domain/fleet-detail.js`, `fleetTier` | Each picture. To 121 m on phones would save about 5,600 triangles in the mean at 220 m | Open, belongs with the vehicles from above. Counted |
+| **The ground under vehicles asked for again in every picture.** Four looks for each driving car, 25 for each train, and four for each parked car whenever the camera had gone 60 m | `lane-heights.js`, `car-fleet.js`, `parked-cars.js`, `domain/rail-profile.js` | Looks a picture at phone size, counted by the browser: 383 to 108 at rest, 1,122 to 205 dragging, 168 to 45 going down to the street. Time slowed 4 times, on a busy machine, so only roughly: 0.19 to 0.39 ms before and 0.10 to 0.16 after at rest, 0.45 to 0.53 and 0.22 to 0.40 dragging | Repaired, fd05546b. A lane is asked once every 2 m, until more of the city arrives. 767 cars compared: 99 % within 1.2 cm, at most 9. Nearer than 140 m a car asks as before. What is left are mostly labels of vehicles, 58 to 99 looks |
+| Shells of vehicles to 302 m, whatever the pixels | `domain/fleet-detail.js`, `fleetTier` | Each picture | Tried and taken back, 1c4b1724. With 126 m on a phone (six pixels a metre) 14,000 of 392,000 and 15,000 of 444,000 triangles fewer at 353x628, nothing in two other views, no time that could be proven. The tram changed its look: pale roof with equipment near, yellow roof with six panels far. Worth another try once the far tram has the right roof |
 | Buffers for street furniture sized for the busiest place | `street-kit.js:35` | Always. 3.2 MB on the card and again in memory, 0.07 to 0.45 MB used on a phone (yards not counted) | Open. Needs a count with yards |
 | Room for 1,024 vehicles in every batch | `fleet-instances.js:7` | Always. 64 to 100 KB a batch, 292 vehicles in the whole city | Open. Counted |
 | 380 to 720 people steered from 250 m up, 134 to 264 at 87 m for 1 to 7 in view | `street-crowd.js`, `street-population.js` | Each picture, 0.05 to 0.5 ms together | Open. Waste, but small. Counted |
-| Parked cars written to the card again although they stand still | `parked-cars.js`, `draw`; `car-fleet.js`, `park` | Each picture | Open. Only read |
+| Parked cars written to the card again although they stand still | `parked-cars.js`, `draw`; `car-fleet.js`, `park` | Each picture, all of `draw` 0.03 to 0.13 ms at rest with the processor slowed 4 times. About 100 cars at rest, under 500 with the pan, some 200 bytes each (read) | Left. It could only be saved while the camera stands still, and needs batches of their own |
 | From 850 m up the state of all cars goes to the worker and back | `traffic-ahead.js`, `infrastructure/traffic-step.js` | Each picture | Open. Only read |
 | New lists and closures | `selectCoaches`, `detailedTrains`, `withRiders` | Each picture, some small objects | Open. Only read |
 
