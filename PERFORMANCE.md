@@ -15,7 +15,7 @@ Each line leads to its sections, new and old. The numbers are those of the day t
 - **The finished picture:** [The image in the resolution of the screen](#the-image-in-the-resolution-of-the-screen), [Desktop canvas multisampling](#desktop-canvas-multisampling), [Native-spacing desktop pan captures](#native-spacing-desktop-pan-captures), [Phones with the passes of a desktop](#phones-with-the-passes-of-a-desktop), [The sea at the coast and over the harbour](#the-sea-at-the-coast-and-over-the-harbour), [Clouds with volume](#clouds-with-volume), [Incremental sunlight depth rendering](#incremental-sunlight-depth-rendering), [Compact aerial shadow reuse](#compact-aerial-shadow-reuse), [Compact daylight cache dimensions](#compact-daylight-cache-dimensions)
 - **Day, night and dusk:** [Switching between night and day](#switching-between-night-and-day), [Slow night pinches](#slow-night-pinches), [Night aerial panning](#night-aerial-panning), [Desktop night pan](#desktop-night-pan), [Daylight terrain program](#daylight-terrain-program), [Night contact shading and first boarding](#night-contact-shading-and-first-boarding)
 - **Streets, ground and lamps:** [Street geometry](#street-geometry), [Sustained street movement](#sustained-street-movement), [Roof queries and allocation sampling](#roof-queries-and-allocation-sampling), [Street lamp transforms](#street-lamp-transforms), [Road mesh construction during travel](#road-mesh-construction-during-travel), [Ground page streaming](#ground-page-streaming), [Local terrain submission](#local-terrain-submission), [A city at rest](#a-city-at-rest), [Stationary street scenery on single-sample devices](#stationary-street-scenery-on-single-sample-devices), [Traffic at 60 FPS over cached scenery](#traffic-at-60-fps-over-cached-scenery)
-- **Houses, stations and landmarks:** [Forecourt reflections](#forecourt-reflections), [Repeated trips and façade memory](#repeated-trips-and-façade-memory), [Short references in municipal geometry](#short-references-in-municipal-geometry), [Central Station material and UV storage](#central-station-material-and-uv-storage), [Central Station tower and cathedral material storage](#central-station-tower-and-cathedral-material-storage), [Street-level wall visibility](#street-level-wall-visibility), [Road and station batches](#road-and-station-batches), [Central Station assembly](#central-station-assembly), [Nearby branch submissions](#nearby-branch-submissions), [Raster cost and station terrain](#raster-cost-and-station-terrain), [Distant buildings on compact devices](#distant-buildings-on-compact-devices), [Filtering distant crowns on nearby tiles](#filtering-distant-crowns-on-nearby-tiles), [Shorter gaps in multi-draw city geometry](#shorter-gaps-in-multi-draw-city-geometry), [First distant ferry during a street pan](#first-distant-ferry-during-a-street-pan), [Removing periodic skips at native refresh](#removing-periodic-skips-at-native-refresh), [Street allocation and program setup at Central Station](#street-allocation-and-program-setup-at-central-station), [Harbour and fleet preparation during a drag](#harbour-and-fleet-preparation-during-a-drag), [Harbour worker peak storage](#harbour-worker-peak-storage), [Station and window visibility experiment](#station-and-window-visibility-experiment), [Tree visibility and buffer reuse](#tree-visibility-and-buffer-reuse), [Opening pan and high-altitude building shaders](#opening-pan-and-high-altitude-building-shaders), [Building depth prepass](#building-depth-prepass)
+- **Houses, stations and landmarks:** [Forecourt reflections](#forecourt-reflections), [Repeated trips and façade memory](#repeated-trips-and-façade-memory), [Short references in municipal geometry](#short-references-in-municipal-geometry), [Central Station material and UV storage](#central-station-material-and-uv-storage), [Central Station tower and cathedral material storage](#central-station-tower-and-cathedral-material-storage), [Street-level wall visibility](#street-level-wall-visibility), [Road and station batches](#road-and-station-batches), [Central Station assembly](#central-station-assembly), [One list for all levels of the trees](#one-list-for-all-levels-of-the-trees), [Raster cost and station terrain](#raster-cost-and-station-terrain), [Distant buildings on compact devices](#distant-buildings-on-compact-devices), [Shorter gaps in multi-draw city geometry](#shorter-gaps-in-multi-draw-city-geometry), [First distant ferry during a street pan](#first-distant-ferry-during-a-street-pan), [Removing periodic skips at native refresh](#removing-periodic-skips-at-native-refresh), [Street allocation and program setup at Central Station](#street-allocation-and-program-setup-at-central-station), [Harbour and fleet preparation during a drag](#harbour-and-fleet-preparation-during-a-drag), [Harbour worker peak storage](#harbour-worker-peak-storage), [Station and window visibility experiment](#station-and-window-visibility-experiment), [Tree visibility and buffer reuse](#tree-visibility-and-buffer-reuse), [Opening pan and high-altitude building shaders](#opening-pan-and-high-altitude-building-shaders), [Building depth prepass](#building-depth-prepass)
 - **Rides, vehicles and stops:** [Surprise Ride](#surprise-ride), [Regional map and 3D handoff](#regional-map-and-3d-handoff), [Repeated travel and regional terrain storage](#repeated-travel-and-regional-terrain-storage), [First two ride frames](#first-two-ride-frames), [Empty vehicle batches](#empty-vehicle-batches), [Stop uploads on boarding](#stop-uploads-on-boarding), [Ride submission timing and night lighting](#ride-submission-timing-and-night-lighting), [Background regional rendering during boarding](#background-regional-rendering-during-boarding), [Vehicle submissions in street reflections](#vehicle-submissions-in-street-reflections), [Vehicle model construction](#vehicle-model-construction), [Per-frame rail matching](#per-frame-rail-matching), [Ride startup and stalls](#ride-startup-and-stalls), [Ride GPU diagnostics and visibility](#ride-gpu-diagnostics-and-visibility), [Bus and tram cabin visibility](#bus-and-tram-cabin-visibility), [Indexed street signals](#indexed-street-signals), [Whole-frame GPU comparisons on a moving ride](#whole-frame-gpu-comparisons-on-a-moving-ride), [Desktop tree submission during rides](#desktop-tree-submission-during-rides), [Moving aerial traffic and static tile transforms](#moving-aerial-traffic-and-static-tile-transforms), [Avoid empty render submissions](#avoid-empty-render-submissions), [Reuse identical survey transforms and remove redundant clipping planes](#reuse-identical-survey-transforms-and-remove-redundant-clipping-planes), [Window reflection branch visibility](#window-reflection-branch-visibility), [Night boarding trace](#night-boarding-trace), [Stop signs during ride changes](#stop-signs-during-ride-changes), [Matched ride rendering and energy](#matched-ride-rendering-and-energy), [Cold electronic stop panels](#cold-electronic-stop-panels), [Buffered ride prediction](#buffered-ride-prediction), [Ride exception for short multi-draw gaps](#ride-exception-for-short-multi-draw-gaps), [Sustained Bus 67 replay on the Pages build](#sustained-bus-67-replay-on-the-pages-build), [Ride shader readiness](#ride-shader-readiness)
 - **People and traffic:** [Portrait street geometry and pedestrian animation](#portrait-street-geometry-and-pedestrian-animation), [Pedestrian terrain sampling and garbage collection](#pedestrian-terrain-sampling-and-garbage-collection), [Street pan and pedestrian ground queries](#street-pan-and-pedestrian-ground-queries), [Predicting road traffic at idle](#predicting-road-traffic-at-idle), [Close pedestrian geometry](#close-pedestrian-geometry), [Interleaved pedestrian draws](#interleaved-pedestrian-draws)
 - **Maps, routes and labels:** [Selected route overlay](#selected-route-overlay), [Route paint and forecourt replay on f7cf3a0](#route-paint-and-forecourt-replay-on-f7cf3a0), [Regional marker experiments](#regional-marker-experiments), [Regional label connectors](#regional-label-connectors)
@@ -1056,10 +1056,9 @@ node tools/ride-profile.js --train --optics
 node tools/ride-profile.js --train --scene-cost
 node tools/ride-profile.js --train --world-cost
 node tools/ride-profile.js --train --tree-cost
-node tools/ride-profile.js --train --grove-pair
 ```
 
-All five commands use temporary builds. Combining a diagnostic with
+All four commands use temporary builds. Combining a diagnostic with
 `--gate` is rejected before creating the build directory. For the cost breakdowns, four variants
 rotate in forward and reverse order across eight frames. Each receives
 about 42 samples per ride. The comparison rejects changing frame widths
@@ -1097,26 +1096,19 @@ omitting all trees reduced mean Tram 3 GPU time from 6.159 → 4.562,
 5.241 → 4.129 and 6.726 → 4.792 ms. In a separate set of runs, omitting
 only the medium and distant crowns saved 0.537, 0.915 and 0.704 ms.
 
-The desktop camera now uses the same conservative 6 × 6 cell filter as
-compact devices for distant trees, borrowing idle branch buffers. There
-is no second set of tile-sized instance matrices. The new metadata includes
-one cell ID per tree and up to 36 expanded bounds per tile. Near trees,
-other cameras, crossfades, shading and wind are unchanged.
+## One list for all levels of the trees
 
-The grove pair compares two variants in ABBA order, around 84 GPU samples
-per variant per ride. Each number below is the mean of three Chrome runs.
-Train I showed no clear improvement. Tram 3 improved in all three pairs.
-
-| Ride | GPU mean, whole → filtered (ms) | Average of ride p95s (ms) |
-| --- | ---: | ---: |
-| Train I | 5.182 → 5.203 | 8.104 → 8.014 |
-| Tram 3 | 5.107 → 4.717 | 9.050 → 8.090 |
-
-`VIEWS=street,cab,night,rail,overview node perf-lab.js --grove-pair --short`
-matched every output byte over five frames per view. The respective total
-triangle savings were 269,500, 248,940, 356,250, 299,600 and 322,200.
-`node tests/grove-view.test.js` checks 69,666 conservative omissions over 128
-camera poses, source order and buffer reuse after branch uploads.
+The trees of a tile stand once in the memory of the card, sorted by place. Cards,
+trees with branches, the shade at their roots, their light and their mirror
+image all draw from that list, and each camera only the ranges it needs
+(`clipCopies` in `survey-view.js`). A tree with branches or a shade has a box of its own,
+eight cards share one. Left out is what is outside of the picture, what houses
+hide, and what the shader would throw away: cards nearer than their
+crossfade begins, branches where the finest crown stands, and everything
+beyond its reach. Nothing is written while the eye moves but the flags of the
+finest crowns. `node tests/vegetation.test.js` checks each level for 72 eyes and 72 mirrors.
+Before, cells of 200 metres and a margin of 57 metres around the picture were
+packed into two more buffers for each tile.
 
 ## Survey plane order during camera motion
 
@@ -1146,27 +1138,6 @@ was 4.65 ms with full tiles and 4.40 ms filtered. Mean CPU time went from
 2.778 to 2.827 ms and mean GPU time from 2.944 to 3.170 ms. This view
 did not show the consistent GPU benefit measured on Tram 3.
 
-## Nearby branch submissions
-
-The primary camera excludes branches outside a padded frustum, preserving
-the order of the remaining trees. The cache expires at 40 m of travel or
-when a plane could admit a previously hidden crown. For a centre within
-294 m of the new eye, its distance to the saved eye is at most 334 m.
-The change in signed distance at the saved eye plus 334 times the length
-of the normal change bounds the increase at that centre. Secondary views
-use the original distance test.
-
-`node tests/grove-view.test.js` covers 360 poses with 75 refits and checks
-587,635 in-range omissions against 32 m spheres. Run
-`VIEWS=street,cab,night,rail,overview node perf-lab.js --branch-pair --short`.
-All 25 frames matched exactly. Five-frame triangle savings were 76,424,
-34,030, 114,308, 109,798 and zero respectively.
-
-In `node tools/ride-profile.js --train --branch-pair` the three paired Tram 3
-GPU means fell from 4.819, 3.673 and 5.250 ms to 4.761, 3.629 and
-5.076 ms. Train I was mixed, averaging 4.653 → 4.753 ms. Alternating
-forces extra instance uploads at each switch. The reliable gain is in
-submitted geometry. End-to-end timing still requires the release suite.
 
 ## Opening pan and high-altitude building shaders
 
@@ -1610,50 +1581,6 @@ and 3.797 to 3.258. P95 moved from 5.01 to 4.90 and 4.13 to 3.76.
 This isolates updates. Ordinary gestures also include frames with no
 shadow changes, camera motion and full invalidations.
 
-## Filtering distant crowns on nearby tiles
-
-The central tile can be 1,216 metres across even when the camera is inside
-it. Previously, enabling the branch pass also disabled the crown filter.
-Keep the six-by-six visibility test active on the primary camera. If both
-batches need writable arrays, allocate the second set once per tile and
-release it with the tile. The incremental backing storage is 76 bytes per
-tree on those tiles, plus GPU buffers. Borrow the original branch arrays
-until that first overlap. Preserve the far-before-near creation order for
-Three's equal-depth sort. Swapping the order changed six colour channels
-on a five-frame rail replay.
-
-Run `node tests/grove-view.test.js` and `node tests/vegetation.test.js`. Eight central
-tile poses now submit 73,374 branch and crown vertices versus 161,314
-previously. The baseline with neither filter submits 988,384.
-`VIEWS=street,cab,night,rail,overview node perf-lab.js --near-grove-pair --short`
-matched every channel in 25 frames. Savings in triangles per frame were
-21,890, 22,370, 6,220, 50,860 and zero respectively. Repeat with
-`--compact --portrait` for the four street and ride views. Twenty frames
-matched. Cumulative additional typed arrays per page were 90,592 bytes
-each for street, cab and night and 311,676 for rail. This counter measures
-allocations during the sample, excluding GPU storage.
-
-`node tools/ride-profile.js --tram --day --near-grove-pair` and
-`node tools/ride-profile.js --train --near-grove-pair` alternate the two paths.
-Both use the same filtering on distant tiles. Each row averages three
-paired runs of 84 samples per treatment. The p95 column averages the three
-per-run percentiles. Host clock changes are large relative to these gains.
-
-| Ride | Mean GPU ms before → after | GPU p95 ms before → after |
-| --- | ---: | ---: |
-| Tram 1T | 5.508 → 5.319 | 8.066 → 7.903 |
-| Bus 69 | 5.861 → 5.700 | 8.864 → 8.604 |
-| Train I | 4.921 → 4.883 | 7.732 → 7.701 |
-| Tram 3 | 4.907 → 4.773 | 8.404 → 7.848 |
-
-The additional buffer path runs only with a locked vehicle camera.
-`node tools/street-cost.js nearGroves` forces the experiment on the ordinary
-station camera. Two eight-sweep comparisons found GPU means of
-5.663 → 5.708 and 4.641 → 4.715 ms. GPU p95 changed from 8.723 → 8.470
-and 6.192 → 6.527 ms. Neither run improved the mean. Free navigation
-retains the original branch buffers and distant-only filtering.
-The nearby comparison in perf-lab forces the experiment for non-ride
-controls and checks that real rides activate it and submit fewer triangles.
 
 ## WebGPU detail streaming and stable survey indices
 

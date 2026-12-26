@@ -107,8 +107,6 @@ function listOf({ count, instanceMatrix: { array: m }, instanceColor: { array: c
   let n = 0;
   for (let i = 0; i < 3 * count; i += 3) {
     const at = i / 3 * 16;
-    // Estimated trees in the sea are sunk below it.
-    if (m[at + 13] < -50) continue;
     position[n] = m[at + 12]; position[n + 1] = m[at + 13]; position[n + 2] = m[at + 14];
     build[n] = m[at]; build[n + 1] = m[at + 8]; build[n + 2] = m[at + 5];
     tint[n] = c[i]; tint[n + 1] = c[i + 1]; tint[n + 2] = c[i + 2];

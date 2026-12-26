@@ -31,7 +31,7 @@ import { facadeEngine, followRooms, rooms, wallVertex } from "./facade-engine.js
 import { signSheet } from "./shop-signs.js";
 import { lampGLSL, lampUniforms, shops } from "./street-irradiance.js";
 import { aerialSamples, prepareTerrainShader } from "./aerial-atlas.js";
-import { clipSurvey } from "./survey-view.js";
+import { boxCopies, clipCopies, clipSurvey } from "./survey-view.js";
 import { openingStream as createOpeningStream } from "./opening-stream.js";
 import { regionalBackdrop } from "./presentation/regional-backdrop.js";
 import { bindLater, sendAhead, stopBinding } from "./presentation/tile-binding.js";
@@ -43,6 +43,7 @@ import {openingBytes} from "./boot-assets.js";
 import files from "./asset-index.js";
 import {skylineTiles} from "./skyline-lod.js";
 import { createNightGround } from "./presentation/night-ground.js";
+import { byPlace } from "./presentation/crown-groups.js";
 import { pixelTexture } from "./presentation/pixel-texture.js";
 import { withinDetail } from "./domain/fleet-detail.js";
 import { tileDistance } from "./visibility.js";
@@ -607,12 +608,16 @@ function prepareBuildings(entry, data, map) {
       vents.length,
     );
     const obj = new T.Object3D();
-    vents.forEach(([a, y, b], i) => {
+    // Neighbours follow each other, eight are drawn or left out together.
+    byPlace(vents.length, (i) => vents[i][0], (i) => vents[i][2]).forEach((i, k) => {
+      const [a, y, b] = vents[i];
       obj.position.set(a, y + 0.75, b);
       obj.scale.set(i % 3 ? 1.18 : 2.55, 1.8, i % 2 ? 1.4 : 2.2);
       obj.updateMatrix();
-      details.setMatrixAt(i, obj.matrix);
+      details.setMatrixAt(k, obj.matrix);
     });
+    clipCopies(details, 8)(boxCopies(details, 8));
+    details.name = "Roof vents";
     details.position.copy(mesh.position);
     group.add(details);
     entry.roofs = details;
