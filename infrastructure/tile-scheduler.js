@@ -6,6 +6,8 @@ import { createTileSlot } from "./tile-slot.js";
 // a busy machine, so ask again soon, and leave a server in trouble alone after that.
 const retryDelays = [2000, 8000, 30000];
 const foreground = 1800;
+// So long nothing has moved or been missing before the workers write what they built.
+const rest = 3000;
 
 export function createTileScheduler({
   active,
@@ -20,7 +22,8 @@ export function createTileScheduler({
   const retries = new Map(), failures = new Map();
   let requests = [],
     cursor = 0,
-    first = true;
+    first = true,
+    resting;
 
   function start(count, adapters) {
     for (let i = 0; i < count; i++) {
@@ -54,6 +57,14 @@ export function createTileScheduler({
   }
 
   function pump() {
+    supply();
+    if (settling() || opening.pending || slots.some((slot) => slot.entry)) resting = undefined;
+    else if (now() - (resting ??= now()) > rest) {
+      resting = Infinity;
+      for (const slot of slots) slot.keep();
+    }
+  }
+  function supply() {
     for (const slot of slots) {
       if (slot.entry) continue;
       while (cursor < requests.length) {

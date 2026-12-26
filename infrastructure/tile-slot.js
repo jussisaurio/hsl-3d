@@ -103,7 +103,10 @@ export function createTileSlot({ spawn, sample, opening, consume, failed, wake }
     }
   }
 
-  return { dispatch, reconcile, get entry() { return entry; } };
+  // A worker holds what it built until the page has nothing else to do.
+  const keep = () => { if (!entry) worker?.postMessage({ keep: true }); };
+
+  return { dispatch, reconcile, keep, get entry() { return entry; } };
 }
 
 function closePacket(data) {

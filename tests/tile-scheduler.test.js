@@ -8,7 +8,8 @@ function fixture({ limited = false, count = 1, consume } = {}) {
   const opening = openingStream();
   const active = new Map(),
     errors = [],
-    sent = [];
+    sent = [],
+    kept = [];
   let time = 0,
     moving = false;
   const scheduler = createTileScheduler({
@@ -26,6 +27,7 @@ function fixture({ limited = false, count = 1, consume } = {}) {
       return Object.assign(new EventTarget(), {
         terminate() {},
         postMessage(input, transfer) {
+          if (input.keep) return void kept.push(time);
           const data = structuredClone(input, { transfer });
           sent.push({ ...data, finish: () => this.onmessage({ data }) });
         },
@@ -42,6 +44,7 @@ function fixture({ limited = false, count = 1, consume } = {}) {
     active,
     errors,
     sent,
+    kept,
     scheduler,
     tick(ms) {
       time += ms;
@@ -143,4 +146,27 @@ test("zoom defers distant work and a reversal reuses in-flight demand", async ()
   assert(f.scheduler.ready());
   assert.equal(f.active.get("near").first, true);
   assert.equal(f.active.get("far").first, false);
+});
+
+test("the workers write what they built once, after three seconds of rest", async () => {
+  const x = fixture();
+  x.plan("a");
+  x.tick(9000);
+  x.plan("a");
+  assert.deepEqual(x.kept, []);
+  x.sent[0].finish();
+  await new Promise(setImmediate);
+  x.plan("a");
+  x.move(true);
+  x.tick(4000);
+  x.plan("a");
+  assert.deepEqual(x.kept, []);
+  x.move(false);
+  for (let i = 0; i < 9; i++) { x.plan("a"); x.tick(1000); }
+  assert.deepEqual(x.kept, [17000]);
+  x.plan("a", "b");
+  x.sent[1].finish();
+  await new Promise(setImmediate);
+  for (let i = 0; i < 9; i++) { x.plan("a", "b"); x.tick(1000); }
+  assert.equal(x.kept.length, 2);
 });

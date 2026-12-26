@@ -17,6 +17,7 @@ import { surveyBounds } from "./survey-view.js";
 import { tileLayers } from "./tile-layers.js";
 import entrances from "./entrance-patch.json";
 import files from "./asset-index.js";
+import { createTileStore, storeName } from "./infrastructure/tile-store.js";
 import { unpackTile } from "./tile-package.js";
 import { meshSphere, ownCorners, roadMesh } from "./tile-bounds.js";
 import { vertexStride } from "./domain/street-strips.js";
@@ -298,7 +299,11 @@ async function groundImage(key) {
   return decodedPixels(await response.blob());
 }
 
-self.onmessage = async ({ data: { early, key, local, url, grid, compact, opening, snowy, generation, again } }) => {
+// Only a release has a name that changes with everything that goes into a block.
+const store = files ? createTileStore({ release: import.meta.url.split("/").pop() }) : undefined;
+
+self.onmessage = async ({ data: { early, keep, key, local, url, grid, compact, opening, snowy, generation, again } }) => {
+  if (keep) return store?.keep();
   if (early) {
     // The neighbours ask with more urgency. They wait until this is in.
     await fetchEarly(early);
@@ -309,6 +314,18 @@ self.onmessage = async ({ data: { early, key, local, url, grid, compact, opening
   const lacking = [], lacks = (what) => { lacking.push(what); };
   waitAtMost(again ? 1000 : Infinity);
   try {
+    // Blocks beyond the city's own files are drawn from a map that others change.
+    const name = local && store ? storeName({ key, compact, snowy }, grid) : undefined;
+    const kept = name && await store.read(name);
+    if (kept) {
+      await loadDecks();
+      if (!deckData) lacks("bridges");
+      if (again && lacking.length) throw Error("Still without " + lacking);
+      if (opening) self.postMessage({ key, generation, openingDownloaded: true });
+      self.postMessage({ ...kept.packet, key, generation, lacking, grid, kept: true, decks: deckMail }, [...kept.transfer, grid.buffer]);
+      deckMail = undefined;
+      return;
+    }
     const packed = local && files?.[url]?.endsWith(".pack");
     const progress = opening ? () => self.postMessage({ key, generation, openingProgress: true }) : undefined;
     const [column, row] = localTile(key);
@@ -482,45 +499,41 @@ self.onmessage = async ({ data: { early, key, local, url, grid, compact, opening
     const footprints = new Float32Array(posts);
     transfer.push(grid.buffer, road.buffer, roadIndex.buffer, ...roadParts.map(({ boxes }) => boxes.buffer), roadLines.corners.buffer, roadLines.index.buffer, sun.data.buffer, lampPoints.buffer, masts.buffer, footprints.buffer);
     if (bitmap) transfer.push(bitmap.data.buffer);
-    self.postMessage(
-      {
-        key, generation, lacking,
-        ...geometry,
-        grid,
-        buildingIndex, buildingBoxes,
-        buildingBounds: meshSphere(geometry.xyz,3),
-        roadIndex, roadBounds, roadParts, roadLines, kerbs, terrain,
-        tracks,
-        station, extras,
-        poles,
-        grove,
-        irradiance,
-        lightCells,
-        marketLight,
-        lawn,
-        wet,
-        cover,
-        footing: packGround(cover),
-        streetMask,
-        lamps: lampPoints,
-        masts,
-        yard: yard?.pieces,
-        posts: footprints,
-        road,
-        walks,
-        strolls,
-        wires,
-        railway,
-        rails,
-        bitmap,
-        sun,
-        parts,
-        shops, signs,
-        landmarks,
-        decks: deckMail,
-      },
-      transfer,
-    );
+    const packet = {
+      ...geometry,
+      buildingIndex, buildingBoxes,
+      buildingBounds: meshSphere(geometry.xyz,3),
+      roadIndex, roadBounds, roadParts, roadLines, kerbs, terrain,
+      tracks,
+      station, extras,
+      poles,
+      grove,
+      irradiance,
+      lightCells,
+      marketLight,
+      lawn,
+      wet,
+      cover,
+      footing: packGround(cover),
+      streetMask,
+      lamps: lampPoints,
+      masts,
+      yard: yard?.pieces,
+      posts: footprints,
+      road,
+      walks,
+      strolls,
+      wires,
+      railway,
+      rails,
+      bitmap,
+      sun,
+      parts,
+      shops, signs,
+      landmarks,
+    };
+    if (name && !lacking.length) store.offer(name, packet);
+    self.postMessage({ ...packet, key, generation, lacking, grid, decks: deckMail }, transfer);
     deckMail = undefined;
   } catch (error) {
     self.postMessage({ key, generation, grid, error: String(error) }, [grid.buffer]);
