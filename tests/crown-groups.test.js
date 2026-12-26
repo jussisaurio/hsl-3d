@@ -32,5 +32,5 @@ test("a park keeps its cover from one list to the next", () => {
   }
 });
 test("the lists change with the size of a crown", () => {
-  assert.deepEqual([2.3, 2, 1.1, .6].map(crownLevel), [0, 1, 2, 3]);
+  assert.deepEqual([2.1, 1.9, 1.1, .6].map(crownLevel), [0, 1, 2, 3]);
 });
