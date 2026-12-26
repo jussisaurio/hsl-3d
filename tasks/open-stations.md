@@ -13,7 +13,7 @@ How it is built: one entry for each station in `domain/surface-stations.js`, dra
 ## Known, and where from
 
 - **Entrances, stairs, escalators, lifts, platforms, corridors, step counts:** OpenStreetMap, extracts of 25 December 2026, ODbL.
-- **Heights of platforms, track beds, roofs and streets from Siilitie on:** laser scan of the City of Helsinki of 2021 ([data](https://hri.fi/data/en_GB/dataset/helsingin-laserkeilausaineistot), CC BY 4.0, N2000), fetched on 26 December 2026. Raw files are not in the repository. `station-ground.json` keeps the beds, `bake-station-ground.py` makes them.
+- **Heights of platforms, track beds, roofs and streets from Siilitie on:** laser scan of the City of Helsinki of 2021 ([data](https://hri.fi/data/en_GB/dataset/helsingin-laserkeilausaineistot), CC BY 4.0, N2000), fetched on 26 December 2026. Raw files are not in the repository. `domain/station-ground.json` keeps the beds, `tools/bake-station-ground.py` makes them.
 - **Houses near the stations:** the streamed map (OpenFreeMap, OpenStreetMap data). Its shapes of a station itself are left out, see `ofStations` in `domain/monuments.js`.
 
 Platforms lie 1.22 to 1.27 m over the bed in the scan. With rails 0.18 m over the bed that is the 1.05 m we had assumed.
@@ -32,7 +32,20 @@ Platforms lie 1.22 to 1.27 m over the bed in the scan. With rails 0.18 m over th
 - **Not there:** the lift and with it entrance B, the closed stairs at the western end, moving steps. One walks on the escalators.
 - **The land:** its grid has a point every 16 m, and the cutting on the north side is steeper. So the land lay over the rails, and they had been raised over it. `terrain-cuts.json` lowers the points beside the rails, the banks are flatter than the real ones for that.
 
+## Cost
+
+Triangles at phone size (402 x 714) from the street by day, before and after, one visit each. At Siilitie the first version cost 9,000 more, 4 to 5 %: people and benches on the platform, which one hardly sees from below. For an eye lower than the platform they now come within 100 m of its middle instead of 260.
+
+| View | Before | First version |
+| --- | --- | --- |
+| Siilitie, crossing in front of the door | 209k | 218k |
+| Siilitie, across the street | 179k | 188k |
+| Kulosaari, street door | 294k | 292k |
+
 ## What failed
+
+- Walking in before the station had been built: on a busy machine a test walker went into the hill at Kulosaari. The station needs to stand first, a visitor who opens the page right at the door can meet the same for a moment.
+- People drawn at the street door of Siilitie from 260 m on: see the cost above.
 
 - Rails at the height of our ground: 2.3 m too high at Siilitie. No escalator of the mapped length reaches a platform there.
 - A test that jumped to a time before the start of the recording. It begins 60 s after its first row, and only goes forward from the last jump.
