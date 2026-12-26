@@ -22,7 +22,10 @@ export function createOpening(page, { draw = () => {}, end = () => {}, painted =
   const firstShot = page.contains("tall") ? firstShots.tall : firstShots.wide;
   // Lift off once every shader is there, or a frame could stall on the way.
   const patience = 7000;
-  let opened, left, warm, done, moved = 0,
+  // Roofs, parked cars and landmarks go up when the title opens. Under a camera that
+  // stands nobody sees the pictures they delay, under one that glides everybody does.
+  const late = 50, calm = 500, longest = 4000;
+  let last, rough, opened, left, warm, done, moved = 0,
     progress = 0,
     ended = false,
     playing = page.contains("first");
@@ -76,9 +79,11 @@ export function createOpening(page, { draw = () => {}, end = () => {}, painted =
         }
       }
       if (!crane) return;
+      if (now - last > late) rough = now;
+      last = now;
       // Hold still while the drawn lines dissolve into their streets.
       if (opened !== undefined && left === undefined &&
-          (now - opened > patience || (now - opened >= 900 && (!warm || (warm.complete ?? warm.ready))))) left = now;
+          (now - opened > patience || (now - opened >= 900 && (!(now - rough < calm) || now - opened > longest) && (!warm || (warm.complete ?? warm.ready))))) left = now;
       const t = Math.min(1, (now - (left ?? now)) / 7000);
       const k = t * t * t * (t * (t * 6 - 15) + 10);
       if (t === 1) page.remove("first");

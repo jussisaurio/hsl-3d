@@ -140,7 +140,7 @@ test("the camera holds still until the shaders for the way down are there", () =
   assert.equal(page.contains("open"), true);
   assert.deepEqual(opening.sample(4000, true), firstShots.wide);
   opening.report({ done: 9, total: 9, ready: true, complete: true });
-  opening.sample(4016, true);
+  for (let now = 4016; now < 6000; now += 16) opening.sample(now, true);
   assert.notDeepEqual(opening.sample(6000, true), firstShots.wide);
   // It does not wait forever.
   const slow = open("first").opening;
@@ -148,4 +148,15 @@ test("the camera holds still until the shaders for the way down are there", () =
   slow.sample(1400, true);
   slow.sample(8500, true);
   assert.notDeepEqual(slow.sample(10500, true), firstShots.wide);
+});
+
+test("the camera holds still while pictures come late, but not for ever", () => {
+  const moves = (gap, from, to, opening, start = 1400) => {
+    for (let now = start; now < to; now += now >= from ? 16 : gap) if (opening.sample(now, true).distance !== firstShots.wide.distance) return now;
+  };
+  const begin = () => { const { opening } = open("first"); opening.report(ready); return opening; };
+  const even = moves(16, 0, 9000, begin()), rough = moves(80, 3400, 9000, begin()), never = moves(80, Infinity, 9000, begin());
+  assert(even > 2300 && even < 2500, "an even start at " + even);
+  assert(rough >= 3900 && rough < 4300, "half a second after the last late picture, " + rough);
+  assert(never > 5400 && never < 6000, "a slow phone goes on, " + never);
 });
