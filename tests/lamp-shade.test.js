@@ -3,7 +3,7 @@ import test from "node:test";
 import { Matrix4, OrthographicCamera, Quaternion, Scene, Vector3 } from "three";
 import { budget, lampShade, model, shapes } from "../presentation/lamp-shade.js";
 import { mast } from "../domain/squares.js";
-import { classic, lanes } from "../presentation/lamp-view.js";
+import { classic } from "../presentation/lamp-view.js";
 import { daylight } from "../lighting.js";
 import { drawThin, invalidateSun, updateSun } from "../sunlight.js";
 
