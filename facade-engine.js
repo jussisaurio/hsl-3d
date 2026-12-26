@@ -704,7 +704,8 @@ vec3 middleFacade(Wall w,vec2 p,Bow box,Hole o,Skin s,vec3 world,vec3 n,vec3 toE
  }else if(stuff==3){
    albedo*=panels(w,p);
  }else if(stuff==5)albedo*=.80;
- albedo*=weathered(w,textureLod(grain,p*vec2(.045,.005),log2(foot*.045*float(textureSize(grain,0).x))).r-.5,blank);
+ // Only the mean of the streaks: from here they looked brushed on, on every house alike.
+ albedo*=weathered(w,0.,blank);
  if(!blank){
    albedo=mix(albedo,trim,.5*clamp((slab+.2-top)/foot+.5,0.,1.));
    albedo=mix(albedo,trim,s.trim*.94);
