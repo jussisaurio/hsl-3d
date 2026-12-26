@@ -10,6 +10,7 @@ function fixture(load, touch = false) {
     load,
     touch,
     idle: () => view.idle,
+    calm: () => !view.dragging,
     distance: () => view.range,
     target: () => view.target ?? view.range,
     clock: () => view.now,
@@ -129,4 +130,32 @@ test("a phone has no flat map until somebody zooms out", async () => {
   view.target = view.range = 2000;
   view.update();
   assert.deepEqual([loads, mounts], [1, 1]);
+});
+
+test("the flat map starts and is built between two gestures, but does not wait for ever", async () => {
+  let loads = 0, mounts = 0;
+  const load = async () => { loads++; return () => { mounts++; return Object.assign(() => {}, { resume() {} }); }; };
+  const view = fixture(load, true);
+  view.dragging = true;
+  view.update();
+  assert.equal(loads, 0);
+  view.dragging = false;
+  view.update();
+  await view.warm();
+  view.dragging = true;
+  view.now = 100;
+  view.update();
+  assert.deepEqual([loads, mounts], [1, 0]);
+  view.dragging = false;
+  assert.equal(view.update(), true);
+  assert.deepEqual([loads, mounts], [1, 1]);
+  // Somebody who never lets go.
+  const held = fixture(load, true);
+  held.dragging = true;
+  held.update();
+  held.now = 1600;
+  held.update();
+  await held.warm();
+  assert.equal(held.update(), true);
+  assert.deepEqual([loads, mounts], [2, 2]);
 });

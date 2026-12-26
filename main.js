@@ -87,7 +87,7 @@ import { wetUniforms } from "./wet-street.js";
 import { waterSeen } from "./water-view.js";
 import { drawCrowd, forwardCrowd, peopleReady, sampleCrowd } from "./street-crowd.js";
 import { stopLift } from "./islands.js";
-import { missedLight, updateSun } from "./sunlight.js";
+import { missedLight, sunDrawnSince, updateSun } from "./sunlight.js";
 import { updateCityLight } from "./city-light.js";
 import { lineHops } from "./line-hops.js";
 import { createMapSelection } from "./application/map-selection.js";
@@ -498,6 +498,7 @@ const atlas = createRegionalMap({
   clock: () => performance.now(),
   idle: () => !document.hidden && !session.follow && !mapFocus.playing &&
     dist > 1000 && !navigating() && clockRate.rests(performance.now()),
+  calm: () => !navigating(),
   load: async (needed, idle) => (await import("./overview.js")).loadOverview($("#atlas"), needed, idle),
   report: error => console.warn("Regional map unavailable", error),
 });
@@ -1505,7 +1506,8 @@ function frame(now, elapsed, targetRate, rate) {
   const coming = city && housesComing(), parts = city && partsComing();
   // No sun gets to somebody under the ground, and its map holds 300,000 triangles.
   if (city && !below.afoot) updateSun(renderer, scene, x, z, dist, zooming() || work.rideCut, coming ? covered() ? 6000 : 700 : parts ? 2000 : 0);
-  if (city && !below.afoot) updateCityLight(renderer, scene, x, z, dist, zooming() || work.rideCut, mapFocus.film?.next, coming || parts ? 6000 : 0);
+  // Both draw the city from elsewhere, so not in the same picture.
+  if (city && !below.afoot && !sunDrawnSince(now)) updateCityLight(renderer, scene, x, z, dist, zooming() || work.rideCut, mapFocus.film?.next, coming || parts ? 6000 : 0);
   // The flat map covers the sky and the sea. Under it the wind goes on.
   updateClouds(now, camera.position, !regional && !below.deep);
   if (!regional) paintSeaSky(now);
