@@ -1,5 +1,5 @@
 # Walk to the metro at every station in the open air
-status: active
+status: review
 priority: high
 area: rides
 branch: r8/open-rastila
@@ -12,7 +12,7 @@ How it is built: one entry for each station in `domain/surface-stations.js`, dra
 
 ## State on 26 December
 
-Kalasatama, Kulosaari and Siilitie are live. Myllypuro, Kontula and Mellunmäki are handed in on `r8/open-myllypuro`. Rastila and Vuosaari are next: heights are in the table below, `roofs` for Vuosaari in `bake-metro.js` goes when it is built.
+Kalasatama, Kulosaari and Siilitie are live. Myllypuro, Kontula and Mellunmäki are merged. Rastila and Vuosaari are handed in on `r8/open-rastila`, with the shoulder of the tracks in stone: it was olive and looked like a strip of grass.
 
 ## Known, and where from
 
@@ -88,7 +88,7 @@ On the platform itself, at 1200 x 750 and before that merge, a train with people
 
 For an eye lower than the platform, people and benches come within 100 m of its middle instead of 260. That was meant to save what one cannot see from the street. No saving is shown for it.
 
-Tried in the app with a made-up train, walked in, boarded, rode, got off at the height of the platform and walked out: Kalasatama to Kulosaari and back, Kulosaari to Siilitie and back, Kalasatama to Siilitie, and Kulosaari to Siilitie at night. Each once, 0 wrong floors inside.
+Tried in the app with a made-up train, walked in, boarded, rode, got off at the height of the platform and walked out: Kalasatama to Kulosaari and back, Kulosaari to Siilitie and back, Kalasatama to Siilitie, and Kulosaari to Siilitie at night. Each once, 0 wrong floors inside. Later the same way by day, 0 wrong floors: Myllypuro to Kontula, Kontula to Mellunmäki, Rastila to Vuosaari and Vuosaari to Rastila, each there and back.
 
 Myllypuro, Kontula and Mellunmäki, read from `HSL_GL.counts`, phone size, by day, one visit each, traffic included. The eye also stands higher than before, on the corrected land:
 
@@ -98,6 +98,13 @@ Myllypuro, Kontula and Mellunmäki, read from `HSL_GL.counts`, phone size, by da
 | Kontula, door | 125k | 148k | 148k, 155k |
 | Mellunmäki, door | 265k | 267k | 281k |
 | Kontula, on the bridge | 117k | 126k | 125k |
+
+Rastila and Vuosaari, the same way. Without the station there is no street over the tracks, so the eye stood 6 m lower there and the two columns show different pictures:
+
+| View | Without | With the station |
+| --- | --- | --- |
+| Rastila, door | 229k | 230k |
+| Vuosaari, door | 228k | 230k |
 
 In front of a door the hall hides the platform, so its people and benches are left out there (`behindHall` in `domain/surface-stations.js`). On the bridge at Kontula one sees them, and at the door there the eye stood 18 cm past the corner of the hall, where one looks along its wall to the platform. Over the 3 % agreed: Kontula, 20,000 of its 23,000 are people. Mellunmäki is over 231,000, the number asked for, but was so without the station: trees and houses.
 
