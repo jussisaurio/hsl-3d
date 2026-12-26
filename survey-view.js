@@ -146,9 +146,9 @@ export function clipSurvey(mesh, boxes, before, batch = false) {
   // The municipal sheets have a single indexed triangle pass. After
   // Three draws the first range we can issue the rest together, making
   // smaller gaps worthwhile without binding the material again.
-  // Multi-draw can omit gaps as short as two clusters (64 triangles).
+  // Multi-draw can omit gaps as short as three clusters (96 triangles).
   // Keep the larger threshold for paths that require a full draw per gap.
-  const coarse = 48 * 6, fine = 2 * 6;
+  const coarse = 48 * 6, fine = 3 * 6;
   // Disjoint gaps always have at least one visible cluster between them.
   const capacity = 1 + Math.floor(boxes.length / ((batch ? fine : coarse) + 6));
   // Four resident pages can cut a sheet in up to nine places in the
@@ -226,7 +226,7 @@ export function clipSurvey(mesh, boxes, before, batch = false) {
     // At aerial heights the broad footprint makes the extra probes
     // expensive. Ride cameras also benefit from fewer ranges.
     const wide = camera.userData.riding || camera.position.y >= 500;
-    const stride = multi ? (wide ? 8 * 6 : fine) : coarse;
+    const stride = multi ? (wide ? 14 * 6 : fine) : coarse;
     bytes = multi ? g.index.array.BYTES_PER_ELEMENT : 1;
     for (let probe = first + stride; probe < end - 6 && choosy; probe += stride) {
       if (open(boxes, probe)) continue;
@@ -307,7 +307,7 @@ export function clipCopies(mesh, each, before, reach = Infinity, shared = false)
     const choose = typeof reach === "function", near = !choose && reach < Infinity, ask = veil.hides && !this.frustumCulled;
     if (choose || near) eye.setFromMatrixPosition(camera.matrixWorld).applyMatrix4(pose.copy(this.matrixWorld).invert());
     // Short gaps are drawn along, for a draw more costs time as well.
-    const spare = shared ? 0 : Math.floor(100 / (this.isPoints ? 2 : (g.index ?? g.attributes.position).count / 3));
+    const spare = shared ? 0 : Math.floor(200 / (this.isPoints ? 2 : (g.index ?? g.attributes.position).count / 3));
     for (let first = start, i = start / each * 6; first < count; first += each, i += 6) {
       if (near && away(boxes, i, reach) || choose && !reach(i / 6, eye) || !open(boxes, i) || ask && behind(boxes, i, this.matrixWorld)) continue;
       const last = list.length - 2;
