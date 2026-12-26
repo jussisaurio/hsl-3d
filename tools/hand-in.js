@@ -37,6 +37,7 @@ export const reasons = {
   "phone-budget-check.js": drawn,
   "pages-check.js": /^public\/|^plots\/|plot|asset|^build-pages|^vite\.config|pages|worker|boot/,
   "refusal-check.js": /^gpu\/|^index\.html|title|device|renderer|^build-pages/,
+  "kept-check.js": /^gpu\/|kept-draws|aerial-cache|survey-view|behind-houses|lit-shader|material|monument|landmark|harbor|moorings|vegetation|church/,
   "lost-card-check.js": /^gpu\/|renderer|optics|main\.js|device|suspension|dispose/,
   "tile-recovery-check.js": /tile|municipal|survey|plots|early|uploads|world\.js/,
 };

@@ -32,7 +32,7 @@ export const checks = [
   [browser("color-check.js --station"), browser("color-check.js --landmarks --signals --harbor"), browser("phone-budget-check.js")],
   [browser("pages-check.js")],
   // Without WebGPU, when the graphics card goes away, and when a tile fails halfway. Any free port
-  [browser("refusal-check.js"), browser("lost-card-check.js"), browser("tile-recovery-check.js")],
+  [browser("refusal-check.js"), browser("lost-card-check.js"), browser("kept-check.js"), browser("tile-recovery-check.js")],
 ];
 const profile = (name) => `node tools/release-profile.js ${name}`;
 export const performance = [[

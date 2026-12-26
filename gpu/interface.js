@@ -53,6 +53,11 @@
 //                           since the start
 //   context.passed(pass) is called with each pass before it goes to the card, if set: see gpu/city-counts.js
 //   context.faults          texts of everything that WebGPU refused
+//   context.tape = []       from now on every draw is noted there with its numbers. null: no more
+//   context.replay(tape)    puts those draws into the open pass again, with the numbers that stand
+//                           in the tape. false, and nothing is drawn, if a picture or buffer of
+//                           theirs has been replaced: see presentation/kept-draws.js
+//   context.checkKept       set by tools/kept-check.js: every kept list is compared, not used
 //
 // WHEN IS SOMETHING READY
 //   gl.linkProgram          hands both sources to gpu/words.js (table, else worker).

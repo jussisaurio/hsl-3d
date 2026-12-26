@@ -9,7 +9,7 @@ import { moving } from "../lit-shader.js";
 const scene = new T.Scene(), camera = new T.PerspectiveCamera();
 scene.add(terrainLayer);
 let clear = 1, captured;
-const renderer = {
+const renderer = { getContext: () => ({}),
   sceneSamples: 4,
   domElement: { width: 640, height: 400 },
   getClearColor: (color) => color, getClearAlpha: () => clear, setClearColor: (_, alpha) => { clear = alpha; }, setRenderTarget() {},
