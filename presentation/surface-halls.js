@@ -152,7 +152,7 @@ export function glass(b, at) {
 }
 export function glassMesh(geometry) {
   const mesh = new T.Mesh(geometry, new T.ShaderMaterial({
-    transparent: true, depthWrite: false, side: T.DoubleSide, uniforms: { ...sunUniforms, daylight },
+    transparent: true, depthWrite: false, side: T.DoubleSide, forceSinglePass: true, uniforms: { ...sunUniforms, daylight },
     vertexShader: "varying vec3 p,N;void main(){p=position;N=normal;gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);}",
     fragmentShader: `
     uniform bool daylight;varying vec3 p,N;
