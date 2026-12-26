@@ -75,7 +75,6 @@ What failed:
 
 Open:
 - The exposure goes by the height of the sun, not by what the picture holds.
-- Dusk is lighter and less blue than it was (61, 73, 97 to 84, 93, 107 on the road), the far city over the evening harbour a little yellower.
 - Asphalt in the December shade stays lighter than in June. The light values say so, accepted.
 - `gulls.js` and one line for the interior in `concourse.js` still have their own tones.
 
@@ -85,3 +84,19 @@ Third step, snow and the last materials:
 - Platforms, tracks, people, the palace, roof gear and chimneys (not people, as this file said) take `skyTone` and `sunTone`. `rooms.js` too, but no picture shows it.
 - What failed: two of the views chosen for the materials showed a yard and the back of a taxi, and people were too small to judge. They were photographed again from 10 m.
 - The first hand-in failed: 188 to 217 pipelines in a visit on a phone, limits 157 to 161. The table of shaders did not know the changed texts. With a new table it is 150 to 155.
+
+Fourth step, the blue hour:
+- Compared with free photographs of Mannerheimintie from Wikimedia Commons with the sun 2.5 to 4.2 degrees down, at sunset, 20 and 40 minutes after it. Before, the sky was mauve, lamps turned whole streets brown from 20 minutes on, and lit windows were dark.
+- The sky below the horizon has the blue of the photographs. After sunset the camera leaves the blue of the light in the picture.
+- Light thrown by lamps grows with real levels until the sun is 8.5 degrees down, 15 % at 20 minutes and 45 % at 40. Lit windows and lanterns say so in `lampLit` and come on first. Dark panes mirror the evening sky.
+- Lit panes differ in brightness and white by the number of the window. How many are lit has not changed. The rooms are brighter at night as well.
+- `sea-shader.js` lost one `lampMix`, which counted twice at dusk. At night it is 1.
+- Road at 40 minutes 85, 73, 64 to about 44, 46, 60. Sky over the harbour 80, 91, 138 to 76, 121, 180.
+
+What failed:
+- Numbers alone made the sky bluer, but the windows weaker. Telling windows from road by brightness cut the pools of light into grainy edges. `selfLit` as the mark lit up the sea too.
+- A wider exposure at dusk (.65) broke the rule that night falls, it stays at .62.
+
+Open:
+- The cathedral and the Ferris wheel are faint at 20 minutes. The ground is darker than in the photograph with the tram.
+- No free photograph of the blue hour over the harbour was found, and no iPhone has shown this.
