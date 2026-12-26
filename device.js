@@ -4,8 +4,6 @@
 export const touchScreen =
   globalThis.matchMedia?.("(pointer: coarse) and (hover: none)")?.matches ===
   true;
-// A telephone, not a tablet: about 750 rows for the height of the picture.
-export const handheld = touchScreen && Math.min(globalThis.innerWidth, globalThis.innerHeight) < 600;
 export function compactDevice(device = navigator, touch = touchScreen) {
   return (
     integrated ||

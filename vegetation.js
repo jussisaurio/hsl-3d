@@ -2,7 +2,7 @@ import { halfTile, tileSize, originX, originZ } from "./domain/grid.js";
 import { atlas, shrub, sprayGLSL } from "./domain/foliage-atlas.js";
 import { prepareOnce } from "./prepare.js";
 import {streetPhoto} from "./street-photo.js";
-import { compactDevice, handheld, smoothTouch } from "./device.js";
+import { compactDevice, smoothTouch } from "./device.js";
 import {reflectGrove} from "./reflected-bank.js";
 import { crownsAfar, pointsFrom, pointsTo } from "./crowns-afar.js";
 import { crownShade } from "./crown-shade.js";
@@ -145,10 +145,7 @@ const prepareCrown = prepareOnce(() => {
 });
 const radius =
   compactDevice() ? 53 : 91;
-// A phone has fewer pixels for a tree. What a Mac draws of one 240 m away it draws of one at 150.
-const branchRange = handheld ? 150 : 240;
-// Where cards begin to show, are whole while the branches begin to go, and are alone.
-const handover = { value: new T.Vector3(.8, 215 / 240, 1).multiplyScalar(branchRange) };
+const branchRange = 240;
 // Points take over from the cards before this.
 const cardRange = pointsFrom + 320;
 // Where detailed crowns end. A dense tile runs out of them sooner.
@@ -162,7 +159,6 @@ const treeMaterial = new T.ShaderMaterial({
     leaves: foliage,
     bark,
     detail,
-    handover,
   },
   side: T.DoubleSide,
   alphaToCoverage: true,
@@ -170,7 +166,6 @@ const treeMaterial = new T.ShaderMaterial({
     attribute vec3 birch,spruce,pine;
     attribute vec4 form0,form1,form2,form3;
     uniform float detail;
-    uniform vec3 handover;
     uniform vec2 calm;
     ${speciesGLSL}
     ${sprayGLSL}
@@ -191,7 +186,7 @@ const treeMaterial = new T.ShaderMaterial({
       // tear it apart. Each level arrives before the last one leaves, or the
       // sky would show through both.
       float id=wood?.4:fract(floor(uv.x)*.618),part=range/detail,keep=1.-smoothstep(.8,1.,part);
-      if(medium)keep=(instanceColor.r>1.?smoothstep(.66,.8,part):1.)*(1.-smoothstep(handover.y,handover.z,range));
+      if(medium)keep=(instanceColor.r>1.?smoothstep(.66,.8,part):1.)*(1.-smoothstep(${branchRange - 25}.,${branchRange}.,range));
       st.z=clamp(keep*4.-3.*id,0.,1.);
       #ifdef CUTOUT
       if(st.z<(wood?.1:.4)){
@@ -487,13 +482,11 @@ const farMaterial = new T.ShaderMaterial({
   uniforms: {
     daylight, waveTime, calm, season,
     ...sunUniforms,
-    handover,
     bough: foliage,
   },
   alphaToCoverage: true,
   vertexShader: `
     ${speciesGLSL}
-    uniform vec3 handover;
     varying vec4 st;
     varying vec4 shade,sunny,stem;
     varying vec3 toSun,ground,haze;
@@ -504,7 +497,7 @@ const farMaterial = new T.ShaderMaterial({
       center.y${atlas.middle < 0 ? "-" : "+"}=${Math.abs(atlas.middle)}*h;
       vec3 eye=cameraPosition-center;
       float range=length(eye),reach=range*(isShrub?2.:1.);
-      float keep=smoothstep(handover.x,handover.y,reach)*(1.-smoothstep(${pointsFrom + 130}.,${cardRange}.,reach));
+      float keep=smoothstep(${branchRange - 48}.,${branchRange - 25}.,reach)*(1.-smoothstep(${pointsFrom + 130}.,${cardRange}.,reach));
       if(keep<.02){gl_Position=vec4(2.,2.,2.,1.);return;}
       eye/=range;
       float seed=seedOf(),bare=step(leafShare(),seed*.98+.01);
@@ -761,7 +754,7 @@ export function vegetation(
       wide += Math.max(Math.abs(low), Math.abs(high)) ** 2;
     }
     const share = boxes.kinds[k] & 1 ? .5 : 1, most = boxes.kinds[k] & 2 ? 1 : .5;
-    return wide > (share * handover.value.x) ** 2 && close < (most * cardRange) ** 2;
+    return wide > (share * (branchRange - 48)) ** 2 && close < (most * cardRange) ** 2;
   })(boxes.cards);
   prime?.(far);
   // Vertex rejection still costs every branch vertex on every tree. Use
@@ -792,9 +785,8 @@ export function vegetation(
     (at[16 * i + 12] - eye.x) ** 2 + (at[16 * i + 13] - 1.143 * at[16 * i + 5] - eye.y) ** 2 + (at[16 * i + 14] - eye.z) ** 2 < 226 ** 2)(boxes.shade);
   lod.update = camera => {
     const distance = centres.distanceToPoint(camera.position);
-    // Branches end 240 m from the middle of a crown or nearer, the shade below it 225 m from the foot.
-    planted.visible = distance < 241 && (camera !== primary || reach(camera.position) < 241);
-    near.visible = distance < branchRange + 1;
+    // Branches end 240 m from the middle of a crown, the shade below it 225 m from the foot.
+    planted.visible = distance < branchRange + 1 && (camera !== primary || reach(camera.position) < branchRange + 1);
     far.visible = distance < cardRange + 1;
     dots.visible = distance < pointsTo && camera.position.distanceTo(middle) + far.boundingSphere.radius > pointsFrom;
     if (planted.visible) {
