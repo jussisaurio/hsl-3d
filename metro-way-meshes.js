@@ -237,7 +237,7 @@ export function wayMeshes() {
     for (let i = 0; i < n; i++) bar(at(i), at(i + 1), 0.022, steel);
   }
 
-  movingStairs([{ ...flights[0], glow: glass }, flights[1]]);
+  movingStairs([{ ...flights[0], glow: glass }, { ...flights[1], glow: steel }]);
   vaultOver(long, shaft, [hall.west, shaft.door], [house.foot, house.ceiling - platform], dark);
   // The house on the platform.
   {
