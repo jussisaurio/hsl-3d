@@ -12,6 +12,7 @@ export function createTileScheduler({
   opening,
   settling,
   report,
+  replaceable = () => true,
   now = () => performance.now(),
 }) {
   const slots = [];
@@ -35,7 +36,7 @@ export function createTileScheduler({
             const times = failures.get(entry.key) ?? 0;
             failures.set(entry.key, times + 1);
             retries.set(entry.key, now() + retryDelays[Math.min(times, retryDelays.length - 1)]);
-            report(entry, error);
+            if (!entry.again) report(entry, error);
           },
         }),
       );
@@ -58,7 +59,7 @@ export function createTileScheduler({
       while (cursor < requests.length) {
         const entry = requests[cursor++];
         const { key } = entry;
-        if (active.has(key)) failures.delete(key);
+        if (active.has(key) && !active.get(key).lacking) failures.delete(key);
         if (active.has(key) || slots.some((s) => s.entry?.key === key))
           continue;
         if (retries.has(key)) {
@@ -77,7 +78,25 @@ export function createTileScheduler({
         first = false;
         break;
       }
+      if (!slot.entry && !complete(slot)) return;
     }
+  }
+
+  // Blocks that stand without their trees or surveyed houses, because those came
+  // too late. Only when no other block is wanted, one at a time, and not while the
+  // map moves. The old one stands until the whole one takes its place.
+  function complete(slot) {
+    if (opening.pending || settling() || slots.some((s) => s.entry)) return false;
+    for (const entry of requests) {
+      const { key } = entry, standing = active.get(key);
+      if (!standing?.lacking) continue;
+      if (!retries.has(key)) retries.set(key, now() + retryDelays[0]);
+      if (retries.get(key) > now() || !replaceable(standing)) continue;
+      retries.delete(key);
+      slot.dispatch({ ...entry, again: true });
+      return true;
+    }
+    return false;
   }
 
   return {

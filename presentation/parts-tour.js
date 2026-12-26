@@ -6,6 +6,8 @@
 // city of a minute ago: it goes and comes back several times within a second and a half,
 // in an order that takes out whatever changes steadily. And "nothing" is left out in the
 // same way, twice: what that seems to bring is chance.
+import { cityLine } from "../gpu/city-counts.js";
+
 export const nothing = "nothing", shield = "report-shield";
 const chance = ({ name }) => name.startsWith(nothing);
 // false: the whole city, true: without the part.
@@ -29,7 +31,7 @@ export function assign(pictures, cards) {
   return pictures;
 }
 
-const keys = ["gap", "card", "done", "script", "calls", "draws", "bytes"];
+const counted = ["draws", "calls", "bytes", "cityDraws", "cityTriangles"], keys = ["gap", "card", "done", "script", ...counted];
 export function row(name, pictures, built) {
   const side = (without) => {
     const own = pictures.filter((one) => one.without === without && !one.fresh);
@@ -56,13 +58,15 @@ export function table(title, rows) {
   // From picture to picture the screen adds steps of its own.
   const card = luck("spared"), gap = Math.max(luck("gain"), rows[0].whole.gap / 10), { whole, costs } = rows[0], sorted = [...rows].sort((a, b) => by(b) - by(a));
   const cell = (value, wide, digits) => (Number.isFinite(value) ? value.toFixed(Math.abs(value) >= 100 ? 0 : digits) : "?").padStart(wide);
+  // Beside the name: at the end of the line it would not fit on a phone.
+  const mark = (r) => r.built ? "*" : chance(r) || Math.abs(r.spared) > Math.max(card, r.doubt || 0) || Math.abs(r.gain) > gap ? " " : "~";
   return [
     title,
     "without".padEnd(14) + columns.map(([name, wide]) => name.padStart(wide)).join(""),
-    ...sorted.map((r) => (r.name + (r.built ? "*" : "")).padEnd(14) + columns.map(([, wide, digits, of]) => cell(of(r), wide, digits)).join("") +
-      (chance(r) || Math.abs(r.spared) > Math.max(card, r.doubt || 0) || Math.abs(r.gain) > gap ? "" : " ~")),
+    ...sorted.map((r) => r.name.padEnd(13) + mark(r) + columns.map(([, wide, digits, of]) => cell(of(r), wide, digits)).join("")),
     `~ no more than chance: within +-, or what leaving out nothing seemed to bring, ${card.toFixed(1)} ms on the card and ${gap.toFixed(1)} from picture to picture`,
     `a whole picture: ${Math.round(whole.draws)} draws in ${Math.round(whole.calls)} calls, ${(whole.bytes / 1048576).toFixed(2)} MB, the longest ${Math.round(whole.worst)} ms`,
+    ...(whole.cityDraws ? [cityLine(whole.cityDraws, whole.cityTriangles)] : []),
     ...Object.entries(costs).sort((a, b) => b[1] - a[1]).slice(0, 6).map(([name, ms]) => `  ${ms.toFixed(1)} ms ${name}`),
   ];
 }
@@ -77,8 +81,8 @@ export const turnOver = (time, pictures, each) => time >= each && (pictures >= e
 //   city     what main.js hands over: pose(), stand(view) and held, see there
 //   ask      requestAnimationFrame without the counting of the report
 export function mountTour({ renderer, context, city, ask, parts, say, page = document, now = () => performance.now() }) {
-  const { counts } = context, { render, renderBufferDirect } = renderer, canvas = renderer.domElement, layered = new Set();
-  let round = 0, part, without = false, inside, start, pictures, open, pending = false, stopped = false;
+  const { counts } = context, { render, renderBufferDirect } = renderer, layered = new Set();
+  let round = 0, part, without = false, inside, start, pictures, open, pending = false, stopped = false, stuck = false;
   function leave(want) {
     if (want === without) return;
     without = want;
@@ -99,17 +103,19 @@ export function mountTour({ renderer, context, city, ask, parts, say, page = doc
     if (page.hidden) stopped = true;
     if (open) {
       open.gap = at - open.at;
-      for (const key of ["draws", "calls", "bytes"]) open[key] = counts[key] - open[key];
+      for (const key of counted) open[key] = counts[key] - open[key];
     }
     open = undefined;
     const fresh = each?.(at);
     if (at >= time || stopped || over()) return resolve();
-    if (pictures) pictures.push(open = { at, without, turn: round, fresh: !!fresh, draws: counts.draws, calls: counts.calls, bytes: counts.bytes });
+    if (pictures) pictures.push(open = { at, without, turn: round, fresh: !!fresh, ...Object.fromEntries(counted.map((key) => [key, counts[key]])) });
     port2.postMessage(0);
     ask(beat);
   }));
   const built = async () => { for (let i = 0; i < 60 && !stopped && (context.waiting || context.missing); i++) await until(now() + 200); };
   // A finger that always goes the same way, as the map knows it from a hand.
+  // The names and plates lie over the city, and their canvas takes the touches.
+  const canvas = page.getElementById("overlay");
   const finger = (type, x) => canvas.dispatchEvent(new PointerEvent(type, { pointerId: 7777, pointerType: "touch", isPrimary: true, bubbles: true, cancelable: true, clientX: x, clientY: innerHeight * 0.55, buttons: type === "pointerup" ? 0 : 1 }));
   async function step(one, view, moving, keep) {
     part = one;
@@ -123,6 +129,7 @@ export function mountTour({ renderer, context, city, ask, parts, say, page = doc
     context.cardTimes();
     const own = pictures = [], before = counts.pipelines;
     let changed = now(), seen = 0, over = false;
+    const origin = city.pose();
     round = 0;
     await until(Infinity, (time) => {
       if (turnOver(time - changed, seen, each)) {
@@ -137,7 +144,11 @@ export function mountTour({ renderer, context, city, ask, parts, say, page = doc
     }, () => over);
     pictures = undefined;
     leave(false);
-    if (moving) finger("pointerup", side - path);
+    if (moving) {
+      const { x, z } = city.pose();
+      if (!stopped && Math.hypot(x - origin.x, z - origin.z) < 1) stuck = true;
+      finger("pointerup", side - path);
+    }
     // What the card still owes for the last pictures.
     await until(now() + 90);
     if (keep && own.length) keep.push(row(one.name, assign(own, context.cardTimes()), counts.pipelines > before));
@@ -199,6 +210,7 @@ export function mountTour({ renderer, context, city, ask, parts, say, page = doc
       }
       return [
         ...(stopped ? ["The test was stopped, the page went out of sight."] : []),
+        ...(stuck ? ["The map did not move under the finger: do not trust what stands under DRAGGED."] : []),
         ...table("THE MAP IS DRAGGED", rounds.moving), "", ...table("THE MAP STANDS STILL", rounds.still), "", legend,
         ...([...rounds.still, ...rounds.moving].some((r) => r.built) ? ["* a pipeline was built meanwhile, do not trust it"] : []),
       ];

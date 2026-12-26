@@ -13,6 +13,11 @@ export function sameInstrumentRun(a, b) {
   return sameService(a, b) && (a.routeId ?? null) === (b.routeId ?? null);
 }
 
+// A metro is silent while it stands, and its last report still tells the speed on
+// the way in. How fast it goes follows from its way, see metro-plan.js.
+export function speedOf(v) {
+  return v.mode === "metro" && Number.isFinite(v.pace) ? v.pace : v.speed;
+}
 // Speeds in m/s. A moving leaf may be visible during a slow roll, while a
 // person crossing the sill needs a stationary vehicle.
 export function stoppedSpeed(speed) {

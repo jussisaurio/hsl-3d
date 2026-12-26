@@ -4,11 +4,18 @@ import { regionalStart } from "../domain/projection.js";
 // reversals so oscillating at the boundary cannot churn the street scene.
 const approach = 2700,
   hysteresis = 100;
+// It is a second WebGL context with a canvas of its own. A phone has it only
+// once somebody has zoomed out this far, and not because the opening came from there.
+const phoneStart = 1800;
+// Starting its code and building it take some 130 and 50 ms on a slow phone, each in one
+// piece. That waits for the fingers to leave the glass, but not for longer than this.
+const patience = 1500;
 
 export function createRegionalMap({
   load,
   touch,
   idle,
+  calm = () => true,
   distance,
   target,
   clock,
@@ -17,7 +24,7 @@ export function createRegionalMap({
   let active = false,
     loading,
     mount,
-    map;
+    map, asked;
   let retryAt = 0,
     backoff = 2000;
   const needed = () =>
@@ -44,10 +51,13 @@ export function createRegionalMap({
 
   function update(x, z, yaw, width, height, idleLocal) {
     const range = distance();
-    if (range > approach || target() >= (touch ? 1800 : regionalStart))
-      prepare();
+    if (range > approach || target() >= (touch ? phoneStart : regionalStart)) {
+      asked ??= clock();
+      if (calm() || clock() - asked > patience) prepare();
+    } else asked = undefined;
+    const still = calm() || asked !== undefined && clock() - asked > patience;
     // Import completion can race boarding. Only a frame can mount the map.
-    if (mount && (needed() || (idleLocal && idle()))) {
+    if (mount && still && (needed() || (idleLocal && idle() && (!touch || range >= phoneStart)))) {
       try {
         map = mount();
         if (range < regionalStart)
@@ -72,7 +82,7 @@ export function createRegionalMap({
       return !!(loading || mount || map);
     },
     warm(saveData) {
-      if (!saveData && distance() > (touch ? 1800 : 1000)) return prepare();
+      if (!saveData && (touch ? target() >= phoneStart : distance() > 1000)) return prepare();
     },
     draw(x, z, yaw, width, height) {
       if (active) map(x, z, distance(), yaw, width, height, true);

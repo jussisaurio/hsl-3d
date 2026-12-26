@@ -162,7 +162,7 @@ let minimum = Infinity,
   collision;
 for (let frame = 0; frame < 10000; frame++) {
   updateCrowd(141, 405, 30, frame / 60, eye, 1);
-  assert.equal(near.count + far.count, shadows.count);
+  assert.equal(near.count + far.count + scene.getObjectByName("afar").count, shadows.count);
   assert.equal(
     reflections.K.occupants.value + reflections.L.occupants.value,
     group.riders.filter((p) => p.riding && p.time === frame / 60).length,

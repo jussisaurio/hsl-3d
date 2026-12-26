@@ -1,4 +1,4 @@
-import { DataTexture, Matrix3, Vector3, Vector4 } from "three";
+import { Data3DTexture, DataTexture, Matrix3, Vector3, Vector4 } from "three";
 
 export const shaftUniforms = {
   sunSpot: { value: new Vector4() },
@@ -13,6 +13,28 @@ export const airUniforms = {
   airSun: { value: new Vector3() },
   airLamp: { value: new Vector3() },
 };
+// Light of lamps in the air around the eye, from lamp-air.js while something falls.
+const dark = new Data3DTexture(new Uint8Array(4), 1, 1, 1);
+dark.needsUpdate = true;
+export const lampAir = {
+  airLight: { value: dark },
+  airSum: { value: dark },
+  // First slice, one over the logarithm of the last one, whether the light is known
+  // and whether the last pass lays over what has gathered.
+  airSpan: { value: new Vector4(1, 1, 0, 0) },
+};
+export const lampAirGLSL = `
+uniform vec4 airSpan;
+float airSlice(float away){return log(max(away,airSpan.x)/airSpan.x)*airSpan.y;}`;
+// For whoever marches through fog or a shower: the light of lamps, windows and cars
+// at a distance along the sight through that place of the picture, 0 out of reach.
+export const lampLightGLSL = `
+uniform highp sampler3D airLight;
+${lampAirGLSL}
+vec3 lampLight(vec2 uv,float away){
+ float k=airSlice(away);
+ return airSpan.z>0.&&k<1.?textureLod(airLight,vec3(uv,k),0.).rgb*(1.-smoothstep(.85,1.,k)):vec3(0.);
+}`;
 export const clearAir = () => { airUniforms.air.value = still; airUniforms.airSun.value.setScalar(0); airUniforms.airLamp.value.setScalar(0); };
 
 // Fog and showers, from fog-air.js while there are any.
@@ -79,9 +101,11 @@ vec4 bright(vec4 c){
 export const finishGLSL = `
 uniform vec3 sunTint,airSun,airLamp;
 uniform sampler2D air;
+uniform highp sampler3D airSum;
 uniform float dayShare;
 ${veilGLSL}
 ${glowGLSL}
+${lampAirGLSL}
 // Four bilinear reads cover the 4x4 texels that share one set of phases.
 // Start from a texel corner so every texel has the same weight; otherwise
 // the interleaving shows through as a dotted screen.
@@ -119,6 +143,14 @@ vec3 airAt(vec2 uv,float away){
  }
  vec2 light=s.rg*s.rg*min(2.5,away*exp2(-16.*s.a));
  return airSun*light.x*beforeSky(away)+airLamp*light.y;
+}
+// Beams move while the street behind them stands still, so whoever collects
+// pictures adds this to the finished one.
+// Close to a lamp the light levels off, so that no channel ends in a hard ring.
+vec3 lampsInAir(vec2 uv,float away){
+ if(airSpan.w<=0.)return vec3(0.);
+ vec3 light=textureLod(airSum,vec3(uv,airSlice(away)),0.).rgb;
+ return light/(1.+1.3*max(light.r,max(light.g,light.b)));
 }
 // Belongs to the place: local contrast and contact shade.
 vec3 shade(vec3 c,vec4 near){

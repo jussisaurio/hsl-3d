@@ -89,6 +89,9 @@ vec3 snowLit(vec3 c,vec3 p,vec3 eye,float sun,float clean){
  float lamp=snowLamp(p);
  lamp/=.85+lamp;
  s=max(s,vec3(.215,.230,.305)+lamp*vec3(.78,.53,.17));
+ vec4 back=bounced(p,vec3(0.,1.,0.));
+ back.rgb*=.8*back.a;
+ s=sqrt(s*s+back.rgb*back.rgb);
  // Under the lamps of a stall the light adds up. Snow there stays snow: the
  // strength levels off, the colour pales a little and keeps its drifts.
  float most=max(s.r,max(s.g,s.b));

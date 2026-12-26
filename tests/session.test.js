@@ -49,8 +49,8 @@ test("inspection preserves walking until a valid camera takes ownership", () => 
   s.navigate("walk");
   assert(!s.selected);
   assert.throws(() => s.navigate("operator"));
-  // Past Herttoniemi the metro has no rails here yet, so no seat either.
-  s.select({ ...bus, mode: "metro", x: 9000 }, true);
+  // Where the metro has no rails there is no body, so no seat either.
+  s.select({ ...bus, mode: "metro", surfaced: false }, true);
   assert(!s.track("cab"));
   assert(s.track("follow"));
 });

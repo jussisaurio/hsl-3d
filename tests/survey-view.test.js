@@ -330,3 +330,16 @@ assert(uniqueVertices < 0.7 * totalVertices);
   assert.deepEqual(drawn(Array(10).fill(1)), [[0, 9]]);
   veil.table = null;
 }
+
+// A see-through mesh is cut in one go, unless Three draws its two sides one after the other.
+for (const [material, batched] of [[{ transparent: true }, true], [{ transparent: true, side: 2 }, false], [{ transparent: true, side: 2, forceSinglePass: true }, true]]) {
+  const c = new PerspectiveCamera(55, 1, 1, 100), m = new Mesh(), g = m.geometry, far = [500, -1, -10, 501, 1, -9], seen = [-1, -1, -10, 1, 1, -9];
+  g.setIndex(new BufferAttribute(new Uint32Array(6 * 96), 1));
+  clipSurvey(m, new Float32Array([seen, far, far, far, far, seen].flat()), undefined, true);
+  let rest = 0;
+  const gl = { TRIANGLES: 4, UNSIGNED_INT: 5125 }, multi = { multiDrawElementsWEBGL: (mode, counts, a, type, starts, b, n) => { rest += n; } };
+  const renderer = { extensions: { get: () => multi }, getContext: () => gl, info: { update() {} }, renderBufferDirect() {} };
+  m.onBeforeRender(renderer, null, c, g, material);
+  m.onAfterRender(renderer, null, c, g, material);
+  assert.equal(rest, batched ? 1 : 0);
+}

@@ -1,3 +1,4 @@
+import { pictureOnly } from "./presentation/card-only.js";
 import * as T from "three";
 import { carDesigns } from "./domain/road-car.js";
 import { footings } from "./domain/road-footings.js";
@@ -440,7 +441,7 @@ export const ground = new T.ShaderMaterial({
   transparent: true,
   depthWrite: false,
   ...onGround,
-  side: T.DoubleSide,
+  side: T.DoubleSide, forceSinglePass: true,
   blending: T.CustomBlending,
   blendSrc: T.OneFactor,
   blendDst: T.OneMinusSrcAlphaFactor,
@@ -644,7 +645,7 @@ export function registrationSheet() {
     ctx.textAlign = "left";
     ctx.fillText("-" + (101 + ((347 * i) % 893)), plateSplit * 192, y + 37, 80);
   }
-  const map = new T.CanvasTexture(sheet);
+  const map = pictureOnly(new T.CanvasTexture(sheet));
   map.anisotropy = 4;
   uniforms.registration.value = map;
   return map;

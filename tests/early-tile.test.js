@@ -2,8 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { fetchEarly, tileFetch } from "../early-tile.js";
 
-const table = Object.fromEntries(["/tiles/a.pbf", "/city/a.mask", "/city/a-0.bin", "/city/compact/a-0.webp",
-  "/city/a-1.bin", "/city/compact/a-1.webp", "/low/a.webp", "/city/b-0.bin"].map((path) => [path, "data" + path]));
+const table = Object.fromEntries(["/tiles/a.pbf", "/city/a.mask", "/city/a-0.bin", "/city/paint/a-0.bin",
+  "/city/a-1.bin", "/city/paint/a-1.bin", "/low/a.webp", "/city/b-0.bin"].map((path) => [path, "data" + path]));
 
 test("the files of a block are asked for once and handed over once", async () => {
   const asked = [];

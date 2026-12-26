@@ -1,4 +1,5 @@
 import * as T from "three";
+import { boxCopies, clipCopies } from "./survey-view.js";
 
 // The 2025 orthophoto gives a 16 px/m plan of the copper roof opposite
 // Helsinki Central. The municipal mesh gives two different ridge heights.
@@ -105,5 +106,6 @@ export function roofStructure(material) {
   geo.setAttribute("paint", new T.InstancedBufferAttribute(paint, 4));
   mesh.layers.enable(1);
   mesh.computeBoundingSphere();
+  clipCopies(mesh, 8)(boxCopies(mesh, 8));
   return mesh;
 }

@@ -1,3 +1,4 @@
+import { pictureOnly } from "./presentation/card-only.js";
 import { cut } from "./lit-shader.js";
 import { updateLandmarks, disposeLandmarks } from "./survey-landmarks.js";
 import { tileSize, stationTile } from "./domain/grid.js";
@@ -124,7 +125,7 @@ function mergeRecords({ parts, shops: cells }) {
     row += part.recordRows;
     at += part.roofRows;
   }
-  const table = new T.DataTexture(roofs, roofRow, Math.max(1, roofRows), T.RGBAFormat, T.FloatType);
+  const table = pictureOnly(new T.DataTexture(roofs, roofRow, Math.max(1, roofRows), T.RGBAFormat, T.FloatType));
   table.needsUpdate = true;
   // Modelled shopfronts bring their own architecture.
   for (let o = 0; o < walls.length; o += recordFloats) {
@@ -150,6 +151,32 @@ export function surveyMaterial(uniforms = {}) {
   return new T.ShaderMaterial({ vertexShader, fragmentShader, side: T.DoubleSide, uniforms });
 }
 
+// The same corners with fewer faces, for the eye of a phone high above. The sun and
+// everything that asks for the walls of a tile keep the whole sheet.
+function wallsAbove(mesh, { index, boxes }) {
+  const geometry = new T.BufferGeometry(), { attributes, boundingBox, boundingSphere } = mesh.geometry;
+  geometry.setIndex(new T.BufferAttribute(index, 1));
+  geometry.setDrawRange(0, index.length);
+  for (const name in attributes) geometry.setAttribute(name, attributes[name]);
+  Object.assign(geometry, { boundingBox, boundingSphere });
+  claimSurvey(geometry);
+  mesh.geometry.addEventListener("dispose", () => geometry.dispose());
+  const few = new T.Mesh(geometry, mesh.material);
+  few.name = "walls from above";
+  few.visible = false;
+  clipSurvey(few, boxes, undefined, true);
+  return few;
+}
+// A pixel is about 80 cm wide there, as in bake-from-above.js. `focal`: pixels in a radian.
+export function chooseWalls(entry, { y }, focal) {
+  for (const mesh of entry.city ?? []) {
+    const few = mesh.children[0], high = few && y - mesh.geometry.boundingBox.max.y > (few.visible ? .76 : .8) * focal;
+    if (!few || high === few.visible) continue;
+    few.visible = high;
+    high ? mesh.layers.disable(0) : mesh.layers.enable(0);
+  }
+}
+
 export function mountMunicipal(entry, data, map) {
   const { parts } = data;
   entry.signs ??= signSheet(data.signs);
@@ -158,7 +185,7 @@ export function mountMunicipal(entry, data, map) {
   if (!cut("shops")) shops.walls.set(entry.key, entry.tables.walls.userData.walls);
   shops.stale = true;
   entry.kits = parts.map((part) => part.kit);
-  for (const { vertices, indices, boxes, normals, min, max, center, radius, wall } of parts) {
+  for (const { vertices, indices, boxes, normals, min, max, center, radius, wall, above } of parts) {
       openFronts(entry.key, { vertices, wall });
       const geo = new T.BufferGeometry();
       geo.setIndex(new T.BufferAttribute(indices, 1));
@@ -188,15 +215,20 @@ export function mountMunicipal(entry, data, map) {
       clipSurvey(mesh, boxes, undefined, true);
       entry.city.push(mesh);
       entry.group.add(mesh);
+      if (above) {
+        mesh.add(wallsAbove(mesh, above));
+        // reflection.js need not ask for its program while the eye sees the other mesh.
+        mesh.userData.linked = true;
+      }
   }
 }
 export function disposeMunicipal(entry) {
   disposeLandmarks(entry);
   disposeFronts(entry);
+  if (shops.walls.get(entry.key) === entry.tables?.walls.userData.walls) shops.walls.delete(entry.key);
   entry.tables?.walls.dispose();
   entry.tables?.roofs.dispose();
   entry.tables = entry.kits = null;
-  shops.walls.delete(entry.key);
   for (const mesh of entry.city || []) {
     mesh.geometry.dispose();
     mesh.material.dispose();

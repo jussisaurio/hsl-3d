@@ -3,7 +3,9 @@ import { tileSize } from "./domain/grid.js";
 import { hides, look, shrink, tableSize } from "./domain/behind-houses.js";
 import { solidStep } from "./domain/solid-grid.js";
 
-const side = tileSize / solidStep, slopes = new Float32Array(tableSize);
+const side = tileSize / solidStep;
+// Tables that the page has done with.
+const spare = [];
 let tiles, standing = [], solid, wholes = [], boxes = new Float32Array(0), size = 0, epoch = -1;
 
 // Only houses that are in the picture can hide anything.
@@ -24,6 +26,7 @@ self.onmessage = ({ data }) => {
     tiles = new Map(data.tiles.map(({ key, column, row }, i) => [key, { column, row, cells: cells.subarray(i * side * side, (i + 1) * side * side) }]));
     return;
   }
+  if (data.back) spare.push(data.back);
   if (data.epoch !== epoch) {
     epoch = data.epoch;
     wholes = [];
@@ -44,7 +47,7 @@ self.onmessage = ({ data }) => {
     wholes.push({ first: thing.first, end });
     size = Math.max(size, end);
   }
-  const { x, top, z } = data, hidden = new Uint8Array(size);
+  const { x, top, z } = data, hidden = new Uint8Array(size), slopes = spare.pop() ?? new Float32Array(tableSize);
   if (solid) {
     look(solid, x, top, z, slopes);
     // The first box holds the whole thing, the others are its pieces.
@@ -57,5 +60,6 @@ self.onmessage = ({ data }) => {
       }
     }
   }
-  self.postMessage({ epoch, turn: data.turn, x, top, z, hidden }, [hidden.buffer]);
+  else slopes.fill(-Infinity);
+  self.postMessage({ epoch, turn: data.turn, x, top, z, hidden, slopes }, [hidden.buffer, slopes.buffer]);
 };

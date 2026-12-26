@@ -13,6 +13,7 @@
 // How it looks:
 //   --sky day|lowsun|dusk|night|2026-12-24T15:35   --weather snow|rain   --second 60
 //   --size 1440x900 --density 2 --query "any=thing"
+//   --phone                        every view as on a phone, 390 x 844 at density 3
 // What to do:
 //   --out previews/compare         where the sheets go
 //   --no-time | --no-pictures      leave out one half
@@ -43,7 +44,7 @@ const { values: say, positionals } = parseArgs({ args, allowPositionals: true, a
   views: many, view: many, at: many, vehicle: many, ride: many, query: { ...text, default: "" }, weather: text,
   sky: { ...text, default: "day" }, second: { ...text, default: "60" }, size: { ...text, default: "1440x900" }, density: { ...text, default: "2" },
   out: { ...text, default: "previews/compare" }, time: { ...flag, default: true }, pictures: { ...flag, default: true },
-  loads: { ...text, default: "3" }, rounds: { ...text, default: "6" }, keep: text, "build-only": flag, png: flag, network: flag, switch: flag, only: text,
+  loads: { ...text, default: "3" }, rounds: { ...text, default: "6" }, keep: text, "build-only": flag, png: flag, network: flag, switch: flag, only: text, phone: flag,
 } });
 if (positionals.length !== 2) throw Error("Name two versions: node tools/compare.js <a> <b> --views street");
 const place = (list) => { const [x, z, distance, elevation, yaw] = list.split(",").map(Number); return { x, z, distance, elevation, yaw }; };
@@ -74,7 +75,7 @@ const address = (shot) => {
   return [sky && `sky=${skies[sky] ?? sky}`, shot.weather ?? say.weather, say.query, shot.query, shot.ride].filter(Boolean).join("&");
 };
 const options = (shot) => ({
-  size: (shot.size ?? say.size).split("x").map(Number), density: Number(shot.density ?? say.density), phone: shot.phone,
+  size: (say.phone ? "390x844" : shot.size ?? say.size).split("x").map(Number), density: Number(say.phone ? 3 : shot.density ?? say.density), phone: say.phone || shot.phone,
   network: say.network, view: shot.view, vehicle: shot.vehicle, query: address(shot),
 });
 const names = versions.map(nameOf), servers = [], faults = [];

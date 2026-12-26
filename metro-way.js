@@ -1,3 +1,5 @@
+import { clipSurvey, surveyBounds } from "./survey-view.js";
+import { pictureOnly } from "./presentation/card-only.js";
 import * as T from "three";
 import { assetFetch as fetch } from "./asset-url.js";
 import light from "./metro-way-light.json" with { type: "json" };
@@ -24,7 +26,7 @@ export async function lightMap(file) {
   const response = await fetch(file);
   if (!response.ok) throw Error(file + " " + response.status);
   const picture = await createImageBitmap(await response.blob(), { premultiplyAlpha: "none", colorSpaceConversion: "none" });
-  const map = new T.Texture(picture);
+  const map = pictureOnly(new T.Texture(picture));
   map.format = T.RedFormat;
   map.minFilter = map.magFilter = T.LinearFilter;
   map.generateMipmaps = map.flipY = false;
@@ -69,7 +71,7 @@ export function signPicture() {
   text("Ulos", 100, 295, "bold 46px Arial", "#fff"); text("Ut   Exit", 218, 295, "44px Arial", "#fff");
   for (const [i, code] of ["K", "L"].entries()) { g.fillStyle = "#17305a"; g.fillRect(100 + i * 74, 336, 58, 44); text(code, 116 + i * 74, 360, "bold 36px Arial", "#fff"); }
   text("↑", 26, 359, "bold 44px Arial", "#17305a");
-  const map = new T.CanvasTexture(canvas);
+  const map = pictureOnly(new T.CanvasTexture(canvas));
   map.anisotropy = 4;
   return map;
 }
@@ -135,6 +137,10 @@ export async function metroWay(renderer, camera, scene) {
   const uniforms = wayUniforms(baked, light, eyeAt, belts, flights.map((f) => new T.Vector4(f.from, f.to, f.high, f.low)));
   // The ramps under the steps were only for the light, they end the index.
   group.add(new T.Mesh(partGeometry(solid), wayMaterial(uniforms)), new T.Mesh(partGeometry(clear), wayMaterial(uniforms, { CLEAR: true }, true)));
+  const [passages] = group.children, { attributes, index } = passages.geometry;
+  clipSurvey(passages, surveyBounds(attributes.position.array, 3, index.array), undefined, true);
+  // One looks down the stairs and on below a house, which presentation/behind-houses.js does not know.
+  passages.userData.goesBelow = true;
   const steps = new T.Mesh(stepGeometry(treads), wayMaterial(uniforms, { TREADS: true }));
   // From the platform one sees the way only through its doors, so nothing of it is
   // drawn unless those are in the picture.

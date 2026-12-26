@@ -1,5 +1,7 @@
+import { pictureOnly } from "./presentation/card-only.js";
 import { warmup } from "./presentation/warmup-state.js";
 import { carriageFinish as railFinish } from "./domain/carriage-materials.js";
+import { nearRails } from "./domain/metro-stretch.js";
 import { vehicleFinish, coachFinish, steeringParts } from "./domain/vehicle-finishes.js";
 import { headFinish } from "./domain/head-parts.js";
 import { mapSpan, verticalSpan } from "./domain/projection.js";
@@ -14,6 +16,7 @@ import { finishStride } from "./domain/coach-doors.js";
 import { coachDefines, doorShader } from "./presentation/coach-shader.js";
 import { coaches } from "./domain/coach.js";
 import { slowing } from "./domain/vehicle-instruments.js";
+import { shownFrom } from "./broad-first.js";
 import { bodiesAreFar, farBody } from "./presentation/far-bodies.js";
 import { fleetBatches, warmBatch } from "./presentation/fleet-batches.js";
 import { cabinWorker, exteriorWorker, lateWorker } from "./cabin-loader.js";
@@ -39,7 +42,8 @@ import { onDemand } from "./application/on-demand.js";
 import { linkCity, compileCity, sceneSize } from "./optics.js";
 import { sunUniforms, sunlightGLSL } from "./sunlight.js";
 import { heightAt, roadAlong } from "./terrain.js";
-import { daylight, skyEpoch } from "./lighting.js";
+import { daylight, lampsLit, skyEpoch } from "./lighting.js";
+import { hiddenFrom } from "./presentation/behind-houses.js";
 import * as T from "three";
 import { train as trainLayout } from "./domain/train.js";
 import { unpackVehicle, mirrorFleet, nearCorner } from "./fleet-buffers.js";
@@ -47,14 +51,15 @@ import { unpackVehicle, mirrorFleet, nearCorner } from "./fleet-buffers.js";
 const steeringVertex = steeringParts.map(id => "coat.a==" + id + ".").join("||");
 // Fixed, mipmapped material maps. Generated once and shared by all instances.
 const surfaces = [];
-function surface(width, height, paint) {
+function surface(width, height, paint, later) {
   const slot = { value: null };
-  surfaces.push(prepareOnce(() => { slot.value = paintSurface(width, height, paint); }));
+  surfaces.push(prepareOnce(() => { slot.value = paintSurface(width, height, paint, later); }));
   return slot;
 }
+// With `later` more is painted on it, and the canvas has to stay until then.
 // The tail of a bus has 320 texels a metre. Where it fills the screen of a phone, that
 // shows less than half as many, so a phone paints at half the size.
-function paintSurface(width, height, paint) {
+function paintSurface(width, height, paint, later) {
   const canvas = document.createElement("canvas"), scale = compactDevice() ? 0.5 : 1;
   canvas.width = width * scale;
   canvas.height = height * scale;
@@ -62,6 +67,7 @@ function paintSurface(width, height, paint) {
   g.scale(scale, scale);
   paint(g);
   const t = new T.CanvasTexture(canvas);
+  if (!later) pictureOnly(t);
   t.wrapS = T.RepeatWrapping;
   t.anisotropy = 4;
   return t;
@@ -154,9 +160,9 @@ function tail(mode, colour, height = 896, width = 768) {
     artwork ??= import("./vehicle-ends.js");
     artwork.then(({ drawEnd }) => {
       drawEnd(g, mode);
-      slot.value.needsUpdate = true;
+      pictureOnly(slot.value).needsUpdate = true;
     }, (error) => console.warn("Tail artwork unavailable", error));
-  });
+  }, true);
   return slot;
 }
 const busBack = tail("bus", "#eaf1f6"), tramBack = tail("tram", "#04785a"), condenser = tail("fan", "#27343e", 512, 256);
@@ -1248,7 +1254,7 @@ export function fleet({ scene, renderer, card, receiveCrowd, receiveCars, doors,
   const tiers = new WeakMap();
   const reach = new T.Sphere(), view = new T.Frustum(), vp = new T.Matrix4();
   const forward = new T.Vector3();
-  function draw({ vehicles, selected, x, z, dist, mount, lens, regional, hidePreview, path, instrumentTime, priority, next }) {
+  function draw({ vehicles, selected, x, z, dist, mount, lens, regional, hidePreview, path, instrumentTime, priority, next, panes }) {
     if (lens) view.setFromProjectionMatrix(vp.multiplyMatrices(lens.projectionMatrix,lens.matrixWorldInverse));
     if (dist < cabinRange) loadPortraits();
     // Interiors are only drawn within roughly 100 m. Leave headroom for
@@ -1270,6 +1276,8 @@ export function fleet({ scene, renderer, card, receiveCrowd, receiveCars, doors,
       forward: mount?.interior ? lens?.getWorldDirection(forward) : undefined,
     });
     let instrumentVehicle = null;
+    // A window pane may show what a house hides from the eye.
+    const hidden = lens && !panes ? hiddenFrom(eye) : undefined;
     const lensScale = lens ? verticalSpan(lens.fov) / mapSpan : 1;
     const nearby = selectCoaches(vehicles, selected, x, z, dist, eye);
     clearCasts();
@@ -1277,9 +1285,12 @@ export function fleet({ scene, renderer, card, receiveCrowd, receiveCars, doors,
     let trainEffects = 0;
     deckLight.shipCenter.value.set(0, -100, 0);
     const corner = nearCorner(eye ?? { x, z });
-    const far = !!lens && bodiesAreFar(eye.y, 0.5 * sceneSize(renderer).height * lens.projectionMatrix.elements[5]);
+    // Pixels of one metre, one metre away.
+    const pixels = lens ? 0.5 * sceneSize(renderer).height * lens.projectionMatrix.elements[5] : Infinity;
+    const far = !!lens && bodiesAreFar(eye.y, pixels);
     for (const mesh of batches.values()) {
       mesh.count = 0;
+      mesh.userData.nearest = Infinity;
       if (mesh.userData.distant) farBody(mesh, far);
     }
     if (dist <= 5800) visitFleet(vehicles, selected, v => {
@@ -1307,6 +1318,9 @@ export function fleet({ scene, renderer, card, receiveCrowd, receiveCars, doors,
         reach.center.set(v.x, base + 2, v.z);
         reach.radius = length * .5 + 21;
         if (!view.intersectsSphere(reach)) return;
+        // By night its lamps light the street ahead, also around a corner.
+        const spare = lampsLit() ? 20 : 6, half = length * .5, sin = Math.abs(Math.sin(yaw)), cos = Math.abs(Math.cos(yaw));
+        if (hidden?.(v.x, v.z, base - 1, base + 5, half * sin + spare, half * cos + spare)) return;
       }
       if (rail && d < 145 && profile.cabin !== selectedGroup) prepareCabins(profile.cabin);
       const apparent = Math.max(0, d - length * .25) * lensScale;
@@ -1329,8 +1343,9 @@ export function fleet({ scene, renderer, card, receiveCrowd, receiveCars, doors,
         bank = 0;
       const offsets = v.railOffsets ?? zero;
       if (rail) {
-        level = railLevel(v, surface, Math.sin(yaw), Math.cos(yaw));
-        railGrades(trainLayout.rail, v, surface, level, Math.sin(yaw), Math.cos(yaw), grades);
+        const rough = pixels < 3 * d;
+        level = railLevel(v, surface, Math.sin(yaw), Math.cos(yaw), rough);
+        railGrades(trainLayout.rail, v, surface, level, Math.sin(yaw), Math.cos(yaw), grades, rough);
       } else if (profile.deck) {
         ({ level, slope, bank } = ferryPose(v, waveTime.value));
       } else if (d < 1050) {
@@ -1410,9 +1425,13 @@ export function fleet({ scene, renderer, card, receiveCrowd, receiveCars, doors,
         e[8] *= -1;
         e[12] *= -1;
       }
+      mesh.userData.nearest = Math.min(mesh.userData.nearest, d - length / 2 - 4);
       mesh.setMatrixAt(mesh.count++, obj.matrix);
     });
-    if (!metro && (selected?.mode === "metro" || below.sheltered || dist < 3000 && (x - 3200) ** 2 + (z + 1600) ** 2 < 2700 ** 2))
+    // One list for all of a kind, so the nearest decides.
+    for (const { count, geometry, userData: { nearest } } of batches.values())
+      if (count && geometry.userData.ends) geometry.userData.shown = lens ? shownFrom(geometry.userData.ends, nearest, pixels) : Infinity;
+    if (!metro && (selected?.mode === "metro" || below.sheltered || dist < 3000 && nearRails(x, z)))
       metro = import("./metro.js").then((m) => m.metroLine({ scene, renderer, camera, paint: batch("train", detail.distant).material, link }))
         .then((line) => { metro = line; }, console.warn);
     if (metro?.draw) {
@@ -1454,10 +1473,12 @@ export function fleet({ scene, renderer, card, receiveCrowd, receiveCars, doors,
         for (const tier of [detail.distant, detail.exterior]) batch(mode, tier);
       return this.warmCabins();
     },
+    // The inside of the vehicle that somebody may board next. A phone has no other.
+    expectRide(mode) { prepareCabins(vehicleProfiles[mode]?.cabin, mode); },
     // Resolves when all are there, or not to be had soon.
     async warmCabins() {
       const groups = Object.keys(cabinGroups).filter(group => group !== "metro");
-      groups.forEach(prepareCabins);
+      groups.forEach(group => prepareCabins(group));
       const end = performance.now() + 6000, modes = groups.flatMap(group => cabinGroups[group]);
       while (performance.now() < end && !modes.every(cabinLinked)) await new Promise(resolve => setTimeout(resolve, 50));
     },

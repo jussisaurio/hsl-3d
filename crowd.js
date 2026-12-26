@@ -11,6 +11,7 @@ import { roadUniforms } from "./road-light.js";
 import { lampUniforms } from "./street-irradiance.js";
 import { loadPortraits } from "./portrait.js";
 import { below } from "./presentation/underground.js";
+import { hiddenFrom } from "./presentation/behind-houses.js";
 import { syncSteps, reflectCommuter } from "./subway-entry.js";
 import { snowCover } from "./snow.js";
 import { poseWalker } from "./simulation/walk-cycle.js";
@@ -43,7 +44,7 @@ export function paintCrowd() {
     repaintAt = performance.now() + 20000;
   });
 }
-let closeWalker, middleWalker, walker, shadows, crowdScene, batches, fullWalker;
+let closeWalker, middleWalker, walker, afarWalker, shadows, crowdScene, batches;
 let requestedMiddle = false;
 
 // Only the index buffer changes. Keep the high-detail mesh until the
@@ -54,6 +55,8 @@ export function installMiddle(indices) {
   for (const name of ["position", "normal", "joint"])
     g.setAttribute(name, closeWalker.geometry.attributes[name]);
   g.setIndex(new T.BufferAttribute(indices, 1));
+  // The points may have gone to the card already, see card-only.js.
+  g.boundingSphere = closeWalker.geometry.boundingSphere;
   middleWalker = new CrowdBatch(g, paint?.figure ?? unpainted, "middle");
   batches.push(middleWalker);
   crowdScene.add(middleWalker);
@@ -88,19 +91,20 @@ function shadowAndBreath() {
 function createCrowd(near, far) {
   closeWalker = new CrowdBatch(near, paint?.figure ?? unpainted, "near");
   walker = new CrowdBatch(far, paint?.figure ?? unpainted, "far");
-  // The few corners for people of some pixels lie behind those of the full
-  // figure. One draw shows everybody, with one or the other.
-  fullWalker = far.index.count;
-  walker.geometry.setIndex(new T.BufferAttribute(Uint16Array.of(...far.index.array, ...coarseWalker), 1));
-  walker.geometry.setDrawRange(0, fullWalker);
+  // The same corners, few of them, for people of some pixels.
+  const few = new T.BufferGeometry();
+  for (const [name, corners] of Object.entries(far.attributes)) few.setAttribute(name, corners);
+  few.boundingSphere = far.boundingSphere;
+  few.setIndex(new T.BufferAttribute(Uint16Array.from(coarseWalker), 1));
+  afarWalker = new CrowdBatch(few, paint?.figure ?? unpainted, "afar");
   shadows = new CrowdBatch(
     shadowAndBreath(),
     paint?.ground ?? unpainted,
     "shadow",
   );
-  batches = [walker, closeWalker, shadows];
-  crowdScene.add(walker, closeWalker, shadows);
-  below.people(walker, closeWalker, shadows);
+  batches = [walker, closeWalker, shadows, afarWalker];
+  crowdScene.add(...batches);
+  below.people(...batches);
 }
 const frame = pedestrianFrame();
 const { position, footing } = frame;
@@ -116,17 +120,19 @@ export function installCrowd(scene) {
 export const crowdDressed = () => !!(walker && paint);
 const selectCrowd = createCrowdDrawList();
 const reflectedOnly = [];
-let frontNear=0,frontMiddle=0,frontFar=0;
+let frontNear=0,frontMiddle=0,frontFar=0,frontAfar=0;
 export function forwardCrowd(){
   if (!walker) return;
   closeWalker.count=frontNear;
   walker.count=frontFar;
+  afarWalker.count=frontAfar;
   if (middleWalker) {
     middleWalker.count = frontMiddle;
     middleWalker.visible = frontMiddle > 0;
   }
-  shadows.count=frontNear+frontMiddle+frontFar;
+  shadows.count=frontNear+frontMiddle+frontFar+frontAfar;
   walker.visible = frontFar > 0;
+  afarWalker.visible = frontAfar > 0;
   closeWalker.visible = frontNear > 0;
   shadows.visible = shadows.count > 0;
 }
@@ -145,7 +151,7 @@ function withRiders(actors, riders) {
 const pedestrianBounds = new T.Sphere(new T.Vector3(), 4);
 export function drawCrowd({x, z, range: dist, time, radius, actors, company},
   {eye, frustum, mirrorView, umbrellas, filter, pinned, benchVisible, date, riders, fineRange = 25}) {
-  frontNear=frontMiddle=frontFar=0;
+  frontNear=frontMiddle=frontFar=frontAfar=0;
   reflectedOnly.length=0;
   dressPeople(date);
   if (radius) syncSteps(time);
@@ -179,11 +185,14 @@ function writeCrowd(visible, time, eye, frustum, mirrorView, umbrellas, fineRang
     near = 0,
     middle = 0,
     far = 0,
-    nearestFar = Infinity;
-  const wardrobeRange = walkerWardrobeRange(fineRange);
+    afar = 0;
+  const hidden = hiddenFrom(eye);
+  const wardrobeRange = walkerWardrobeRange(fineRange), coarseRange = walkerCoarseRange(fineRange);
   // Below the ground a phone draws 100,000 triangles in all. A figure in full has
   // 8,692 of them, one in the middle 2,579 and a far one 536. The nearest come first.
-  const few = touchScreen && (below.afoot || below.company), closeMost = few ? 8 : closeLimit, fineMost = few ? 1 : closeLimit;
+  const few = touchScreen && (below.afoot || below.company), closeMost = few ? 8 : closeLimit, fineMost = few ? 1 : touchScreen ? 2 : closeLimit;
+  // The middle form is 6 mm off, a third of a pixel at fineRange. A phone takes half a pixel.
+  const finest = touchScreen ? fineRange / 1.5 : fineRange;
   // Keep the main view first. Both cameras draw prefixes of the same
   // instance data, with a single upload covering their union.
   for (let index = 0; index < visible.length + reflectedOnly.length; index++) {
@@ -209,7 +218,7 @@ function writeCrowd(visible, time, eye, frustum, mirrorView, umbrellas, fineRang
     // Cull only the draw. Keep the complete list for steering and cars.
     if (front && frustum) {
       pedestrianBounds.center.set(px, base + 1, pz);
-      if (!frustum.intersectsSphere(pedestrianBounds)) {
+      if (!frustum.intersectsSphere(pedestrianBounds) || hidden?.(px, pz, base, base + 2.4, 1.2)) {
         if (mirrorView?.intersectsSphere(pedestrianBounds))
           reflectedOnly.push(record);
         continue;
@@ -233,12 +242,13 @@ function writeCrowd(visible, time, eye, frustum, mirrorView, umbrellas, fineRang
     const close =
       near + middle < closeMost && withinDetail(distance, wardrobeRange, record.detailed, 7);
     record.detailed = close;
-    const range = fineRange * p.size;
+    const range = finest * p.size;
     record.fine = close && near < fineMost && withinDetail(distance, range, record.fine, range * 0.2);
     const mid = close && middleWalker && !record.fine;
-    if (!close) nearestFar = Math.min(nearestFar, distance / p.size);
-    const batch = mid ? middleWalker : close ? closeWalker : walker,
-      i = mid ? middle++ : close ? near++ : far++;
+    // The figures differ by a seventh of a pixel there, so everybody changes alone.
+    record.coarse = !close && !withinDetail(distance / p.size, coarseRange, record.coarse === false, 7);
+    const batch = mid ? middleWalker : close ? closeWalker : record.coarse ? afarWalker : walker,
+      i = mid ? middle++ : close ? near++ : record.coarse ? afar++ : far++;
     frame.grip = p.bench || (!p.grip && (bringsLoad(p.prop) || p.prop === props.bench))
       ? null
       : p.grip ?? umbrellas?.carry(p, position.y, frame, eye, lensNear.value);
@@ -248,14 +258,12 @@ function writeCrowd(visible, time, eye, frustum, mirrorView, umbrellas, fineRang
       frontNear = near;
       frontMiddle = middle;
       frontFar = far;
+      frontAfar = afar;
     }
     n++;
   }
   walker.count = far;
-  // From high above everybody is as small as the next. With somebody nearer
-  // all keep the full figure, so nobody changes alone.
-  const coarse = !withinDetail(nearestFar, walkerCoarseRange(fineRange), !walker.geometry.drawRange.start, 7);
-  walker.geometry.setDrawRange(coarse ? fullWalker : 0, coarse ? coarseWalker.length : fullWalker);
+  afarWalker.count = afar;
   closeWalker.count = near;
   if (middleWalker) middleWalker.count = middle;
   shadows.count = n;
@@ -267,6 +275,7 @@ function writeCrowd(visible, time, eye, frustum, mirrorView, umbrellas, fineRang
     trimMirror(closeWalker, mirrorView);
     if (middleWalker) trimMirror(middleWalker, mirrorView);
     trimMirror(walker, mirrorView);
+    trimMirror(afarWalker, mirrorView);
     trimMirror(shadows, mirrorView);
   }
 }

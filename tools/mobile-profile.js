@@ -660,7 +660,7 @@ function checkStationTraffic(rows) {
     `/city/${key}.mask`,
     ...Array.from({ length: 8 }, (_, i) => [
       `/city/${key}-${i}.bin`,
-      `/city/compact/${key}-${i}.webp`,
+      `/city/paint/${key}-${i}.bin`,
     ]).flat(),
   ];
   let bytes = 0,

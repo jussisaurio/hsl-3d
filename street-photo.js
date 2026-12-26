@@ -1,3 +1,4 @@
+import { pictureOnly } from "./presentation/card-only.js";
 import { assetFetch as fetch } from "./asset-url.js";
 import { Texture } from "three";
 import { decodeMap } from "./decode-map.js";
@@ -7,13 +8,13 @@ import { uploadSlot } from "./uploads.js";
 // A transferred bitmap has already been decoded and oriented by the worker.
 // `width` makes the picture that wide instead, in the same shape.
 export function streetPhoto(url, flipY, ready, anisotropy = 4, width) {
-  const texture = new Texture(),
+  const texture = pictureOnly(new Texture()),
     controller = new AbortController();
   texture.flipY = false;
   texture.anisotropy = anisotropy;
   texture.addEventListener("dispose", () => {
     controller.abort();
-    texture.image?.close();
+    texture.image?.close?.();
   });
   async function load() {
     const res = await fetch(url, { signal: controller.signal });

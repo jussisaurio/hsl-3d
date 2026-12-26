@@ -1,5 +1,5 @@
 // What the page itself works on, by function, in every thread: for a hunt after waste.
-//   node tools/page-cost.js <folder> [--phone] [--scenes first,rest,pan,zoom,walk,ride] [--sky day]
+//   node tools/page-cost.js <folder> [--phone] [--scenes first,rest,pan,zoom,walk,ride] [--sky day] [--slow 4]
 // The visit runs on the real clock, from a build with readable names. Three visits,
 // each with its own look at the same scenes, because one would falsify the others:
 //   time     samples all threads every 0.1 ms (a Chrome trace)
@@ -21,7 +21,7 @@ import { alone, serve, skies, versionOf } from "./stage.js";
 const text = { type: "string" };
 const { values: say, positionals: [out] } = parseArgs({ allowPositionals: true, options: {
   phone: { type: "boolean" }, build: { type: "boolean" }, sky: { ...text, default: "day" }, looks: { ...text, default: "time,garbage,counts" },
-  scenes: { ...text, default: "first,rest,pan,zoom,walk,ride" }, keep: { ...text, default: join(tmpdir(), "page-cost") }, top: { ...text, default: "25" }, minute: { ...text, default: "60" }, query: { ...text, default: "" },
+  scenes: { ...text, default: "first,rest,pan,zoom,walk,ride" }, keep: { ...text, default: join(tmpdir(), "page-cost") }, top: { ...text, default: "25" }, minute: { ...text, default: "60" }, query: { ...text, default: "" }, slow: { ...text, default: "1" },
 } });
 const root = resolve(import.meta.dirname, ".."), version = versionOf(root), built = join(say.keep, version.label);
 if (!existsSync(built)) {
@@ -217,6 +217,7 @@ try {
       const context = await browser.newContext({ viewport: size, deviceScaleFactor: say.phone ? 3 : 2, isMobile: !!say.phone, hasTouch: !!say.phone });
       const page = await context.newPage(), client = await context.newCDPSession(page), faults = new Set();
       page.on("pageerror", ({ message }) => faults.add(message));
+      if (+say.slow > 1) await client.send("Emulation.setCPUThrottlingRate", { rate: +say.slow });
       await page.addInitScript(prepare, { sky: say.sky === "night" ? "night" : "day", counts: look === "counts" });
       if (look === "garbage") await client.send("HeapProfiler.enable");
       const names = say.scenes.split(","), shown = report[look] = {};

@@ -1,3 +1,4 @@
+import { partsOnly, pictureOnly } from "./card-only.js";
 import { Mesh, Texture, Sphere, Vector3 } from "three";
 import { tileSize } from "../domain/grid.js";
 import { regionPixels, regionSheets, regionSpan } from "../domain/region-grid.js";
@@ -94,6 +95,8 @@ function relief(sheet, preview) {
 export function cutBackdrop(ground, trim) {
   const { geometry } = ground, { index, attributes: { position }, drawRange: { count } } = geometry;
   clipSurvey(ground, surveyBounds(position.array, 3, index.array.subarray(0, count)), undefined, true);
+  // The places in the photo may still change.
+  partsOnly([index, position]);
   const { onBeforeRender: cut, onAfterRender: rest } = ground;
   let pieces = false;
   ground.onBeforeRender = function (...view) {
@@ -139,7 +142,7 @@ export function regionalBackdrop({
     const { geo, trim } = flat
       ? { geo: reachOut(flatRegion(regionSpan), sheet) }
       : relief(sheet);
-    const map = new Texture();
+    const map = pictureOnly(new Texture());
     let ground, shader;
     try {
       shader = material(map);
@@ -165,9 +168,10 @@ export function regionalBackdrop({
       }
       if (map.image) {
         map.dispose();
-        map.image.close();
+        map.image.close?.();
       }
       map.image = image;
+      map.source.dataReady = true;
       map.needsUpdate = true;
       ground.visible = true;
       invalidate();
@@ -224,7 +228,7 @@ export function regionalBackdrop({
       pending?.close();
       pending = undefined;
       layer.remove(ground);
-      map.image?.close();
+      map.image?.close?.();
       map.dispose();
       ground.material.dispose();
       ground.geometry.dispose();

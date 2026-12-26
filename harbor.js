@@ -12,6 +12,7 @@ import { shownFrom, widths } from "./broad-first.js";
 import { sceneSize } from "./optics.js";
 import { joinParts, nextLevel, record } from "./shore-batch.js";
 import { layFloor, packFloor } from "./floor-grid.js";
+import { cardOnly } from "./presentation/card-only.js";
 
 const surface = new T.ShaderMaterial({
   uniforms: { daylight, waveTime, ...pavingUniforms, ...sunUniforms, ...lampUniforms },
@@ -179,6 +180,7 @@ export function mountHarbor(scene, { xyz, uv, finish, index, ranges, bounds: [x,
   g.setAttribute("finish", new T.BufferAttribute(finish, 1));
   g.setIndex(new T.BufferAttribute(index, 1));
   g.boundingSphere = new T.Sphere(new T.Vector3(x, y, z), radius);
+  cardOnly(g);
   const mesh = new T.Mesh(g, surface);
   const parts = ranges.length / record;
   mesh.name = "waterfront";
@@ -192,7 +194,9 @@ export function mountHarbor(scene, { xyz, uv, finish, index, ranges, bounds: [x,
     const e = camera.matrixWorld.elements;
     let seen = false;
     for (let i = 0, k = 0; i < parts; i++, k += record) {
-      const away = Math.hypot(e[12] - ranges[k], e[13] - ranges[k + 1], e[14] - ranges[k + 2]) / (camera.zoom || 1);
+      // Math.hypot makes garbage at each call, here half a megabyte a second.
+      const a = e[12] - ranges[k], b = e[13] - ranges[k + 1], c = e[14] - ranges[k + 2];
+      const away = Math.sqrt(a * a + b * b + c * c) / (camera.zoom || 1);
       level[i] = nextLevel(away, ranges[k + 4], ranges[k + 5], level[i]);
       seen ||= level[i] !== 2;
     }

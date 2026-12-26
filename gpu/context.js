@@ -204,7 +204,7 @@ function build(gl, surface, { adapter, device }, alpha) {
   gl.texStorage3D = (target, levels, format, w, h, d) => { textures.allocate(here(target), target, format, w, h, d, levels); };
   function fill(t, level, x, y, z, w, h, d, format, type, data, from) {
     if (!data || !t.gpu) return;
-    before(t);
+    before(t); textures.touch(t, z, d);
     if (ArrayBuffer.isView(data)) textures.write(t, level, x, y, z, w, h, d, format, type, from ? data.subarray(from) : data, unpack); else textures.draw(t, level, x, y, z, w, h, data, unpack);
   }
   gl.texImage2D = (target, level, internal, ...a) => {
@@ -225,11 +225,25 @@ function build(gl, surface, { adapter, device }, alpha) {
   gl.generateMipmap = (target) => { const t = here(target); if (!t.gpu) return; end(); textures.mipmap(t); t.used = gl.epoch; };
   function copyTo(target, level, x, y, z, sx, sy, w, h) {
     const t = here(target), from = imageOf(state.read, 0x8ce0);
-    end(); t.used = from.object.used = gl.epoch;
+    end(); t.used = from.object.used = gl.epoch; textures.touch(t, z);
     command().copyTextureToTexture({ texture: from.texture, mipLevel: from.level, origin: [sx, sy, from.layer] }, { texture: t.gpu, mipLevel: level, origin: [x, y, z] }, [w, h]);
   }
   gl.copyTexSubImage2D = (target, level, x, y, sx, sy, w, h) => copyTo(target, level, x, y, faceOf(target), sx, sy, w, h);
   gl.copyTexSubImage3D = copyTo;
+  // For gpu/compute.js: a texture that a compute pass writes and every shader reads, a
+  // view of any texture for one pass, and numbers for one pass from the long buffer.
+  gl.workTexture = (internal, w, h, d = 1, target = 0x0de1) => {
+    const t = textures.create();
+    Object.assign(t.params, { 0x2801: 0x2601, 0x2802: 0x812f, 0x2803: 0x812f, 0x8072: 0x812f });
+    return textures.allocate(t, target, internal, w, h, d, 1, true);
+  };
+  gl.viewOf = (t) => { t.used = gl.epoch; return textures.all(t); };
+  gl.numbers = (values) => {
+    const { c, at } = room(values.byteLength);
+    c.bytes.set(bytes(values, 0, values.byteLength), at);
+    schedule();
+    return { buffer: c.gpu, offset: at, size: values.byteLength };
+  };
   // Shown where a texture is bound that has no picture yet.
   const blanks = new Map();
   function blank(type) {
@@ -261,7 +275,7 @@ function build(gl, surface, { adapter, device }, alpha) {
   gl.createFramebuffer = () => ({ parts: new Map(), version: 0, draws: [0x8ce0], reading: 0x8ce0 });
   gl.deleteFramebuffer = () => {};
   gl.bindFramebuffer = (target, f) => { if (target !== 0x8ca8) state.draw = f; if (target !== 0x8ca9) state.read = f; };
-  const attach = (target, place, part) => { const f = target === 0x8ca8 ? state.read : state.draw; if (part) f.parts.set(place, part); else f.parts.delete(place); f.version++; };
+  const attach = (target, place, part) => { const f = target === 0x8ca8 ? state.read : state.draw; if (part?.t && f === state.draw) { part.t.drawn = true; part.t.changed = null; } if (part) f.parts.set(place, part); else f.parts.delete(place); f.version++; };
   gl.framebufferTexture2D = (target, place, face, t, level) => attach(target, place, t && { t, level, layer: faceOf(face) });
   gl.framebufferTextureLayer = (target, place, t, level, layer) => attach(target, place, t && { t, level, layer });
   gl.framebufferRenderbuffer = (target, place, _, r) => attach(target, place, r && { r });
@@ -313,6 +327,7 @@ function build(gl, surface, { adapter, device }, alpha) {
     pass = null;
     if (!p.draws.length && !all.some((c) => c.clear !== null || c.resolve)) return;
     counts.passes++;
+    gl.passed?.(p);
     const load = (c) => c.clear !== null || c.image.object.live === false ? "clear" : "load";
     const e = command().beginRenderPass({
       ...clock.times(p),
@@ -331,7 +346,8 @@ function build(gl, surface, { adapter, device }, alpha) {
       const { ranges } = d;
       if (d.index) {
         if (d.index !== index) e.setIndexBuffer(index = d.index, d.wide);
-        for (let i = 0; i < ranges.length; i += 2) if (ranges[i + 1]) { counts.calls++; e.drawIndexed(ranges[i + 1], d.instances, ranges[i]); }
+        if (d.some) for (let i = 0; i < d.some.length; i += 2) { counts.calls++; e.drawIndexed(ranges[1], d.some[i + 1], ranges[0], 0, d.some[i]); }
+        else for (let i = 0; i < ranges.length; i += 2) if (ranges[i + 1]) { counts.calls++; e.drawIndexed(ranges[i + 1], d.instances, ranges[i]); }
       } else for (let i = 0; i < ranges.length; i += 2) if (ranges[i + 1]) { counts.calls++; if (d.points) e.draw(4, ranges[i + 1], 0, ranges[i]); else e.draw(ranges[i + 1], d.instances, ranges[i]); }
     }
     e.end();
@@ -570,6 +586,7 @@ function build(gl, surface, { adapter, device }, alpha) {
   const queue = [];
   let building = 0, resting = false, learning = 0;
   const ahead = lanes ? openAhead({ lanes, wish }) : null;
+  gl.learn = (job) => ahead ? ahead.build(job) : Promise.resolve();
   device.lost.then(() => ahead?.close());
   // What no draw has asked for waits once somebody looks, until the hand is off the map.
   const mayStart = (made) => !gl.calm || made.seen > 0 || gl.quiet();
@@ -698,7 +715,10 @@ function build(gl, surface, { adapter, device }, alpha) {
     v.groups.set(key, g = { gpu: device.createBindGroup({ layout: l.bindings, entries }), l });
     return g;
   }
+  let chosen = null;
   function draw(mode, ranges, instances, type) {
+    const wanted = chosen;
+    chosen = null;
     const p = state.program, { vao } = state;
     if (!p || instances < 1 || !known(p)) return;
     const points = mode === 0, plan = planOf(p, vao, points);
@@ -757,6 +777,19 @@ function build(gl, surface, { adapter, device }, alpha) {
       if (stepMode === "vertex" || points) corners = Math.min(corners, fit); else copies = Math.min(copies, fit);
     }
     if (copies < 1) return;
+    let some = null;
+    if (wanted && points) {
+      // Points have no copies: the list picks among the points themselves.
+      const [first, count] = ranges, end = Math.min(first + count, corners);
+      ranges = [];
+      for (let i = 0; i < wanted.length; i += 2) { const from = Math.max(first, wanted[i]), n = Math.min(end, wanted[i] + wanted[i + 1]) - from; if (n > 0) ranges.push(from, n); }
+      if (!ranges.length) return;
+    } else if (wanted && type) {
+      some = [];
+      let sum = 0;
+      for (let i = 0; i < wanted.length; i += 2) { const n = Math.min(wanted[i + 1], copies - wanted[i]); if (n > 0) some.push(wanted[i], n), sum += n; }
+      if (!(copies = sum)) return;
+    }
     let index = null, most = corners;
     if (type) {
       const b = vao.index, unit = bytesOf(type);
@@ -767,8 +800,8 @@ function build(gl, surface, { adapter, device }, alpha) {
     for (let i = 0; i < ranges.length; i += 2) { if (ranges[i] + ranges[i + 1] > most) ranges[i + 1] = Math.max(0, most - ranges[i]); counts.triangles += points ? 2 * ranges[i + 1] : ranges[i + 1] / 3 * copies; }
     counts.draws++;
     if (gl.without.draws && counts.draws % gl.without.draws === 0) return;
-    if (type && mode === 4 && gl.lasting) ranges = lasting(ranges);
-    target.draws.push({ pipeline: pipeline.gpu, group: group.gpu, offset: p.at, view: state.view, cut, buffers, index, wide, ranges, instances: copies, points, blend: state.blending && state.factors.some((f) => f > 0x8000) ? state.constant : null });
+    if (type && mode === 4 && gl.lasting && !some) ranges = lasting(ranges);
+    target.draws.push({ pipeline: pipeline.gpu, group: group.gpu, offset: p.at, view: state.view, cut, buffers, index, wide, ranges, instances: copies, some, points, blend: state.blending && state.factors.some((f) => f > 0x8000) ? state.constant : null });
   }
   gl.drawArrays = (mode, first, count) => draw(mode, [first, count], 1);
   gl.drawArraysInstanced = (mode, first, count, instances) => draw(mode, [first, count], instances);
@@ -785,6 +818,8 @@ function build(gl, surface, { adapter, device }, alpha) {
       multiDrawArraysWEBGL: (mode, firsts, a, sizes, b, n) => { const r = pairs(firsts, a, sizes, b, n); if (r.length) draw(mode, r, 1); },
       multiDrawElementsInstancedWEBGL: (mode, sizes, a, type, offsets, b, instances, c, n) => { for (let i = 0; i < n; i++) if (sizes[a + i]) draw(mode, [offsets[b + i], sizes[a + i]], instances[c + i], type); },
     },
+    // The next draw of copies or points takes only these: first, how many, first, how many. WebGL has no such thing.
+    HSL_copies: { next: (list) => { chosen = list; } },
     WEBGL_lose_context: { loseContext: () => { gl.ended = true; device.destroy(); }, restoreContext() {} },
   };
   gl.getExtension = (name) => extensions[name] ?? null;

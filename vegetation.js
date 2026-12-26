@@ -655,6 +655,22 @@ function branchBatch(near, source, origin) {
   };
 }
 
+// How near a crown can be at most, in metres. Seen from above a tile lies within reach
+// of its branches long before any tree does. Counted anew every 40 m on the way.
+export function nearestCrown({ count, instanceMatrix: { array: m } }, origin) {
+  const from = new T.Vector3(Infinity, 0, 0);
+  let nearest = 0;
+  return (eye) => {
+    const moved = eye.distanceTo(from);
+    if (moved < 40) return nearest - moved;
+    from.copy(eye);
+    let least = Infinity;
+    for (let k = 0; k < count * 16; k += 16)
+      least = Math.min(least, (m[k + 12] + origin.x - eye.x) ** 2 + (m[k + 13] + origin.y - eye.y) ** 2 + (m[k + 14] + origin.z - eye.z) ** 2);
+    return nearest = Math.sqrt(least);
+  };
+}
+
 export function vegetation(
   scene,
   key,
@@ -747,6 +763,7 @@ export function vegetation(
   const dots = crownsAfar(far, speciesGLSL, farMaterial.uniforms, centres);
   lod.add(canopyView.partial, crownShade(far), dots);
   const middle = far.boundingSphere.center.clone().add(lod.position);
+  const reach = nearestCrown(far, lod.position);
   let primary;
   const close=closeGrove(planted, far, x, z);
   near.onBeforeRender = (renderer) => {
@@ -755,7 +772,8 @@ export function vegetation(
   };
   lod.update = camera => {
     const distance = centres.distanceToPoint(camera.position);
-    planted.visible = distance < branchRange + 1;
+    // Branches end 240 m from the middle of a crown, the shade below it 225 m from the foot.
+    planted.visible = distance < branchRange + 1 && (camera !== primary || reach(camera.position) < branchRange + 1);
     far.visible = distance < cardRange + 1;
     dots.visible = distance < pointsTo && camera.position.distanceTo(middle) + far.boundingSphere.radius > pointsFrom;
     // Secondary passes retain the complete source in its original order.

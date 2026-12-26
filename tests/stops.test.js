@@ -120,6 +120,8 @@ await streetRegister.load();
 await installStops(scene);
 await new Promise(setImmediate);
 const group = scene.children[0];
+// The labels of new stops are painted over several pictures, the furniture follows.
+const arrive = (...view) => { for (let picture = 0; picture < 70; picture++) updateStops(...view); };
 for (const [x, z] of [
   [126, 439],
   [440, 620],
@@ -128,7 +130,7 @@ for (const [x, z] of [
   [40000, 40000],
   [-40000, -40000],
 ]) {
-  updateStops(x, z, 80);
+  arrive(x, z, 80);
   if (x === 40000)
     assert.deepEqual(
       streetRegister.nearby(x, z).map((row) => row.code),
@@ -319,7 +321,17 @@ const texture = signs.material.uniforms.labels.value;
 assert(texture.isDataArrayTexture && texture.generateMipmaps && !texture.flipY);
 assert.equal(texture.image.data.byteLength, 64 * 65536);
 texture.clearLayerUpdates();
-updateStops(126, 439, 120);
+{
+  // One label takes longer than its share here: one in each picture, and nothing is sent before the last.
+  const { now } = performance, places = () => signs.instanceMatrix.array.slice(0, 16 * signs.count).join(), before = places();
+  let clock = 0, pictures = 0;
+  performance.now = () => clock += 2;
+  while (!texture.layerUpdates.size) { assert.equal(places(), before); updateStops(126, 439, 120); assert(++pictures < 65); }
+  performance.now = now;
+  assert.equal(pictures, texture.layerUpdates.size);
+  assert.notEqual(places(), before);
+}
+arrive(126, 439, 120);
 const count = texture.layerUpdates.size;
 assert(count > 0 && count < 64);
 const start = signs.geometry.attributes.kind.getY(0) * 65536;
@@ -333,9 +345,9 @@ assert.deepEqual(
   new Uint8Array(paintLabel(context, decodeStop(nearest))),
 );
 texture.clearLayerUpdates();
-updateStops(127, 441, 120);
+arrive(127, 441, 120);
 assert.equal(texture.layerUpdates.size, 0);
-updateStops(206, 439, 120);
+arrive(206, 439, 120);
 assert(texture.layerUpdates.size > 0 && texture.layerUpdates.size < count);
 console.log(
   "Stop layers at arrival and after 80 m",

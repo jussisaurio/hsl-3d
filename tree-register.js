@@ -1,16 +1,14 @@
 import { roofCell } from "./domain/roof-grid.js";
 import { tileSize } from "./domain/grid.js";
 import { shrub } from "./domain/foliage-atlas.js";
+import { plotGround, plotTiles } from "./domain/plots.js";
 import { openYards, yardTree } from "./domain/yards.js";
 import files from "./asset-index.js";
-import { assetFetch as fetch } from "./asset-url.js";
+import { tileFetch } from "./early-tile.js";
 let index;
-export async function streetTrees(key) {
+export async function streetTrees(key, lacks) {
   try {
-    index ??= fetch("/trees/index.json", {
-      signal: AbortSignal.timeout(6000),
-    }).then(async (r) => {
-      if (!r.ok) throw Error("Missing tree index");
+    index ??= tileFetch("/trees/index.json", 6000).then(async (r) => {
       const data = await r.json();
       if (!files) return data;
       if (!data.trees || !data.counts) throw Error("Invalid tree index");
@@ -22,28 +20,36 @@ export async function streetTrees(key) {
     });
     const count = (await index)[key];
     if (!count) return;
-    const response = await fetch("/trees/" + key + ".bin", {
-      signal: AbortSignal.timeout(6500),
-    });
-    const bytes = await response.arrayBuffer();
-    if (!response.ok || bytes.byteLength !== count * 6) throw Error(key);
+    const bytes = await (await tileFetch("/trees/" + key + ".bin", 6500)).arrayBuffer();
+    if (bytes.byteLength !== count * 6) throw Error(key);
     return new DataView(bytes);
   } catch (e) {
     console.warn("Tree register unavailable", key, e);
+    lacks?.("trees");
   }
 }
 // Crowns and pieces of the suburban yards (domain/yards.js), one file that the
 // first tile outside the surveyed centre opens.
 let yards;
-export async function yardOf(key, register) {
+export async function yardOf(key, register, lacks) {
   try {
-    yards ??= fetch("/yards.bin", { signal: AbortSignal.timeout(8000) }).then(async (r) => {
-      if (!r.ok) throw Error("Missing yards");
-      return openYards(await r.arrayBuffer());
-    }).catch((error) => { yards = null; throw error; });
+    yards ??= tileFetch("/yards.bin", 8000).then(async (r) => openYards(await r.arrayBuffer())).catch((error) => { yards = null; throw error; });
     return (await yards).tile(key, register);
   } catch (e) {
     console.warn("Yards unavailable", key, e);
+    lacks?.("yards");
+  }
+}
+// The surveyed ground of a tile (domain/plots.js). Without it the tile is drawn as
+// the others are.
+export async function plotsOf(key) {
+  if (!plotTiles.has(key)) return;
+  try {
+    const r = await fetch("/plots/" + key + ".bin", { signal: AbortSignal.timeout(8000) });
+    if (!r.ok) throw Error("Missing plots");
+    return plotGround(await r.arrayBuffer());
+  } catch (e) {
+    console.warn("Plots unavailable", key, e);
   }
 }
 // Locations and size classes come from Puuatlas. Crown spread and height
