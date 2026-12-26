@@ -1,5 +1,3 @@
-const sheer = new WeakSet(); // whose alpha somebody reads
-
 // Finished pictures that nobody writes to again, made smaller on the card one after the
 // other, a step in each picture of the screen. They look the same before and after, so
 // there is no hurry: a hand on the map comes first, also in the middle of one.
@@ -25,7 +23,7 @@ export function createSmallerPictures(renderer, { blocks, busy = () => false, ne
   }
   function wake() { if (!going) { going = true; next(step); } }
   return {
-    add(texture) { if (onCard(texture) && (blocks.alpha || !sheer.has(texture))) { waiting.add(texture); context.large = waiting.size + !!now; wake(); } },
+    add(texture) { if (onCard(texture)) { waiting.add(texture); context.large = waiting.size + !!now; wake(); } },
     leave(texture) { waiting.delete(texture); },
   };
 }
@@ -35,11 +33,10 @@ export function createSmallerPictures(renderer, { blocks, busy = () => false, ne
 const named = new WeakSet(), early = new Set();
 let work;
 const add = (texture) => work ? work.add(texture) : early.add(texture);
-// `alpha`: somebody reads it, so only a format that keeps it will do.
-export function makeSmaller(texture, alpha = false) {
+// Only for a picture whose alpha nobody reads.
+export function makeSmaller(texture) {
   if (named.has(texture)) return;
   named.add(texture);
-  if (alpha) sheer.add(texture);
   const { onUpdate } = texture;
   // Three.js has made the smaller levels when it says so.
   texture.onUpdate = (sent) => { onUpdate?.(sent); add(texture); };

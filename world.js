@@ -998,7 +998,6 @@ async function stageTile(entry, data, renderer, camera) {
     takeOver(active.get(entry.key), entry, renderer, camera);
     publish(entry, data);
     makeSmaller(tex);
-    makeSmaller(entry.sun, true);
     landmarksOf(entry.key, true);
     if (globalThis.hslFaults) hslFaults.tiles = (hslFaults.tiles ?? 0) + 1;
     // The equipment may have come while this tile waited for its programs,
