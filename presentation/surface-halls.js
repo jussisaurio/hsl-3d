@@ -1,8 +1,8 @@
 import * as T from "three";
-import { drawOrder } from "./domain/draw-order.js";
-import { atmosphereGLSL } from "./look.js";
-import { daylight } from "./lighting.js";
-import { sunUniforms } from "./sunlight.js";
+import { drawOrder } from "../domain/draw-order.js";
+import { atmosphereGLSL } from "../look.js";
+import { daylight } from "../lighting.js";
+import { sunUniforms } from "../sunlight.js";
 
 // The halls of the metro stations above ground: glass between steel frames, a roof, a
 // canopy and the band with the name. What each one has is its `look` in
@@ -204,7 +204,7 @@ export function paintBand(c, { name, swedish, look: { band: { letter } } }, y, w
 export async function movingStairs(at) {
   const { belt } = at.plan;
   if (!belt) return;
-  const [way, { stairKit, finish }, { light, pack, sheet }] = await Promise.all([import("./metro-way.js"), import("./metro-way-meshes.js"), import("./indoor-sheets.js")]);
+  const [way, { stairKit, finish }, { light, pack, sheet }] = await Promise.all([import("../metro-way.js"), import("../metro-way-meshes.js"), import("../indoor-sheets.js")]);
   const solid = sheet({}, 1e9), treads = [], { flight, k } = belt;
   stairKit(solid, treads, [], finish.steel).movingStairs([flight]);
   light(solid);

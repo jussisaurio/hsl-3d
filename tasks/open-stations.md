@@ -61,7 +61,7 @@ All three have the same plan at their eastern end: a hall on the street over the
 
 ## The halls: glass, steel, running escalators
 
-The halls were closed grey boxes. Each has the parts and colours of its photographs now: `look`, `glazed` and `belts` in `domain/surface-stations.js`, drawn by the kit in `surface-halls.js` (panes with frames, doors, roof, canopy, name band, lamps, escalators).
+The halls were closed grey boxes. Each has the parts and colours of its photographs now: `look`, `glazed` and `belts` in `domain/surface-stations.js`, drawn by the kit in `presentation/surface-halls.js` (panes with frames, doors, roof, canopy, name band, lamps, escalators).
 
 - **Photographs, only to look at, not in the repository:** Wikimedia Commons, fetched on 26 December 2026, 98 pictures. By Lasse Keskinen (CC BY-SA 4.0, those of 2026 CC BY 4.0), JIP (CC BY-SA 4.0), Otto Karikoski, Esa Piironen, OtsoTA, jampe, junafani, Vihermarja, Safa Hovinen, Josutus, EliasRa, Pullaharakka, Powerresethdd (CC BY or CC BY-SA), Mika Lappalainen, Sakari Kiuru and Jan Alanco (CC BY 4.0, some from Helsinki City Museum), Skorpion87 (public domain), Gálaniitoluodda (CC0), Sadenäyttely and Fravii.
 
@@ -99,6 +99,7 @@ The halls were closed grey boxes. Each has the parts and colours of its photogra
 - **Not taken:** milliseconds, a real phone, Herttoniemi at phone size (on a computer 3,000 triangles more than the house before).
 - **What failed on the way:** the panes of Kulosaari and Siilitie stayed solid at the door, because "near" was measured from the middle of the platform. Half of Myllypuro's band flickered into its backing at 5 mm, it has 3 cm now. The invented wooden house stuck out of the first front of Herttoniemi, its outline is not square.
 - **Still wrong:** a few dark spots on the floor at Myllypuro, seen from outside, where the land comes through. The M cubes and posts before the entrances are not there.
+- **Seen by the lead, not built:** the halls glow little at night (Rastila), and the ground before Kulosaari, Rastila and Vuosaari is a bare grey surface.
 
 ## Lamps over the doors
 

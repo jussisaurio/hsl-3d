@@ -13,7 +13,7 @@ import { sunUniforms, sunlightGLSL, invalidateSun } from "./sunlight.js";
 import { shortWays } from "./domain/short-ways.js";
 import { platformFolk } from "./simulation/platform-folk.js";
 import { heightAt } from "./terrain.js";
-import { band, drape, farPanes, frames, glass, glassMesh, hallLamps, houseFront, movingStairs, openings, paintBand } from "./surface-halls.js";
+import { band, drape, farPanes, frames, glass, glassMesh, hallLamps, houseFront, movingStairs, openings, paintBand } from "./presentation/surface-halls.js";
 import { uploadSlot } from "./uploads.js";
 
 // Platforms of the metro stations above ground, see domain/surface-stations.js.
