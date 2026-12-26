@@ -489,6 +489,56 @@ Bytes are what lay on the card, every buffer counted, in Chromium at 402 x 714 a
 | **One changed label makes the small copies of all 64 layers again** | `stops.js:234` | Not counted | Open, only read |
 | **Lawn mask read back twice**, heights of patches and lamps looked up on the page | `tile.worker.js`, `terrain-blocks.js`, `vegetation.js` | Not counted | Open, only read |
 
+### What a phone holds as textures, one by one
+
+Counted at each `createTexture` with the place that made it, and whether a draw of a turning picture bound it. Chromium, 402 x 714 at density 3, effects on, by night, before the changes of this chapter. Not an iPhone.
+
+| What | Above, MB (pieces) | Street, MB (pieces) | In the street, in the picture |
+| --- | --- | --- | --- |
+| Painted ground of a tile, 768 with small copies, `world.js` `groundMesh` | 21.0 (7) | 30.0 (10) | 3 of 10 |
+| Region beyond the city, 1024 and 512, `regional-backdrop.js` | 21.3 (4) | 24.0 (6) | 2 of 6 |
+| Ground by lamp light, 1536, `night-ground.js` | 24.0 (2) | 24.0 (2) | 2 of 2 |
+| Targets of the picture | 20.5 | 20.6 | all |
+| Walls: tables and signs, `municipal.js`, `shop-signs.js` | 15.5 (24) | 20.0 (39) | 12 of 39 |
+| Light of the station hall, 22 layers, `great-hall.js` | 0 | 16.8 (1) | bound |
+| Photographs, `street-photo.js` | 0 | 13.7 (4) | 3 of 4 |
+| Classes of the ground, 768, `paving.js` | 6.8 (3) | 11.3 (5) | 2 of 5 |
+| Night ground from afar, 384 | 6.6 (9) | 10.8 (14) | 3 of 14 |
+| Clouds, two sheets | 7.3 | 7.3 | 1 of 2 at a time |
+| Light by the houses, 608, `horizonMap` | 4.9 (7) | 7.1 (10) | 4 of 10 |
+| Everything else | 27 | 50 | |
+| **All textures** | **155** | **235** | 153 |
+| Buffers beside them | 49 | 89 | |
+
+**The pictures of 768 x 768** are two families: the painted ground of each tile (3.0 MB with its small copies) and the classes of its ground (2.3 MB). **The six of 1024 x 1024** are three to four sheets of the region (5.3 MB each), the leaves (`vegetation.js`) and the sheet of the street signs (`boards.js`).
+
+| What can go | Gain in the street | State |
+| --- | --- | --- |
+| Classes of the ground where a pixel is too large to show them, seen at the slant of a street (`domain/ground-pixel.js`) | 11.3 to 4.5 MB, counted. Above nothing: there all are used | Repaired |
+| Region at half size where a pixel covers more ground than a point of it | 8 MB worked out: two of three sheets go from 5.3 to 1.3 | Repaired, REGION |
+| Hall light: two to six of 22 layers at a time | up to 12 MB, 17 where the hall is only seen from the street | Open, see area A |
+| Painted ground of far tiles at 384 | about 16 MB for seven tiles | Open: the worker paints it and the page keeps no copy, so coming nearer means painting again |
+| Photograph of the grill kiosk, 1200 x 900, loaded within 390 m, where it is 8 pixels wide | 5.5 MB, or 4.1 at half size | Open: at half size it is softer from close by |
+| Colours and depth with four samples, 13 MB, never read back | 13 MB where the browser knows `TRANSIENT_ATTACHMENT` | Open, `gpu/`. Not tried |
+
+**150 MB is out of reach with this alone.** All rows together are about 65 MB of 324 in the street. The largest rest is geometry.
+
+### What is not there the first time
+
+`node tools/first-turns-check.js` goes through 32 turns in one visit at the size of a phone, the processor slowed four times, watches what the browser shows, and fails on a black picture, on one that flashes up between two others, and when the last pass was left out. It pretends not to be automated: for an automated browser the page does not hold back light and snow (`holdVariants` in main.js), and then snow takes the houses for up to 2.4 s and the street for 4.5. **No visitor sees that**, but whoever tests with Playwright does.
+
+| Turn | Shown | State |
+| --- | --- | --- |
+| Quality down, without effects, and back | Whole. Was 1.6 to 2 s of black | Repaired before, 4ff04133 |
+| Dusk, night, day, rain, fog, snow, clear | Whole: old light stays until the new one is built. Rain on the ground 0.3 s later than the rain | |
+| Flat view, region, home, fly, film | Whole | |
+| Walk, station hall, way to the metro | Whole. One landmark up to 0.5 s late | |
+| **Ride a tram, bus, ferry; from one metro to another** | The seat without its cabin, on the bare road: 67, 100, 283 and 50 ms | RIDES |
+| Trams, buses and trains coming near | Their near body missing for up to 1 s | BODIES |
+| Tunnel walls on a ride that starts in the rock | 37 ms late, black behind the windows | Open, hardly to be seen |
+
+**The class of faults:** `compileAsync` only says that a shader is there. The pipeline is asked for by the first draw, and that draw is left out. Whoever waits for "linked" and then shows something has a gap. `presentation/link-whole.js` links and draws three corners on a stamp until nothing is left out. Tiles go another way: the blocks they replace stay until all their houses are known.
+
 **Joining the originals away** was the first plan for the joined copies. It fails where a second program with fewer attributes comes later.
 
 **Files read from top to bottom**: world.js, tile.worker.js, infrastructure/tile-scheduler.js, infrastructure/tile-residency.js, domain/street-coverage.js, municipal.js, municipal.worker.js, survey-view.js, survey-codec.js, survey-landmarks.js, survey-index.js, survey-feet.js, survey-sheet.js, survey-openings.js, survey-envelope.js, survey-bounds.js, survey-normals.js, aerial-cache.js, aerial-atlas.js, vegetation.js, crowns-afar.js, crown-shade.js, grove-view.js, branch-view.js, branchwork.js, root-shade.js, reflected-bank.js, turf.js, meadow.js, street-kit.js, street-kit.worker.js, streets.js, street-raster.js, street-photo.js, street-irradiance.js, street-lines.js, road-strips.js, ground-cover.js, paving.js, roofs.js, roof-kit.js, roof-frames.js, roof-kinds.js, roof-tones.js, roof-profile.js, roof-engine.js, pitched-roof.js, buildings.js, building-mesh.js, building-kind.js, building-footprints.js, building-survey.js, building-style.js, building-uses.js, wall-record.js, wall-frames.js, wall-layout.js, wall-props.js, wall-dress.js, wall-height.js, wall-style.js, wall-twins.js, wall-kinds.js, wall-clock.js, harbor.js, harbor.worker.js, harbor-meshes.js, shore-batch.js, moorings.js, jetty.js, islands.js, island-walls.js, masts.js, deck-meshes.js, floor-grid.js, domain/squares.js, snow-banks.js, landmarks.js, monuments.js, domain/monuments.js, monument-draw.js, monument-meshes.js, monument.worker.js, monument-outlines.js, monument-parts.js, monument-kit.js, monument-material.js, stops.js, stop-grid.js, stop-label.js, stop-label.worker.js, stop-led.js, stop-register.js, stop-search.js, stop-source.js, signals.js, terrain.js, terrain-grid.js, terrain-blocks.js, terrain-mesh.js, terrain-profile.js, terrain.worker.js, lane-levels.js, tile-package.js, tile-layers.js, tile-props.js, early-tile.js, opening-stream.js, skyline-lod.js, tree-register.js, footways.js, tram.js, shoal.js, garden.js, catenary.js, parked-cars.js, shop-places.js, street-notices.js, yard-crowns.js, survey-ride-lab.js, history/time-machine.mjs, time-machine-core.mjs, viewpoints.mjs, lost-time.mjs; in presentation/: tile-binding.js, stage-draw.js, tile-bounds.js, uploads.js, street-kit-models.js, night-ground.js, regional-backdrop.js, stop-card.js, stop-furniture.js, stop-guide.js, stop-label-cache.js, stop-pin.js, stop-surfaces.js, stop-watch.js.
