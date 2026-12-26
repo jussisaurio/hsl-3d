@@ -6,10 +6,10 @@ export const nearest = 2, farthest = 5000;
 // Is the picture that was painted for camera `a` still good for camera `b`? The sea looks it up
 // around the eye it was painted for, so every path stays at its lamp and only turns too late.
 // What counts is the edge: a tenth of the width is spare on each side, at least 0.04 radians on
-// a phone. Both are the numbers of a matrix, then two of the lens.
+// a phone. High above the city the paths are short and faint, and the camera flies fast. Both are the numbers of a matrix, then two of the lens.
 export function stillGood(a, b) {
   const turned = 1 - (a[8] * b[8] + a[9] * b[9] + a[10] * b[10]), moved = Math.hypot(b[12] - a[12], b[13] - a[13], b[14] - a[14]);
-  return turned < 3e-4 && moved < .03 * Math.max(20, b[13]) && a[16] === b[16] && a[17] === b[17];
+  return turned < 3e-4 && moved < Math.max(.6, .03 * b[13], .14 * (b[13] - 300)) && a[16] === b[16] && a[17] === b[17];
 }
 
 // `e` is the matrix of the camera, `p` that of its lens. Returns the middle bearing as x and z,

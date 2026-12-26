@@ -64,9 +64,9 @@ test("the picture of the paths holds all water that the camera sees", () => {
 });
 
 test("the picture of the paths lasts through a small turn, not through a jump", () => {
-  const shot = (yaw, x = 0, fov = 48) => {
+  const shot = (yaw, x = 0, fov = 48, height = 80) => {
     const camera = new PerspectiveCamera(fov, .56, 1, 9000);
-    camera.position.set(x, 80, 0);
+    camera.position.set(x, height, 0);
     camera.rotation.y = yaw;
     camera.updateMatrixWorld(true);
     return [...camera.matrixWorld.elements, camera.projectionMatrix.elements[0], camera.projectionMatrix.elements[5]];
@@ -74,5 +74,6 @@ test("the picture of the paths lasts through a small turn, not through a jump", 
   assert.ok(stillGood(shot(1), shot(1.02, .5)));
   assert.ok(!stillGood(shot(1), shot(1.04)), "turned");
   assert.ok(!stillGood(shot(1), shot(1, 3)), "moved");
+  assert.ok(stillGood(shot(1, 0, 48, 1300), shot(1, 100, 48, 1300)), "flown high up");
   assert.ok(!stillGood(shot(1), shot(1, 0, 40)), "zoomed");
 });
