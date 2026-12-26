@@ -48,7 +48,7 @@ export function model(shape, width) {
   return { points, corners };
 }
 
-export function lampShade(layer) {
+export function lampShade() {
   const geometry = new BufferGeometry();
   const position = new BufferAttribute(new Float32Array(3 * budget), 3).setUsage(DynamicDrawUsage);
   const index = new BufferAttribute(new Uint16Array(3 * budget), 1).setUsage(DynamicDrawUsage);
@@ -57,13 +57,14 @@ export function lampShade(layer) {
   geometry.setDrawRange(0, 0);
   const mesh = new Mesh(geometry, new MeshBasicMaterial());
   mesh.name = "lamps shadow";
-  mesh.layers.set(layer);
+  mesh.layers.set(1);
   mesh.frustumCulled = false;
   mesh.visible = false;
   let models, wide;
   // `streets` holds `count` street lamps and `squares` those of squares, `x` and `z` are the
   // middle of the picture. `map` is the square of the sun map: its middle and width along
-  // its axes, the size of a texel, and the turn of the world into them.
+  // its axes, the size of a texel, and the turn of the world into them. Gives the mesh, for
+  // the time of that map, or nothing.
   function fill(streets, count, squares, x, z, { a, b, width, texel, rays }) {
     if (wide !== (wide = unbroken * texel)) models = Object.fromEntries(Object.entries(shapes).map(([kind, shape]) => [kind, model(shape, wide)]));
     const e = rays.elements, near = [], half = width / 2 + 1.5;
@@ -103,7 +104,7 @@ export function lampShade(layer) {
       attribute.needsUpdate = true;
     }
     geometry.setDrawRange(0, n);
-    mesh.visible = n > 0;
+    return n ? mesh : null;
   }
   return { mesh, fill };
 }

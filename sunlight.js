@@ -13,9 +13,9 @@ const inverse = new T.Quaternion();
 const rays = new T.Matrix4();
 light.layers.set(1);
 // Casters too thin for any but the nearest map, 160 m wide. Whoever has some writes them
-// down in `fill` just before that map is drawn, and never asks for a map of its own.
-export const thinLayer = 4;
-light.layers.enable(thinLayer);
+// down in `fill` just before that map is drawn, and never asks for a map of its own. It
+// gives the mesh, which is only shown to this map. No layer of its own does that: several
+// meshes know the light by its one layer (monument-draw.js).
 let fillThin;
 export const drawThin = (fill) => { fillThin = fill; };
 let aimed;
@@ -299,11 +299,11 @@ function redraw(renderer, scene, a, b, width, range, part = false) {
   const prev = renderer.getRenderTarget(),
     material = scene.overrideMaterial,
     background = scene.background;
+  let thin;
   try {
     scene.background = null;
     scene.overrideMaterial = depth;
-    if (width === 160) fillThin?.({ a, b, width, texel: width / cache.width, rays });
-    else light.layers.disable(thinLayer);
+    if (width === 160 && (thin = fillThin?.({ a, b, width, texel: width / cache.width, rays }))) thin.visible = true;
     if (part) strips(touched.x,touched.y,touched.w,touched.h,ox,oy,draw);
     else if (reuse) scrollSun(dx,dy,ox,oy,draw);
     else draw(0,0,0,0,8,8);
@@ -324,7 +324,7 @@ function redraw(renderer, scene, a, b, width, range, part = false) {
     dirty = true;
     throw error;
   } finally {
-    light.layers.enable(thinLayer);
+    if (thin) thin.visible = false;
     renderer.setRenderTarget(prev);
     scene.overrideMaterial = material;
     scene.background = background;

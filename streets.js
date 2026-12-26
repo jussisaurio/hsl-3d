@@ -1,6 +1,6 @@
 import { classic, lampBatch, lampView, lanes, polesShow, show } from "./presentation/lamp-view.js";
 import { lampShade } from "./presentation/lamp-shade.js";
-import { drawThin, thinLayer } from "./sunlight.js";
+import { drawThin } from "./sunlight.js";
 import { drawOrder } from "./domain/draw-order.js";
 import { tileSize, halfTile } from "./domain/grid.js";
 import { lampUniforms, shops } from "./street-irradiance.js";
@@ -169,7 +169,7 @@ export function streetLights(scene, link, over = scene) {
   layer = scene;
   linkKit = link;
   scene.add(near.mesh, far.mesh);
-  const shade = lampShade(thinLayer);
+  const shade = lampShade();
   scene.add(shade.mesh);
   drawThin((map) => shade.fill(standing, poles, squares, middle.x, middle.z, map));
   over.add(glow);
