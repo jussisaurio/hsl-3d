@@ -1,6 +1,6 @@
 import * as T from "three";
-import { toWorld } from "./domain/great-hall.js";
-import { climb, doorHeight, openStairs } from "./domain/open-stairs.js";
+import { toWorld } from "../domain/great-hall.js";
+import { climb, doorHeight, openStairs } from "../domain/open-stairs.js";
 
 // The open stairs of exits O, Q and R as one mesh, in the paints of entry-geometry.js and
 // for the material of subway-entry.js. Its lamps under a canopy lie behind local z = 0, so

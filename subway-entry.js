@@ -6,7 +6,7 @@ import { heightAt } from "./terrain.js";
 import { addFootprints } from "./domain/footprints.js";
 import { addRoom } from "./domain/indoors.js";
 import { openRoom, railings } from "./domain/open-stairs.js";
-import { origin } from "./open-stair-geometry.js";
+import { origin } from "./presentation/open-stair-geometry.js";
 import { daylight } from "./lighting.js";
 import { atmosphereGLSL } from "./look.js";
 import { sunUniforms, sunlightGLSL } from "./sunlight.js";
