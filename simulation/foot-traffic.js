@@ -315,7 +315,8 @@ const nobody = Object.freeze([]);
 
 // The people of a tile take about 1 MB and 2 ms, so only tiles near the walkers have any.
 // Where everybody is follows from the clock, and they are the same when they come back.
-// `pace` says how many milliseconds a sample may spend on people and pieces that are new.
+// `pace` says how many milliseconds a sample may spend on people and pieces that are new,
+// and is told whether the crowd is complete, which takes time itself.
 //
 // A frame borrows the actor array until the next sample. Frustum, camera,
 // vehicle filters and instance limits are exclusively presentation inputs.
@@ -421,7 +422,7 @@ export function createFootTraffic(stations = new Map(), pace = () => Infinity) {
   // `soon` is the radius in which people are prepared while none are seen yet.
   function sample(x, z, radius, time, trading, level, platform, soon = 0) {
     actors.length = 0;
-    const ms = pace();
+    const ms = pace(stage > 2);
     openSlice(ms);
     try {
       return collect(x, z, radius, time, trading, level, platform, ms === Infinity, soon);
