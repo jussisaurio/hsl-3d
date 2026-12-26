@@ -91,12 +91,12 @@ try {
       touchPoints: y ? [{ id: 1, x: 190, y }] : [],
     });
   // Under the title a swipe does not move the map, and a busy machine shows it for long.
-  // Four are enough otherwise.
-  for (let i = 0; i < 4 || i < 40 && !await page.evaluate(() => patches.full); i++) {
-    if (i >= 4) await page.waitForTimeout(700);
+  // Each swipe leaves the ground time to arrive: the fourth already ends over open sea.
+  for (let i = 0; i < 40 && !await page.evaluate(() => patches.full); i++) {
     await touch("touchStart", 110);
     for (let y = 150; y < 750; y += 40) await touch("touchMove", y);
     await touch("touchEnd");
+    await page.waitForTimeout(1000);
   }
   await page.waitForFunction(() => patches.full > 0);
   await page.click("#home");
