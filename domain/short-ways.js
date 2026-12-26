@@ -49,6 +49,8 @@ const plans = {
     ],
     doors: [{ at: [-59.7, 0.9], out: [0, -1], thick: 0.3 }, { at: [-59.8, 10.7], out: [0, 1], thick: 0.3 }, { at: [79.8, -3.2], out: [1, 0], thick: 0.3 }],
     lifts: [{ box: [-40.1, -38.3, -3.94, -1.9], face: 1, w: -2.8 }, { box: [-39.6, -37.8, 13.8, 15.72], face: 1, w: 14.7 }, { box: [67.9, 69.5, -0.3, 1.3], face: -1, w: 0.5 }],
+    // White steel overhead in pictures, and floors of pale tiles.
+    paint: { ceiling: [0.66, 0.66, 0.64], floor: [0.64, 0.62, 0.57], steel: [0.66, 0.65, 0.63] },
     signs: [{ at: [-21.18, 3.6], way: [0, 1], wide: 4.8 }, { at: [47.08, 1], way: [0, -1], wide: 4 }],
   },
 };

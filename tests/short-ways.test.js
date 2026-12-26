@@ -11,6 +11,7 @@ import { find, holeOf, shortWays, wayRoom } from "../domain/short-ways.js";
 import { stationHalls, stationPlan } from "../domain/station-halls.js";
 import { waysUp } from "../domain/ways-up.js";
 import { tracer, tree } from "../light-rays.js";
+import * as itakeskus from "../simulation/itakeskus-folk.js";
 import { shortWayMeshes } from "../short-way-meshes.js";
 import { sharedSurfaces } from "../tools/shared-surfaces.js";
 
@@ -84,6 +85,25 @@ for (const [name, way] of Object.entries(shortWays)) {
       assert.equal(Math.sign(plan.toLocal(x + a, z + b)[0] - u), Math.sign(escalator.way > 0 ? foot - top : top - foot));
     }
   }));
+  if (name === "Itäkeskus") test(`${name}: people walk on the floors, ride on the steps and appear only at the doors`, () => {
+    const crowd = itakeskus.folk(plan, 20), before = new Map(), room = wayRoom(way, plan), hall = platformRoom(plan), low = new Set(), high = new Set();
+    let paces = 0;
+    for (let time = 5000; time < 5600; time += 0.1) {
+      const now = new Set();
+      for (const p of crowd(time, 1)) {
+        now.add(p);
+        const [u, w] = plan.toLocal(p.px, p.pz), door = way.doors.some((one) => { const [deep, side] = one.from(u, w); return deep < 1.3 && Math.abs(side) < 1.2; }), at = [u, w, p.y].map((v) => v.toFixed(2));
+        const floor = Math.max(room.floor(p.px, p.pz, p.y + eye), hall.floor(p.px, p.pz, p.y + eye)), old = before.get(p);
+        assert(door || Math.abs(floor - p.y) < 0.3, `${at} over ${floor}`);
+        if (old) { assert(Math.hypot(p.px - old[0], p.pz - old[1]) < 0.35 && Math.abs(p.y - old[2]) < 0.2, `a jump to ${at}`); paces++; }
+        else if (time > 5000) assert(door, `appears at ${at}`);
+        (p.y < platform + 0.3 ? low : high).add(p);
+        before.set(p, [p.px, p.pz, p.y]);
+      }
+      for (const p of before.keys()) if (!now.has(p)) before.delete(p);
+    }
+    assert(paces > 20000 && low.size > 15 && high.size > 15, `${paces} ${low.size} ${high.size}`);
+  });
   test(`${name}: only past a door is somebody inside, and nobody stands over a hole`, () => {
     for (const { at } of way.doors) {
       const here = (deep) => find(way, plan, ...plan.toWorld(...at(0, deep)), street + eye);

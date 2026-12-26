@@ -53,3 +53,4 @@ Pictures from Wikimedia Commons, fetched reduced on 26 December 2026 to look at.
 - The frame of the opening on the platform flickered, see `tasks/koivusaari.md`.
 - The platform was too dark at first, its lamps are stronger now.
 - The shaft stood 35 cm in the tunnel of the southern track, whose rock showed beside the escalators. It lies 0.8 m further north now, 1.6 m from the mapped line, and a test keeps every shaft clear of the tunnels.
+- The lower end of the shaft was very dark, see the last line of `tasks/koivusaari.md`.
