@@ -343,7 +343,7 @@ Order: Hakaniemi, Helsingin yliopisto, Sörnäinen, then Herttoniemi and Itäkes
 
 - **Mapped (OpenStreetMap):** two tracks 43 to 50 m apart, at Sörnäinen 44 m, each with a platform on its inner side: H0021 and H0020, 175 and 173 m long, H0025 and H0024, 120 m. The passage that leaves both platforms of Helsingin yliopisto at their western end (way 465145488). At Sörnäinen the foot of the escalators and lifts between the eastern ends (way 35744430). **Published:** Sörnäinen lies 3 m under the sea. **In words and photographs:** yellow walls at Sörnäinen, blue rock at Helsingin yliopisto.
 - **Estimated:** the depth of the platforms, 6.2 m from the edge to the wall. They are mapped as a single line, which I read as their middle. The height of Helsingin yliopisto (19.4 and 19.1 m under the sea, from the profile in `metro.bin`). The vault, 5.6 m over the platform, the shades of yellow and blue, concrete walls at Helsingin yliopisto, panels at Sörnäinen, lamps, benches, signs, and at Sörnäinen the place of the way out.
-- **Not there:** the hall between the two platforms and the way up. Slats hang before the way out. So one cannot change direction at these stations.
+- **Not there:** the way up. The corridor between the two platforms came later, see below.
 - **What failed:** the wall behind the platform and the wall behind the track were swapped, the test that looks for holes found it.
 - **Seen in the app:** Helsingin yliopisto eastbound with the recorded train 50-123. No recorded train stops at Sörnäinen, and none long enough westbound at Helsingin yliopisto, so those three halls were tried with made-up trains in a copy of the recording that is not in the repository.
 - **Cost:** light maps of 10 to 11 KB each. At phone size, one train, from the seat and on the platform: at most 78,442 triangles and 20 draws, on a computer 101,540 and 20 (Hakaniemi 103,873). In the opening script 284 bytes. No milliseconds taken, no real phone.
@@ -370,6 +370,16 @@ Order: Hakaniemi, Helsingin yliopisto, Sörnäinen, then Herttoniemi and Itäkes
 - **The doors** are drawn panes that one walks through. One does not see the room from the street, nor the street from inside.
 - **What failed:** the end of the corridor and the vault of the hall stood up through its floor as a black sill, seen only in the app. A test asks for that now. The steps of the escalators vanished from some places, because three guessed where they are. On the square one still counted as below ground after leaving, until one was 5 m from the door.
 - **Cost:** a light map of 16 KB. Nothing of it loads until somebody is within 180 m of the door or rides towards Hakaniemi; that person now also gets the rails and trains of the metro loaded. At phone size at most 81,278 triangles and 20 draws on the platform with a train, and 76,082 and 21 on the way. In the opening script 51 bytes. No milliseconds taken, no real phone, nobody has listened.
+
+**Across to the other platform, Helsingin yliopisto and Sörnäinen**
+
+- **What one can do:** get off, walk through the corridor to the other hall and ride back.
+- **Mapped (OpenStreetMap):** at Helsingin yliopisto the footway from platform to platform (465145488), and at its middle the escalators up to the west (35744433) with an inclined lift beside them (465145489). At Sörnäinen the foot of the escalators up to the east (35744430) between two inclined lifts (465149338, 465149341).
+- **Estimated:** width (4.8 m), height, tiles, lamps. At Sörnäinen also that the corridor joins both platforms there: only a private corridor (1497332000) is mapped across. Escalators and lifts are moved by up to 60 cm so that they do not overlap.
+- **Not there:** the way up from these two stations. Slats hang before the escalators, the lifts stay shut. Nobody else walks in the corridor.
+- **Drawn:** the walls of both halls only for somebody in line with both doors. Trains and people belong to the nearer hall, so those of the other appear when one is half way.
+- **Checked in the app:** Helsingin yliopisto from east to west on a computer, Sörnäinen from west to east at phone size, with trains made up for Sörnäinen in a copy of the recording that is not in the repository. There I also boarded the train the other way. In none of the pictures of the walk was the city drawn.
+- **Cost:** light maps of 3 KB each. In the corridor at phone size at most 22,898 triangles and 16 draws, on the platforms of Sörnäinen after crossing 64,816 and 22, on a computer 92,078 and 22 at Helsingin yliopisto. Whoever gets off has both halls on the card. The megabytes for that are not measured, no milliseconds taken, no real phone.
 
 ## To check by ear
 

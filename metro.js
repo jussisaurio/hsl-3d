@@ -7,7 +7,7 @@ import { lightCabin, slidingDoors, underSea } from "./metro-cabin.js";
 import { moveDoors, platformSide } from "./domain/metro-doors.js";
 import { doorByte } from "./domain/metro-leaves.js";
 import { nearEntrance } from "./domain/metro-stretch.js";
-import { halls, metroRide } from "./metro-ride.js";
+import { crossings, halls, metroRide } from "./metro-ride.js";
 import { blastRock } from "./metro-tunnel.js";
 import { metroTracks } from "./metro-tracks.js";
 import { name as central } from "./domain/metro-hall.js";
@@ -206,9 +206,16 @@ export async function metroLine({ scene, paint, link }) {
       if (mesh.count) uploadVehicle(mesh);
     }
     hall?.update(eye, down, deep ? ride.place : undefined);
+    // The corridor to the other platform, and what one sees of that.
+    const others = [];
+    for (const crossing of crossings.values()) {
+      for (const one of crossing.update(eye, halls, hall)) others.push(one.still(eye));
+      if (crossing.wanted) for (const key of crossing.keys) if (!halls.some(({ name }) => name === key)) askHall(key);
+      if (!crossing.keys.some((key) => asked.has(key) || halls.some(({ name }) => name === key))) crossing.release();
+    }
     below.company = !!(deep && (hall || riders.list.length));
     if (!hall && below.place?.other) below.place.other = undefined;
-    if (deep || hall) below.show([...(deep ? ride.parts : []), ...(hall?.parts ?? []), ...meshes, ...(open ? [cabin, cabin.glazing] : [])]);
+    if (deep || hall) below.show([...(deep ? ride.parts : []), ...(hall?.parts ?? []), ...others, ...meshes, ...(open ? [cabin, cabin.glazing] : [])]);
     else if (showing) below.show([]);
     showing = !!(deep || hall);
     return close;

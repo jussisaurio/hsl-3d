@@ -68,6 +68,9 @@ for (const key of Object.keys(stationHalls)) {
         if (Math.min(Math.abs(over - n), Math.abs(over - s)) < mouth.wide && hit.tri < 0) continue;
         // Through the open doors of a way up one sees the way, which is another model.
         if (plan.openings.some((one) => { const at = one.at === "house west" ? plan.house?.west : plan.house?.east, t = (at - u) / Math.cos(a); return one.way && t > 0 && Math.abs(w + t * Math.sin(a) - one.w) < one.half + 0.05 && (hit.tri < 0 || hit.t > t * flat - 0.3); })) continue;
+        // And through the door in the long wall the corridor to the other platform.
+        const wall = lane === undefined ? NaN : plan.walls(u)[lane], beyond = u + (wall - w) / Math.tan(a);
+        if ((wall - w) * Math.sin(a) > 0 && (hit.tri < 0 || hit.back) && plan.openings.some((one) => one.way && Math.abs(beyond - one.u) < one.half + 0.1)) continue;
         assert(hit.tri >= 0 && !hit.back, `a hole at ${u}, ${w} towards ${i}`);
       }
     }

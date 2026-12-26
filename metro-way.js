@@ -106,6 +106,7 @@ function signGeometry(signs, rows) {
 
 // The surfaces of the way, or with the rails those of the platform hall of a station.
 export const metroMeshes = (rails = null, station) => workerJob(() => new Worker(new URL("./metro-mesh.worker.js", import.meta.url), { type: "module" }), rails && { rails, station }, rails ? [rails] : []);
+export const crossingParts = (rails, crossing) => workerJob(() => new Worker(new URL("./metro-mesh.worker.js", import.meta.url), { type: "module" }), { rails, crossing }, [rails]);
 export const wayUpMeshes = (wayUp) => workerJob(() => new Worker(new URL("./metro-mesh.worker.js", import.meta.url), { type: "module" }), { wayUp }, []);
 // What the way and the hall of the platform share: their surfaces and signs.
 export function partGeometry(part, count = part.inner) {

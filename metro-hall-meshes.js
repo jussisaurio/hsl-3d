@@ -146,14 +146,16 @@ export function hallMeshes(plan) {
     if (!plan.low || !home) up(a, b, w - half, w + half, platform, stone);
   }
 
-  // The way out through a long wall: a recess with a frame, and slats before it.
-  for (const { u, half, height } of doors) {
+  // The way out through a long wall: a recess with a frame, and slats before it if
+  // nothing is built behind.
+  for (const { u, half, height, way } of doors) {
     const k = inside, out = k ? 1 : -1, top = platform + height, [a, b] = [u - half, u + half], w = (v) => plan.walls(v)[k], deep = (v) => w(v) + out * 0.2, n = [0, 0, -out];
     const ends = [a, b], flat = (p, q, y0, y1, id) => sheetOf(ends.map((v) => [[v, y0, p(v)], [v, y1, q(v)]]), y0 === y1 ? [0, y0 > platform ? -1 : 1, 0] : n, id);
     flat(w, w, top, platform + 2.6, lower);
-    flat(deep, deep, platform, top, dark); flat(w, deep, top, top, steel); flat(w, deep, platform, platform, stone);
+    if (!way) flat(deep, deep, platform, top, dark);
+    flat(w, deep, top, top, steel); flat(w, deep, platform, platform, stone);
     for (const [v, way] of [[a, 1], [b, -1]]) sheetOf([platform, top].map((y) => [[v, y, w(v)], [v, y, deep(v)]]), [way, 0, 0], steel);
-    for (let y = platform + 0.06; y < top - 0.08; y += 0.16) flat((v) => w(v) + out * 0.1, (v) => w(v) + out * 0.07, y, y + 0.1, steel);
+    if (!way) for (let y = platform + 0.06; y < top - 0.08; y += 0.16) flat((v) => w(v) + out * 0.1, (v) => w(v) + out * 0.07, y, y + 0.1, steel);
   }
 
   // A plain house round stairs that rise from the middle of a platform.

@@ -13,7 +13,7 @@ import { railHeight, trackPoint, tracks } from "./metro-line.js";
 // Doors that lead on stand shut.
 //
 // At Helsingin yliopisto and Sörnäinen the two tracks lie 43 to 50 m apart, each with a
-// platform on its inner side: two halls, which one enters by riding in. Both are mapped
+// platform on its inner side: two halls, with a corridor from the one to the other (crossings.js). Both are mapped
 // as one line along the middle of the platform, so its depth is our estimate too. The
 // platform of Sörnäinen lies 3 m under the sea (published), that of Helsingin yliopisto
 // where metro.bin has it. In words and photographs: yellow walls at Sörnäinen, blue rock
@@ -32,12 +32,12 @@ const university = { ...tube, name: "Helsingin yliopisto", swedish: "Helsingfors
 const sornainen = { ...tube, name: "Sörnäinen", swedish: "Sörnäs", paint: { wall: [0.74, 0.56, 0.14] } };
 export const stationHalls = {
   // Footway 465145488 leaves both platforms at their western end, H0021 and H0020.
-  "Helsingin yliopisto east": { ...university, lane: 0, file: "yliopisto-east", ends: { west: -87.4, east: 87.4 }, openings: [{ at: "inner", u: -84.6, half: 1.6, height: 2.4 }], seats: [-52, -20, 20, 52] },
-  "Helsingin yliopisto west": { ...university, lane: 1, file: "yliopisto-west", ends: { west: -86.3, east: 86.3 }, openings: [{ at: "inner", u: -83.5, half: 1.6, height: 2.4 }], seats: [-52, -20, 20, 52] },
+  "Helsingin yliopisto east": { ...university, lane: 0, file: "yliopisto-east", ends: { west: -87.4, east: 87.4 }, openings: [{ at: "inner", u: -84.6, half: 1.6, height: 2.4, way: true }], seats: [-52, -20, 20, 52] },
+  "Helsingin yliopisto west": { ...university, lane: 1, file: "yliopisto-west", ends: { west: -86.3, east: 86.3 }, openings: [{ at: "inner", u: -83.5, half: 1.6, height: 2.4, way: true }], seats: [-52, -20, 20, 52] },
   // The foot of escalator 35744430 and of both lifts lies between the eastern ends of
   // H0025 and H0024. How one gets there from the platforms is not mapped.
-  "Sörnäinen east": { ...sornainen, lane: 0, file: "sornainen-east", ends: { west: -60, east: 60 }, openings: [{ at: "inner", u: 57, half: 1.6, height: 2.4 }], seats: [-38, -8, 24] },
-  "Sörnäinen west": { ...sornainen, lane: 1, file: "sornainen-west", ends: { west: -59.8, east: 59.8 }, openings: [{ at: "inner", u: 56.8, half: 1.6, height: 2.4 }], seats: [-38, -8, 24] },
+  "Sörnäinen east": { ...sornainen, lane: 0, file: "sornainen-east", ends: { west: -60, east: 60 }, openings: [{ at: "inner", u: 57, half: 1.6, height: 2.4, way: true }], seats: [-38, -8, 24] },
+  "Sörnäinen west": { ...sornainen, lane: 1, file: "sornainen-west", ends: { west: -59.8, east: 59.8 }, openings: [{ at: "inner", u: 56.8, half: 1.6, height: 2.4, way: true }], seats: [-38, -8, 24] },
   // Ways 18377424 and 560325308 are the edges. Escalators 18377770 and 1580250912 with
   // the stairs 1580250905 rise from the middle, 18377407 from the southern end, and two
   // lifts (nodes 3044136850 and 14384364966) stand behind the northern one.

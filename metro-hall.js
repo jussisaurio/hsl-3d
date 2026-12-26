@@ -13,6 +13,7 @@ import { doors, escalators, levels, rockBetween } from "./domain/metro-way.js";
 import { doors as wayUp } from "./domain/hakaniemi-way.js";
 import { addPlatform } from "./domain/platforms.js";
 import { halls } from "./metro-ride.js";
+import { crossingOf, platformCrossing } from "./platform-crossing.js";
 import { tube, tunnel } from "./metro-tunnel.js";
 import { lightMap, metroMeshes, namePicture, partGeometry, signPicture, signPlates, slats, stationGroup, wayMaterial, wayUniforms } from "./metro-way.js";
 import { below } from "./presentation/underground.js";
@@ -72,6 +73,8 @@ async function build(link, name, riders) {
   const parts = [group, ...stubs.map(({ mesh }) => mesh)];
   await uploadSlot();
   await link(parts);
+  // Its inner door opens into the corridor to the other platform.
+  await Promise.resolve(platformCrossing(link, name)).catch((error) => console.warn("Crossing unavailable", error));
   const back = new T.Matrix4().copy(group.matrixWorld).invert();
   const room = platformRoom(plan), other = {};
   // Who gets on and off. They go on as long as somebody is down here, also on the
@@ -135,6 +138,13 @@ async function build(link, name, riders) {
         below.sheltered = on;
         below.walk(on);
       }
+      const crossing = kit?.lane === undefined ? undefined : crossingOf(name);
+      if (crossing) {
+        const seen = on || crossing.atFoot(eye, name);
+        // Nobody walks about in the other hall, which one sees only in the distance.
+        if (!seen) told = -Infinity;
+        return seen;
+      }
       return on || !kit && below.afoot && eye.y < crown + 4 && toLocal(eye.x, eye.z)[0] < house.foot + 14 || !!gate && below.afoot && !!wayUp.way?.atFoot(eye);
     },
     // `ride` is the place of the train that the visitor sits in, which brings the rock
@@ -162,6 +172,8 @@ async function build(link, name, riders) {
       if (gate) gate.visible = !wayUp.way;
       shutter.visible = !!kit || (ride ? !doors.way : !below.place || below.place === own);
     },
+    // Only its walls, as one sees them from the other platform.
+    still(eye) { eyeAt.copy(eye).applyMatrix4(back); return group; },
     away: (eye) => Math.hypot(eye.x - middle[0], eye.z - middle[1]),
     // Whether nobody needs it: the way down to Rautatientori keeps its hall.
     idle: () => kit || !doors.way,
