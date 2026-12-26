@@ -23,11 +23,17 @@ export function arrival(blocks, { now = () => performance.now(), patience = 2500
   };
 }
 
+// Where the eye stands in a view of the map, over level ground.
+export function eyeOf({ x, z, distance, elevation, yaw }) {
+  const flat = distance * Math.cos(elevation);
+  return { x: x + flat * Math.sin(yaw), y: distance * Math.sin(elevation), z: z + flat * Math.cos(yaw) };
+}
+
 // The camera glides down from above, and where it lands it sees farther. What to ask for
 // besides the present view, as detail() in world.js takes it.
-export function landing(camera, { x, z, distance, elevation, yaw }, radius) {
-  const own = camera.clone(), flat = distance * Math.cos(elevation), ground = new Sphere(new Vector3(), 960);
-  own.position.set(x + flat * Math.sin(yaw), distance * Math.sin(elevation), z + flat * Math.cos(yaw));
+export function landing(camera, view, radius) {
+  const own = camera.clone(), ground = new Sphere(new Vector3(), 960), { x, z } = view, eye = eyeOf(view);
+  own.position.set(eye.x, eye.y, eye.z);
   own.lookAt(x, 0, z);
   own.updateMatrixWorld();
   const frustum = new Frustum().setFromProjectionMatrix(new Matrix4().multiplyMatrices(own.projectionMatrix, own.matrixWorldInverse));
