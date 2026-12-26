@@ -53,7 +53,7 @@ export async function stationTunnel(link) {
   };
   const uniforms = paint(baked, "Rautatientori ring", eyeAt, belts), back = paint(baked, "Rautatientori ring", eyeBack, belts);
   const [picture, rows] = pictures(), glass = new T.Mesh(partGeometry(own.clear), wayMaterial(uniforms, { CLEAR: true }, true));
-  glass.renderOrder = drawOrder.metroGlass;
+  glass.renderOrder = drawOrder.tunnelGlass;
   const walls = new T.Mesh(partGeometry(own.solid), wayMaterial(uniforms)), steps = new T.Mesh(stepGeometry(own.treads), wayMaterial(back, { TREADS: true }));
   // Each exit as it is below, and its doors as one sees them from the street.
   const ways = exits.map(([{ name, doors, wells }, { turn }], i) => {
