@@ -40,14 +40,16 @@ function metered({ rise, sun, sky }, i = 1) {
 }
 // The sun of the fixed Day view, for which the materials are painted.
 export const noon = 34.053;
-const full = [0, 1, 2].map((i) => metered(illuminance(noon), i));
+const day = illuminance(noon), full = metered(day);
+// Daylight film shows white paper on the ground at noon nearly white, a little warm.
+const paper = day.sun.map((v, i) => v * day.rise + day.sky[i]), film = paper.map((v) => (paper[1] / v) ** .6);
 // Full light on white is 1. A camera follows the light of the day. Of dusk it leaves
 // a part, and of the colour of the light more than half.
 const white = 36, dim = 5, follows = .56, balance = .55;
 export function exposed(h, cloud = 0) {
   const light = illuminance(h, cloud), seen = [0, 1, 2].map((i) => metered(light, i));
-  const open = full[1] / Math.max(seen[1], dim) * (dim / Math.min(seen[1], dim)) ** follows / white;
-  const gain = seen.map((v, i) => open * (seen[1] / v * full[i] / full[1]) ** balance);
+  const open = full / Math.max(seen[1], dim) * (dim / Math.min(seen[1], dim)) ** follows / white;
+  const gain = seen.map((v, i) => open * film[i] * (seen[1] / v) ** balance);
   return { sun: light.sun.map((v, i) => v * gain[i]), sky: light.sky.map((v, i) => v * gain[i]) };
 }
 const known = exposed(noon);
