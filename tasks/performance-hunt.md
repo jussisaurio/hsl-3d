@@ -558,11 +558,26 @@ Counted at each `createTexture` with the place that made it, and whether a draw 
 | Classes of the ground where a pixel is too large to show them, seen at the slant of a street (`domain/ground-pixel.js`) | 11.3 to 4.5 MB, counted. Above nothing: there all are used | Repaired, bd14599a |
 | Region at half size where a pixel covers more ground than a point of it | 4 MB counted at 385 x 685: one sheet from 5.3 to 1.3. Nothing at 495 x 879. A second sheet is near the limit at 353 x 628 (worked out, not counted) | Repaired, bd14599a and 8ce78a5f |
 | Hall light: two to six of 22 layers at a time | up to 12 MB, 17 where the hall is only seen from the street | Open, see area A |
-| Painted ground of far tiles at 384 | about 16 MB for seven tiles | Open: the worker paints it and the page keeps no copy, so coming nearer means painting again |
+| Painted ground of far tiles at 384, by day | about 16 MB for seven tiles | Open: the worker paints it and the page keeps no copy, so coming nearer means painting again |
 | Photograph of the grill kiosk, 1200 x 900, loaded within 390 m, where it is 8 pixels wide | 5.5 MB, or 4.1 at half size | Open: at half size it is softer from close by |
 | Colours and depth with four samples, 13 MB, never read back | 13 MB where the browser knows `TRANSIENT_ATTACHMENT` | Open, `gpu/`. Not tried |
 
 At 385 x 685 the street went from 219.0 to 204.3 MB of textures. About 11 of that are the two repairs, 3 are a tile that one run held and the other did not. The picture is the same: four views at 390 x 560 as a phone by a low sun, at most 0.02 % of the pixels differ at all, by up to 15 of 255 (`tools/compare.js`). Not compared at night.
+
+**Pictures in blocks, made on the card** (`gpu/blocks.js`, `presentation/smaller-pictures.js`, 9b413574). The night picture of the ground and the sheets of the region are sent as before, get their smaller levels, and are then turned into ASTC 4 x 4 (BC1 where a card has no ASTC), 24 rows of blocks in each picture of the screen and never while a hand or a flight moves the map. A quarter of the bytes, an eighth with BC1. Phone, 385 x 685:
+
+| | Textures before | After | Buffers |
+| --- | --- | --- | --- |
+| Night, above | 139.0 MB | 107.9 MB | 46 |
+| Night, street | 198.0 MB | 170.8 MB | 81 |
+| Day, above | 136.5 MB | DAYABOVE | 46 |
+| Day, street | 191.8 MB | DAYSTREET | 89 |
+
+Old beside new as on a phone, 390 x 844 at density 3, share of the pixels that clearly differ: night 0.02 to 0.22 %, snow at night 0.01 to 0.22 %, SEA. The 0.22 is a pool beside the station from above: its gold patch, which `sea-shader.js` means to leave out of pools, is nearly gone, because the colour there lies on the threshold. A step takes 0.2 to 1 ms on an M4 Pro, waiting included; **not measured on a phone**.
+
+What failed: ETC2, an eighth. Half a block has one hue, and from above lit streets got teeth where orange meets blue (7 % of the pixels), though the mean error was only 2 to 9 of 255. **The mean error hides this, look at the city.** The day picture as ASTC: its alpha holds the shadows of the houses, colour and shadow then share one line of steps, and kerbs frayed by a low sun. It stays rgba8, 27 MB in the street, and could go if colour and shadow were two textures. The class map (`paving.js`) cannot become one channel: its three are blended, and between class 1 and 3 the card would read 2.
+
+Still rgba8 and opaque, so next in line: photographs (`street-photo.js`, about 14 MB in the street), leaves, signs.
 
 **150 MB is out of reach with this alone.** All rows together are about 60 MB of 324 in the street. The largest rest is geometry.
 
