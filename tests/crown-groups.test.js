@@ -10,7 +10,7 @@ test("two neighbours of a kind become one of the size of both", () => {
   assert.equal(one.position.length, 3);
   assert.ok(Math.abs(one.position[0] - 4) < 1e-9);
   assert.ok(Math.abs(area(one) - 18 * Math.PI) < 1e-9);
-  assert.deepEqual(one.tint, [.1, 65.2, 2.3]);
+  assert.deepEqual([...one.tint], [.1, 65.2, 2.3]);
 });
 test("crowns that overlap do not grow by what they share", () => {
   const same = pairCrowns(trees([[0, 0, 3, 2], [0, 0, 3, 2]]));
