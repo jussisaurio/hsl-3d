@@ -51,7 +51,7 @@ export const house = { west: -99.1, east: -58.5, north: 29.05, south: 42.05, foo
 
 // Escalators run west and down. Between the combs the steps are level for a while,
 // then fall by thirty degrees. `way` is 1 down, -1 up and 0 for a fixed stair.
-function flight(from, to, high, low, metres, lanes) {
+export function flight(from, to, high, low, metres, lanes) {
   const drop = high - low, run = drop / Math.tan(Math.PI / 6), flat = (from - to - run) / 2;
   const steps = Math.round(drop / 0.229), depth = run / steps;
   // Speed along the slope, and how long a step takes to the place of the next one.
@@ -61,6 +61,7 @@ function flight(from, to, high, low, metres, lanes) {
 }
 export const short = flight(-17.7, -25.4, upper, lower, 0.65, [{ w: 34.3, way: 1 }, { w: 35.62, way: 0 }, { w: 36.94, way: -1 }]);
 export const long = flight(-61.8, -94.9, lower, platform, 0.75, [{ w: 32.93, way: -1 }, { w: 34.68, way: -1 }, { w: 36.43, way: 1 }, { w: 38.18, way: -1 }]);
+long.walls = [shaft.north, shaft.south];
 export const flights = [short, long];
 // Where they are heard, in world metres.
 export const escalators = [...mouths.map((m) => [m.at(5.4), m.w, m.foot + 2]), ...flights.map((f) => [(f.from + f.to) / 2, f.lanes[1].w, (f.high + f.low) / 2])]

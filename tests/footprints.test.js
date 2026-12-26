@@ -1,9 +1,10 @@
 import { test } from "node:test";
+import { closeSlice, inFull, openSlice } from "../domain/work-slice.js";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { rack } from "../domain/parking.js";
 import { slideEye } from "../domain/camera.js";
-import { anyFootprint, clearFootprints, footprintBlocked, footprintGrid, publishFootprints, skirtFootprints } from "../domain/footprints.js";
+import { anyFootprint, clearFootprints, footprintBlocked, footprintGrid, footprintTiles, publishFootprints, skirtFootprints } from "../domain/footprints.js";
 import { atKerb, groundOf } from "../parked-cars.js";
 import { carDesigns } from "../domain/road-car.js";
 import { createWalkSweep } from "../walk-clearance.js";
@@ -92,4 +93,23 @@ test("frames cover the drawn car and bicycles keep apart", () => {
   assert(rack.pitch * Math.cos(rack.slant) > 2 * bar + 0.05);
   assert(half * Math.cos(rack.slant) + bar * Math.sin(rack.slant) < 0.95);
   assert((rack.stands - 1) / 2 * rack.pitch + half * Math.sin(rack.slant) + bar * Math.cos(rack.slant) < 2.85);
+});
+
+test("whoever is shown meets the old pieces until the new ones are sorted, and waits for none", (t) => {
+  let now = 0, state = {}, asked = 0;
+  t.mock.method(performance, "now", () => (now += 1));
+  let list = [{ x: 50, z: 50 }];
+  const tiles = footprintTiles({
+    pieces: () => (asked++, list), state: () => state,
+    frame: (piece, x, z) => ({ x, z, c: 1, s: 0, boxes: [{ x: 0, z: 0, halfLength: 0.4, halfDepth: 0.4 }] }),
+  });
+  openSlice(0);
+  t.after(closeSlice);
+  assert.equal(inFull(() => tiles.near(50, 50)).length, 1, "a tile nobody knows is sorted at once");
+  list = [...list, { x: 51, z: 50 }];
+  state = {};
+  assert.equal(inFull(() => tiles.near(50, 50)).length, 1);
+  assert.equal(asked, 1, "the new ones can wait");
+  closeSlice();
+  assert.equal(inFull(() => tiles.near(50, 50)).length, 2);
 });

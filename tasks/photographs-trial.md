@@ -85,6 +85,22 @@ What went wrong:
 - The first row and column of the land cover came out empty and became a green strip of 3 m along the west and north edge of all eleven tiles. Repaired in `plot-sources.js`. The photographs were deleted by then, so the first two rows and columns of the stored tiles were taken from the third. On 9326-4739 a new bake with the repair gives the same share of green there. A new bake may differ by a pixel along these edges.
 - Long hedges were stored with one coarse direction and drifted into a wall. A row is at most 16 m now.
 
+## Five tiles in the east, 26 December 2026
+
+9330-4740, 9330-4742, 9329-4740, 9329-4741 and 9330-4741. Of the finds looked at 47 of 50, 49 of 50, 50 of 50, 41 of 41 and 9 of 9 were vehicles, 196 of 200, four of them campers. 219 of 332 finds are drawn, in 9330-4742 only 21 of 72: many stand beside its streets, which are drawn narrower than they are. Packed the tiles take 13.2, 7.2, 7.5, 7.9 and 9.4 KB, and `yards.bin` grew from 242.8 to 256.5 KB.
+
+Triangles of one picture on a phone, before and after:
+
+| View | Before | After |
+| --- | --- | --- |
+| 330 m over 9330-4740 | 25,691 | 26,274 (+2.3 %) |
+| 330 m over 9330-4742 | 49,604 | 49,935 (+0.7 %) |
+| 330 m over 9329-4740 | 73,047 | 73,141 (+0.1 %) |
+| 1,400 m over the east | 68,664 | 70,718 (+3.0 %) |
+| A yard, now with cars | 203,966 | 236,529 (+16.0 %) |
+
+The built page under /hsl-3d/ was opened in the east, the north and Lauttasaari: no file missing, the cars stand there. Until aa54b020 the live site never found a yard, because `tree-register.js` asked for a bare path. The dev server does not show that, so the built page belongs to every hand-in.
+
 ## The next tiles
 
 What counts as success (from the coordinating session): the city stays as fast, about 18 KB for a tile and nothing in the opening, and nothing wrong in the picture: no car on a lawn, a roof or in the water, no tree in a street or a wall.

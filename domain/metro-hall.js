@@ -1,7 +1,7 @@
 import { house, levels } from "./metro-way.js";
 import { bore } from "./metro.js";
 import { trackPoint, tracks } from "./metro-line.js";
-import { toLocal, toWorld } from "./great-hall.js";
+import { site, toLocal, toWorld } from "./great-hall.js";
 import { stands } from "./indoors.js";
 
 // The platform hall of Rautatientori, in the local metres of domain/great-hall.js.
@@ -23,8 +23,13 @@ export const grid = { height: 4.35, lines: [24.95, 28.6, 31.9, 35.55, 39.2, 42.5
 export const benches = [-139, -122, -49, -34].flatMap((u) => [30.6, 40.5].map((w) => ({ u, w, long: 2.4, deep: 0.55 })));
 export const lift = { w: 38, half: 0.62, height: 2.15 };
 
+// What the hall of a station is made from, see hallPlan(). The others are in
+// domain/station-halls.js. Shapes are laid with the platform at levels.platform, and
+// `level` is where it really lies.
+const central = { name, ends, level: platform, toLocal, toWorld, vault, grid, benches, edge, beyond, house, site, lift, openings: [], way: true, folk: [26, 40] };
+
 // Where the rails run here, for each of the two sides: w and height over u.
-function rail(track) {
+function rail({ name, toLocal }, track) {
   const stop = track.stations.find((station) => station.name === name), rows = [], p = [0, 0];
   for (let s = stop.from - 24; s <= stop.to + 24; s += 2) {
     trackPoint(track, s, p);
@@ -39,16 +44,30 @@ function rail(track) {
   };
 }
 // Needs the tracks to be laid. The spans tell the ride where the rock gives way.
-export function survey(all = tracks) {
-  const south = rail(all[0]), north = rail(all[1]);
-  const spans = all.slice(0, 4).map((track) => {
-    const at = rail(track), [a, b] = [at(ends.west, 2), at(ends.east, 2)];
-    return { track, from: Math.min(a, b), to: Math.max(a, b) };
+export const survey = (all = tracks) => hallPlan(central, all);
+// A hall has the tracks of both ways, or with `lane` only one: 0 for the trains to the
+// east, whose rails lie on the south side, 1 for those to the west. Then the platform
+// is `wide` metres deep and ends at a wall. With a `siding`, whose rails run at that w,
+// the platform lies between it and the track to the west, and the trains to the east
+// have one of their own on the south side, `wide` metres deep and with a wall behind it.
+export function hallPlan(hall, all = tracks) {
+  const { ends, vault, edge, beyond, lane, wide, siding } = hall, south = lane !== 1 && rail(hall, all[0]), north = lane !== 0 && rail(hall, all[1]);
+  const spans = all.slice(0, 4).map((track, i) => ({ track, lane: i % 2 })).filter((one) => lane === undefined || one.lane === lane).map(({ track, lane }) => {
+    const at = rail(hall, track), [a, b] = [at(ends.west, 2), at(ends.east, 2)];
+    return { track, lane, from: Math.min(a, b), to: Math.max(a, b) };
   });
-  const walls = (u) => [north(u) - beyond, south(u) + beyond];
+  const walls = (u) => [north ? north(u) - beyond : south(u) - edge - wide, siding !== undefined ? south(u) + edge + wide : south ? south(u) + beyond : north(u) + edge + wide];
+  const edges = (u) => [north ? north(u) + edge : walls(u)[0], siding !== undefined ? siding - edge : south ? south(u) - edge : walls(u)[1]];
+  const second = (u) => [south(u) + edge, walls(u)[1]];
   return {
-    north, south, spans, walls,
-    edges: (u) => [north(u) + edge, south(u) - edge],
+    ...hall, north, south, spans, walls,
+    edges,
+    // All platforms from north to south, each with its two sides over u.
+    decks: siding === undefined ? [edges] : [edges, second],
+    houses: hall.houses ?? (hall.house ? [hall.house] : []),
+    // Where one gets into the trains to the west and to the east: the edge, and which
+    // way the platform lies from it.
+    boards: [{ edge: (u) => edges(u)[0], inward: 1 }, siding === undefined ? { edge: (u) => edges(u)[1], inward: -1 } : { edge: (u) => second(u)[0], inward: 1 }],
     over(u, w) {
       const [a, b] = walls(u), t = (2 * w - a - b) / (b - a);
       return platform + vault.spring + vault.rise * Math.sqrt(Math.max(0, 1 - t * t));
@@ -63,27 +82,27 @@ export const mouthTop = (o) => mouth.spring + (mouth.crown - mouth.spring) * Mat
 // Where a walker's middle may be: not over the edge, not in the house or on a bench.
 const clear = 0.36, leaves = 0.95, safe = 0.45;
 export function platformRoom(plan) {
+  const { ends, level, house, houses, benches, toLocal, toWorld } = plan;
   function free(u, w) {
     if (u < ends.west + clear || u > ends.east - clear) return false;
-    const [n, s] = plan.edges(u);
-    if (w < n + safe || w > s - safe) return false;
-    const front = w > house.panes[0] - clear && w < house.panes[1] + clear ? leaves : clear;
-    if (u > house.west - front && u < house.east + clear && w > house.north - clear && w < house.south + clear) return false;
+    if (!plan.decks.some((deck) => { const [n, s] = deck(u); return w >= n + safe && w <= s - safe; })) return false;
+    const front = plan.way && w > house.panes[0] - clear && w < house.panes[1] + clear ? leaves : clear;
+    if (houses.some((one) => u > one.west - front && u < one.east + clear && w > one.north - clear && w < one.south + clear)) return false;
     return !benches.some((b) => Math.abs(u - b.u) < b.long / 2 + clear && Math.abs(w - b.w) < b.deep / 2 + clear);
   }
-  const at = (x, z, eye) => stands(platform, eye) && free(...toLocal(x, z));
+  const at = (x, z, eye) => stands(level, eye) && free(...toLocal(x, z));
   const corners = [ends.west, ends.east].flatMap((u) => plan.walls(u).map((w) => toWorld(u, w))), xs = corners.map((p) => p[0]), zs = corners.map((p) => p[1]);
   return {
     box: [Math.min(...xs), Math.max(...xs), Math.min(...zs), Math.max(...zs)], deep: true,
-    floor: (x, z, eye) => (at(x, z, eye) ? platform : -Infinity),
-    ceiling: (x, z, eye) => (at(x, z, eye) ? platform + 2.3 : -Infinity),
+    floor: (x, z, eye) => (at(x, z, eye) ? level : -Infinity),
+    ceiling: (x, z, eye) => (at(x, z, eye) ? level + 2.3 : -Infinity),
   };
 }
 // Whether an eye is in the hall, over the platform or over the tracks.
 export function inHall(plan, x, y, z) {
-  if (y > platform + 6 || y < platform - 2) return false;
-  const [u, w] = toLocal(x, z);
-  if (u < ends.west || u > ends.east) return false;
+  if (y > plan.level + 6 || y < plan.level - 2) return false;
+  const [u, w] = plan.toLocal(x, z);
+  if (u < plan.ends.west || u > plan.ends.east) return false;
   const [n, s] = plan.walls(u);
   return w > n && w < s;
 }

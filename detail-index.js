@@ -1,9 +1,10 @@
 // Only asynchronous assetFetch callers use these paths. Night photographs of
 // the ground replace a smaller picture, and nobody needs them by day. The
-// traffic of an area is asked for once its cars may come into view.
+// traffic of an area is asked for once its cars may come into view. The same goes for
+// the stops far from the station, the flat map and the plots of the suburbs.
 export const detailIndex = "/detail-index.pack";
 export function isDetail(path) {
-  return typeof path === "string" && /^\/(city\/openings|ground|traffic)\//.test(path);
+  return typeof path === "string" && /^\/(city\/openings|ground|traffic|vector|plots|stops\/(?!-?[01]_-?[01]\.))/.test(path);
 }
 
 export function detailLoader(files, fetch, index=detailIndex) {

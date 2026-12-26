@@ -5,9 +5,11 @@ import { compactDevice } from "./device.js";
 import { decodeMap } from "./decode-map.js";
 import { uploadSlot } from "./uploads.js";
 import * as T from "three";
-import { reliefMap } from "./domain/face-shape.js";
+import { reliefMap } from "./domain/face-relief.js";
+import { portraits } from "./portrait-uniforms.js";
 import { commuterSheet, compileCast, compilePortraits } from "./domain/portrait-sheet.js";
 
+export { portraits };
 const { landmarks, hairlines, count } = compilePortraits(commuterSheet);
 export const castCount = count;
 export const portraitProfile = `
@@ -16,19 +18,9 @@ export const portraitProfile = `
    return clamp(floor(seed*${count}.),0.,${count-1}.);
  }
 `;
-export const portraits = {
-  fabricSheet: { value: null },
-  fabricReady: { value: false },
-  foldSheet: { value: null },
-  foldsReady: { value: false },
-  faceSheet: { value: null },
-  faceShape: { value: null },
-  shapeReady: { value: false },
-  faceReady: { value: false },
-  landmarks: { value: landmarks },
-  faceHairline: { value: hairlines },
-  faceCast: { value: compileCast(commuterSheet.cast) },
-};
+portraits.landmarks.value = landmarks;
+portraits.faceHairline.value = hairlines;
+portraits.faceCast.value = compileCast(commuterSheet.cast);
 let requested = false;
 export function loadPortraits() {
   if (requested || typeof document === "undefined") return;

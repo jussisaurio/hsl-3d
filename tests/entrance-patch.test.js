@@ -48,7 +48,9 @@ assert.deepEqual(
   regular.attributes.position.array,
   g.attributes.position.array,
 );
-assert.deepEqual(regular.attributes.normal.array, g.attributes.normal.array);
+// The card gets them in 16 bits.
+const three = ({ array }) => array.length % 4 ? array : Float32Array.from({ length: (array.length / 4) * 3 }, (_, i) => array[Math.floor(i / 3) * 4 + (i % 3)] / 32767);
+three(regular.attributes.normal).forEach((v, i) => assert.ok(Math.abs(v - g.attributes.normal.array[i]) < 2e-5));
 const mesh = new Mesh(receive(patch));
 mesh.material.side = DoubleSide;
 const { position: p, uv, normal } = mesh.geometry.attributes;
@@ -105,7 +107,7 @@ for (let i = old; i < p.count; i++) {
   for (let d = 0; d < 3; d++) {
     const channel = g.attributes.normal.array.filter((_, k) => k % 3 === d);
     assert(
-      Math.abs(normal.getComponent(i, d) - localHeight(channel, x, z)) < 1e-6,
+      Math.abs(normal.getComponent(i, d) - localHeight(channel, x, z)) < 2e-5,
     );
   }
 }

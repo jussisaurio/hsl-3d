@@ -7,6 +7,7 @@ import { tileSize } from "./grid.js";
 export const plotTiles = new Set([
   "9324-4743", "9324-4744", "9323-4743", "9323-4742", "9324-4742", // Lauttasaari
   "9327-4739", "9326-4739", "9328-4739", "9324-4739", "9325-4739", "9324-4740", // from Meilahti to Kumpula
+  "9330-4740", "9330-4742", "9329-4740", "9329-4741", "9330-4741", // the east
 ]);
 export const plot = Object.freeze({ green: 0, hard: 1, gravel: 2, rock: 3 });
 const side = coverSide, unit = 65535 / tileSize, turn = 256;

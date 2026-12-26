@@ -12,8 +12,8 @@ const load =
     routeIndex,
   );
 
-// Replay lines and the overview metro network are always directly indexed.
-// Fetch the rest once live reports arrive. Retry a failed warmup on demand.
+// The first picture draws no route. Their index follows it, or live reports if those
+// arrive earlier. Retry a failed warmup on demand.
 export function warmRoutes() {
   load?.().catch(() => {});
 }

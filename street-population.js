@@ -24,7 +24,7 @@ const stations = new Map([
 ]);
 // Milliseconds a picture for people and pieces that are new, or a zoom to the street would
 // stop for them. Tools that compare two runs ask for everybody at once.
-const population = createFootTraffic(stations, () => globalThis.__HSL_CROWD_AT_ONCE__ ? Infinity : 3);
+const population = createFootTraffic(stations, (complete) => globalThis.__HSL_CROWD_AT_ONCE__ ? Infinity : complete ? 1.5 : 3);
 export const walkers = population.walkers;
 const aboard = createDeckCompany(ferryLayout, bodyLift);
 
@@ -60,6 +60,7 @@ export function sampleCrowd(
     trading,
     level,
     platform,
+    range < 1.6 * crowdRange ? 455 : 0,
   );
   // They ride with the hull, so they swell with the same clock as it does. The
   // film on the ground only counts while a picture is drawn, the puddles stay.
