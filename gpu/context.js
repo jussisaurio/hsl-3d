@@ -284,7 +284,7 @@ function build(gl, surface, { adapter, device }, alpha) {
   function settled(image) {
     const r = image.object, { gpu } = r;
     if (!r.passing) return image;
-    gl.later(gpu);
+    if (gpu) gl.later(gpu);
     furnish(r, false);
     // Deleted before its last pass was sent, as with every change of the picture's size.
     if (!gpu) { gl.later(r.gpu); r.gpu = null; }
