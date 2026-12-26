@@ -62,6 +62,17 @@ export const stationHalls = {
     openings: [{ at: "house east", w: 0, half: 4.1, height: 2.9, way: true }, { at: "house west", of: 1, w: 0, half: 4.1, height: 2.9, way: true }],
     benches: [...[-28, -10, 8].map((u) => [u, 0]), ...[-58, 40].flatMap((u) => [[u, -4.55], [u, 4.55]])].map(([u, w]) => ({ u, w, long: 2.4, deep: 0.55 })), folk: [20, 32],
   },
+  // Ways 132880861 and 559501548 are the outlines of the platform, which leave a house free
+  // round the foot of the escalators, see ruoholahti-way.js. They lie 17.9 m from edge to edge,
+  // but the tracks 31.2 m from each other. Ours follow the rails, 5 m outside the mapped ones.
+  // The cave is estimated from pictures, see tasks/ruoholahti.md.
+  Ruoholahti: {
+    file: "ruoholahti", swedish: "Gräsviken", level: -21.9, within: 5.4, ends: { west: -67.6, east: 67.4 }, edge: 1.65, beyond: 2.95, vault: { spring: 3.2, rise: 3.4 },
+    cave: { low: 2.95, reach: 3, panels: { height: 3.75, wide: 2.6, pitch: 8.4 }, spots: [-8, 0, 8] }, paint: { rock: [0.30, 0.34, 0.42], ribbed: [0.62, 0.66, 0.62], ceiling: [0.58, 0.60, 0.58], floor: [0.74, 0.73, 0.70] },
+    houses: [{ west: -67.6, east: -6.4, north: -5.4, south: 4.7 }], wayUp: "ruoholahti",
+    openings: [{ at: "house east", w: -0.5, half: 4.1, height: 2.9, way: true }],
+    benches: [8, 24, 40, 56].map((u) => ({ u, w: 0, long: 2.4, deep: 0.55 })), folk: [16, 24],
+  },
   // Ways 35744447 and 560115506. The stairs and escalators 1254942155 to 1254942159 lie
   // round the entrances A and B, 1443425612 and 1443425613 at the western end, where C is.
   Herttoniemi: {
