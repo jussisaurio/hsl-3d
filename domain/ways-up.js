@@ -1,4 +1,6 @@
 import * as hakaniemi from "./hakaniemi-way.js";
+import * as deep from "./deep-ways.js";
+import { kamppi } from "./kamppi-way.js";
 import { find, height, shortWays, wayRoom } from "./short-ways.js";
 
 // The ways from the street down to the platforms, by the name of the station. `state` says
@@ -17,6 +19,16 @@ const short = ({ name, file, street, platform, places, wells, ...way }) => ({
   onPlatform: (u, y) => y < platform + height,
   near: (u) => Math.abs(u) < 220,
 });
+const long = (name, way) => ({
+  name, file: name.toLowerCase(), platform: way.platform, site: way.site, state: way.state, doors: way.doors, flights: way.flights, deep: way,
+  slats: way.shafts.map(({ k, front, middle, north, south }) => ({ u: front + 0.1 * k, w: middle, half: (south - north) / 2, height: deep.mouth, y: way.platform })),
+  find: (plan, x, z, eye) => deep.find(way, plan, x, z, eye),
+  room: (plan) => deep.wayRoom(way, plan),
+  // In the open ends of the shafts, from where trains show.
+  atFoot: (u, y) => y < way.platform + 6 && way.shafts.some(({ front }) => Math.abs(u - front) < 32),
+  onPlatform: () => false,
+  near: (u) => Math.abs(u) < 150,
+});
 export const waysUp = {
   Hakaniemi: {
     name: "Hakaniemi", file: "hakaniemi", street: levels.street, platform: levels.platform, site, state,
@@ -31,5 +43,6 @@ export const waysUp = {
     seen: { at: [(house.west + house.east) / 2, levels.platform + 3.5, 0], radius: 11.5 },
     near: (u, w) => Math.hypot(u - 24, w) < 130,
   },
+  Kamppi: long("Kamppi", kamppi),
   ...Object.fromEntries(Object.entries(shortWays).map(([name, way]) => [name, short(way)])),
 };

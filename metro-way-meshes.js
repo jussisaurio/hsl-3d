@@ -111,6 +111,7 @@ export function stairKit(solid, treads, lamps, glow = dark) {
     up(long.from, top, n, s, lower, floor);
     // Where the vault meets the flat ceiling of the hall's door and of the house.
     for (const [u, y, flat, turn] of [[top - 0.01, lower, head, -1], [foot, platform, low, 1]]) {
+      if (flat === undefined) continue;
       // Above and below the flat line the two sides look in opposite directions.
       for (const above of [false, true]) {
         const some = curve.map(([w, o]) => [w, above ? Math.max(o, flat) : Math.min(o, flat)]), faces = above ? turn : -turn;
