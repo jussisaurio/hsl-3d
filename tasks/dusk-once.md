@@ -24,6 +24,8 @@ Result, r8/dusk-once on efc774fc:
 
 **The aim of 15 % is not reached: 38 % above the day.** What is left is mostly light that really is different: the map of the sun and the clouds by day, the lamps and their field at night. The phone size scatters too much between turns to claim a gain, and no phone has been measured.
 
+Pictures, twelve frozen moments at dusk (streets, stop, park, roofs, high above, coast, harbour, fortress, snow, rain, later, from a tram), each with `?no-bounce`: old against new differs by 0.0062 of 255 at most on average, the tram by 0.09, and that one differs as much between two old pictures. Not every pixel holds the half step: up to 0.08 % are off by more than 2, single ones by 65, on twigs, shores and other outlines. It is rounding: when the old programs get their vertices moved by one last digit (1e-7), the average differs by 0.04 to 0.11 and single pixels by 204 (three views tried). Two old programs could not be swapped in, because night never reads the moon in them and the new ones leave it out. On made-up numbers they agree.
+
 Notes:
 
 - The most that can be had, measured by leaving out one half (2880 x 1800, street, M4 Pro): city pass 2.32 ms, day alone 1.18, night alone 1.04.
@@ -31,7 +33,8 @@ Notes:
 - Treating a structure as two as a whole made the large walls 2.5 times as long. Now each field counts for itself.
 - When one of the two left early, the rest was first copied for each. The ground stayed at 51 to 65 % that way.
 - Old and new differ in one thing on purpose: the night used to begin with what the day had left in global variables that nobody sets anew. Now both begin with the same values.
-- Pictures: two pages never stand at quite the same instant, a car is always some centimetres further. So one page draws one frozen moment with the old programs, with the new ones and with the old ones again. A first try drew nothing after the switch and reported no difference at all. A counter and a wrong program that has to show (day and night mixed 0.02 off) found that.
-- The table of shaders grows, because dusk shares less text with the day. Names that count through the whole program made it worse, so a copy is called after what it is for.
+- Pictures: two pages never stand at quite the same instant, a car is always some centimetres further. So one page draws one frozen moment with the old programs, with the new ones and with the old ones again. A first try drew nothing after the switch and reported no difference at all. A counter and a wrong program that has to show (day and night mixed 0.02 off) found that. The bounced light gathers from the picture and drifts from one drawing to the next (a market stall by up to 127 of 255), so the exact comparison runs with `?no-bounce`: old against old is then the same to the last bit.
+- The table of shaders grew from 361 to 581 KB with gzip, because dusk shares less text with the day. So `build-pages.js` cuts it in two (`splitWords`): 344 KB for everybody, less than before, and 287 KB that are fetched when the first program of dusk is asked for. A phone by day never asks. A computer builds "the other light" at rest (`workAhead` in main.js) and fetches it then, long after the opening.
+- Names that count through the whole program made the table worse, so a copy is called after what it is for.
 - The page translates a program itself when it cannot wait. That one still runs twice: same picture, dearer.
 - Not tried: asking `exposureAt` only by day in walls and roofs, as other materials do. Whether the driver already leaves it out at night is not known.
