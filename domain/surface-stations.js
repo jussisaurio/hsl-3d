@@ -192,6 +192,7 @@ function overTracks(level, { end, wall, far, street, top, hall, shaft: [l, r], s
   const up = level(end), run = (street - up) / Math.tan(Math.PI / 6), head = foot + run, inner = [l + 0.06, r - 0.06], doorway = (p + q) / 2;
   return {
     row: true,
+    screen: [far, ...hall, top],
     rooms: [
       { box: [wall, far, ...hall], floor: street, top, foot: street - 0.5, holes: [
         { at: "a1", p, q, low: street, high: street + doorHigh, out: true },
@@ -310,6 +311,18 @@ export function survey(station, tracks) {
 
 // The height of a flight at `a`, which may lead up either way.
 export const flightHeight = ({ along: [p, q], low, high }, a) => low + (high - low) * Math.max(0, Math.min(1, (a - p) / (q - p)));
+
+// A hall over the tracks hides the platform from whoever stands on the street behind it:
+// every line of sight to one of the platform's corners goes through its walls.
+export function behindHall({ local, plan: { screen }, station: { from, to } }, eye) {
+  if (!screen) return false;
+  const [far, left, right, top] = screen, [a, w] = local(eye.x, eye.z);
+  if (a <= far || eye.y >= top) return false;
+  return [from, to].every((end) => [-5, 5].every((side) => {
+    const across = w + (side - w) * (a - far) / (a - end);
+    return across > left && across < right;
+  }));
+}
 
 // Where one can walk. Floors lie over each other, so an eye belongs to the one
 // that it is as high above as a walker's.

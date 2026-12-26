@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { test } from "node:test";
 import { loadTracks, railHeight, trackPoint, tracks } from "../domain/metro-line.js";
-import { edge, rise, stations, survey, walkway } from "../domain/surface-stations.js";
+import { behindHall, edge, rise, stations, survey, walkway } from "../domain/surface-stations.js";
 
 import { addDecks, decks, deckHeight } from "../deck-height.js";
 import { heightAt, loadTerrain } from "../terrain.js";
@@ -164,4 +164,19 @@ test("a street over a station carries its traffic, and leaves room for trains an
     // Behind the abutments the land has the height of the street.
     for (const i of [0, count - 1]) { const [x, z, h] = n(i); assert.ok(Math.abs(h - heightAt(x, z)) < 0.6, `${name}: ${(h - heightAt(x, z)).toFixed(2)} m over the land at its end`); }
   }
+});
+
+test("the platform is left out only for an eye that has the hall before it", () => {
+  let halls = 0;
+  for (const station of stations) {
+    const at = survey(station, tracks), eye = (a, w, y) => { const [x, z] = at.world(a, w); return { x, y, z }; };
+    if (!at.plan.screen) continue;
+    halls++;
+    const [far, left, right, top] = at.plan.screen, w = (left + right) / 2;
+    assert(behindHall(at, eye(far + 10, w, top - 2)), station.name);
+    // In the hall, on the platform, above the roof, and past the corner of the hall one sees it.
+    for (const [a, side, y] of [[far - 1, w, top - 2], [station.to - 20, 0, top - 5], [far + 10, w, top + 1], [far + 10, right + 3, top - 2], [far + 10, left - 3, top - 2]])
+      assert(!behindHall(at, eye(a, side, y)), `${station.name} at ${a}, ${side}`);
+  }
+  assert.equal(halls, 3);
 });

@@ -3,7 +3,7 @@ import { terrainLayer } from "./aerial-cache.js";
 import { tracks } from "./domain/metro-line.js";
 import { addRoom } from "./domain/indoors.js";
 import { addPlatform } from "./domain/platforms.js";
-import { middleOf, stations, survey, walkway } from "./domain/surface-stations.js";
+import { behindHall, middleOf, stations, survey, walkway } from "./domain/surface-stations.js";
 import { invalidateCity } from "./city-light.js";
 import { stand } from "./landmarks.js";
 import { castersOf } from "./presentation/mesh-bounds.js";
@@ -130,6 +130,13 @@ export function shell(at) {
     b.quad([a0, w0, h0], [a0, w1, h0], [a1, w0, h1], [a1, w1, h1], kind.metal);
     for (const w of [w0, w1]) b.quad([a0, w, foot], [a1, w, foot], [a0, w, h0], [a1, w, h1], kind.wall, [a0, foot, a1, foot, a0, h0, a1, h1]);
   }
+  // The name over the doors on the street, and a lamp above it.
+  for (const { s, a: wall, w, high, lamp: y } of streetDoors(at)) {
+    const a = wall + s * 0.05, h = high + 0.25, [near, far] = [wall, wall + s * doorLamp.out].sort((u, v) => u - v);
+    b.quad([a, w + s * 1.2, h], [a, w - s * 1.2, h], [a, w + s * 1.2, h + 0.6], [a, w - s * 1.2, h + 0.6], kind.board);
+    b.box(near, far, w - 1.1, w + 1.1, y, y + 0.08, kind.metal);
+    b.flat(near + 0.03, far - 0.03, w - 1.05, w + 1.05, y - 0.006, kind.lamp);
+  }
   return b.geometry();
 }
 
@@ -203,13 +210,6 @@ export function furniture(at) {
     }
     b.box(a - 1.23, a + 1.23, m - 0.055, m + 0.055, h - 0.03, h + 0.63, kind.dark);
     for (const e of [-1, 1]) b.box(a + e - 0.025, a + e + 0.025, m - 0.025, m + 0.025, high ? h + 0.63 : level(a), high ? y : h - 0.03, kind.metal);
-  }
-  // The name over the doors on the street, and a lamp above it.
-  for (const { s, a: wall, w, high, lamp: y } of streetDoors(at)) {
-    const a = wall + s * 0.05, h = high + 0.25, [near, far] = [wall, wall + s * doorLamp.out].sort((u, v) => u - v);
-    b.quad([a, w + s * 1.2, h], [a, w - s * 1.2, h], [a, w + s * 1.2, h + 0.6], [a, w - s * 1.2, h + 0.6], kind.board);
-    b.box(near, far, w - 1.1, w + 1.1, y, y + 0.08, kind.metal);
-    b.flat(near + 0.03, far - 0.03, w - 1.05, w + 1.05, y - 0.006, kind.lamp);
   }
   return b.geometry();
 }
@@ -423,6 +423,7 @@ async function raise(station, { scene, link }) {
   const crowd = (eye, time, level) => {
     if (Math.hypot(eye.x - cx, eye.z - cz) > reach(eye)) return nobody;
     folk ??= platformFolk(at, Math.round(cx));
+    if (behindHall(at, eye)) return nobody;
     return folk(eye, time, level);
   };
   const { platform, ...room } = walkway(at);
@@ -432,7 +433,7 @@ async function raise(station, { scene, link }) {
     // True for an eye in one of its rooms.
     show(eye) {
       const close = Math.hypot(eye.x - cx, eye.z - cz, eye.y - floor) < reach(eye);
-      for (const mesh of parts) mesh.visible = close;
+      for (const mesh of parts) mesh.visible = close && !behindHall(at, eye);
       const [a, w] = at.local(eye.x, eye.z);
       const own = rooms.findIndex(({ box, floor, top }) => a > box[0] && a < box[1] && w > box[2] && w < box[3] && eye.y > floor && eye.y < top);
       doors.visible = own < 0;
