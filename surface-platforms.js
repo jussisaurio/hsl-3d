@@ -148,9 +148,14 @@ export function panes(at) {
 
 // Doors that lead to the street: `s` says to which side of the wall at `a`.
 const doorLamp = { out: 0.35, up: 1.0 }, mostDoors = 3;
-const streetDoors = ({ plan: { rooms } }) => rooms.flatMap(({ box, shell: [a0, a1] = box, holes }) => holes
+const streetDoors = ({ plan: { rooms, solids = [] } }) => rooms.flatMap(({ box, shell: [a0, a1] = box, holes }) => holes
   .filter(({ at: end, low, out }) => out && low === rooms[0].floor && end[0] === "a")
-  .map(({ at: end, p, q, high }) => ({ s: end === "a0" ? -1 : 1, a: end === "a0" ? a0 : a1, w: (p + q) / 2, high })));
+  .map(({ at: end, p, q, high }) => {
+    const s = end === "a0" ? -1 : 1, a = end === "a0" ? a0 : a1, w = (p + q) / 2;
+    // Under a porch the lamp hangs from it.
+    const porch = solids.find(([u, v, l, r, low]) => a + 0.5 * s > u && a + 0.5 * s < v && w > l && w < r && low > high - 0.5);
+    return { s, a, w, high, lamp: porch ? porch[4] - 0.09 : high + doorLamp.up };
+  }));
 
 export function furniture(at) {
   const { station: { from, to, roof, booths, backs }, level, halves, middle, island } = at, b = builder(at);
@@ -200,8 +205,8 @@ export function furniture(at) {
     for (const e of [-1, 1]) b.box(a + e - 0.025, a + e + 0.025, m - 0.025, m + 0.025, high ? h + 0.63 : level(a), high ? y : h - 0.03, kind.metal);
   }
   // The name over the doors on the street, and a lamp above it.
-  for (const { s, a: wall, w, high } of streetDoors(at)) {
-    const a = wall + s * 0.05, h = high + 0.25, [near, far] = [wall, wall + s * doorLamp.out].sort((x, y) => x - y), y = high + doorLamp.up;
+  for (const { s, a: wall, w, high, lamp: y } of streetDoors(at)) {
+    const a = wall + s * 0.05, h = high + 0.25, [near, far] = [wall, wall + s * doorLamp.out].sort((u, v) => u - v);
     b.quad([a, w + s * 1.2, h], [a, w - s * 1.2, h], [a, w + s * 1.2, h + 0.6], [a, w - s * 1.2, h + 0.6], kind.board);
     b.box(near, far, w - 1.1, w + 1.1, y, y + 0.08, kind.metal);
     b.flat(near + 0.03, far - 0.03, w - 1.05, w + 1.05, y - 0.006, kind.lamp);
@@ -278,7 +283,7 @@ export function paint(at, options = {}) {
       reach: { value: new T.Vector4(0, roof.to, to, roof.from) },
       overhead: { value: (roof.lamps ?? roof.over) - 1.15 },
       row: { value: lampSide(at) },
-      gates: { value: Array.from({ length: mostDoors }, (_, i) => { const d = streetDoors(at)[i]; return d ? new T.Vector3(d.a + d.s * 0.6, d.high + doorLamp.up - 0.1, d.w) : new T.Vector3(1e5, 0, 0); }) },
+      gates: { value: Array.from({ length: mostDoors }, (_, i) => { const d = streetDoors(at)[i]; return d ? new T.Vector3(d.a + d.s * 0.6, d.lamp - 0.1, d.w) : new T.Vector3(1e5, 0, 0); }) },
       names: { value: options.names ?? null },
       inside: { value: options.inside ? 1 : 0 },
     },

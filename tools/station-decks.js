@@ -11,11 +11,13 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { stations } from "../domain/surface-stations.js";
 
 // `across`: metres from the axis of the platform, from the first reading on, every 4 m.
+// `span` ends a little before the mapped bridge does: a street that the map no longer calls
+// a bridge is not drawn on a deck far above the land.
 // `at` and `half`: where the axis of the street lies along the platform and half its width.
 const bridges = [
-  { name: "Kontula, Kontulantie", station: "Kontula", at: 48.9, half: 11, depth: 0.9, first: -40, span: [-24, 24], below: [-10, 10],
+  { name: "Kontula, Kontulantie", station: "Kontula", at: 48.9, half: 11, depth: 0.9, first: -40, span: [-20, 20], below: [-10, 10],
     heights: [36.28, 36.17, 36.04, 35.95, 35.89, 35.87, 35.80, 35.74, 35.68, 35.63, 35.57, 35.52, 35.44, 35.38, 35.33, 35.30, 35.26, 35.25, 35.21, 35.25] },
-  { name: "Myllypuro, street over the metro", station: "Myllypuro", at: 6, half: 3.6, depth: 0.8, first: -60, span: [-20, 20], below: [-10, 10],
+  { name: "Myllypuro, street over the metro", station: "Myllypuro", at: 6, half: 3.6, depth: 0.8, first: -60, span: [-16, 20], below: [-10, 10],
     heights: [29.35, 29.56, 29.77, 29.95, 30.07, 30.12, 30.15, 30.18, 30.20, 30.23, 30.27, 30.32, 30.37, 30.40, 30.41, 30.44, 30.46, 30.45, 30.44, 30.41, 30.39, 30.33, 30.29, 30.33] },
 ];
 const file = new URL("../public/decks.json", import.meta.url), names = new Set(bridges.map(({ name }) => name));
