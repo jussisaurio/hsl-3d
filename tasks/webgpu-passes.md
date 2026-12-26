@@ -212,7 +212,7 @@ Still open: the depth of the city pass is stored with all 4 samples only to be r
 
 ### Is the phone ten times slower than it should be?
 
-The question: the city pass took 0.5 to 0.7 ms on an M4 Pro and 13.7 ms on an iPhone 18 Pro in low power mode, both at 353 x 628. **The two numbers did not mean the same.** One recorded picture drawn 40 times in a row, against the same picture alone after a rest, as the phone times it. Chrome on the M4 Pro, quiet machine, one run for each view, by day, 60 pictures (15 rounds for the 40), median ms with the best in brackets:
+The question: the city pass took 0.5 to 0.7 ms on an M4 Pro and 13.7 ms on an iPhone 18 Pro in low power mode, both at 353 x 628. **The two numbers did not mean the same.** One recorded picture drawn 40 times in a row, against the same picture alone after a rest, as the phone times it. Chrome on the M4 Pro, quiet machine, one run for each view, by day, 60 pictures (10 rounds for the 40), median ms with the best in brackets:
 
 | | 1,400 m, 208,046 triangles | Street, 200,230 triangles |
 | --- | --- | --- |
@@ -228,12 +228,12 @@ Counted from recorded moving pictures at phone size by day, 1,400 m, 330 m and s
 
 | Suspect | Count | Verdict |
 | --- | --- | --- |
-| Loading and storing attachments | 7.1 MB for the whole picture in 9 passes, nothing is loaded. The 4 samples of colour are dropped, those of depth stored (3.4 MB) and never read again | Too little for milliseconds |
-| `discard`, alpha to coverage, blending | Opaque first: 160,000 of 208,000 triangles from 1,400 m, 115,000 of 190,000 from 330 m, 92,000 of 200,000 on the street. `frag_depth` nowhere | Order is right. On the street 38,000 triangles of trees use `discard` with alpha to coverage |
+| Loading and storing attachments | 7.1 MB for the whole picture in 9 passes. Loaded is only the sky for the sea, 1 MB in and out, in 2 of 24 pictures. The 4 samples of colour are dropped, those of depth stored (3.4 MB) because the next pass resolves them | Too little for milliseconds |
+| `discard`, alpha to coverage, blending | Opaque first: 160,000 of 208,000 triangles from 1,400 m, 115,000 of 190,000 from 330 m, 92,000 of 200,000 on the street. `frag_depth` nowhere | Order is right. On the street 38,000 triangles use `discard` with alpha to coverage |
 | Numbers from vertex to fragment | Mostly 7 to 13 for a corner, at most 25 MB if no corner is shared | Not large. One kind passes 46, for 4,700 triangles |
 | Texture reads in the vertex stage | At most 3 in the text of a program, uniforms up to 2 KB | Small |
-| Compute between passes | None | No |
-| Index ranges that Safari checks again | Slow turn: 0.1 to 7 % of the corners in each picture, at most 3.7 % with `+range blocks`, which doubles the draws from 1,400 m | Not the constant cost. A fast drag was not counted |
+| Compute between passes | In 1 of 24 pictures, before the first pass of the picture | No |
+| Index ranges that Safari checks again | Slow turn: 0.1 to 7 % of the corners in each picture, at most 3.8 % with `+range blocks`, which doubles the draws from 1,400 m | Not the constant cost. A fast drag was not counted |
 
 WebKit can also split a pass after many such checks. By its source that is for older Macs, not for iPhones.
 
