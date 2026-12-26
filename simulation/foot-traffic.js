@@ -306,9 +306,10 @@ const ahead = 90, away = 600;
 // So many samples from high above, where nobody is seen, and all of them go.
 const patience = 900;
 
-// After a jump over this many metres the crowd begins anew. It is shown once everybody
-// there has a way and knows what stands in it, or after so many samples in any case.
-const jump = 300, longestWait = 60, ready = 0.5;
+// After a jump over this many metres the crowd begins anew: people appear a few at a time,
+// the nearest tile first, once they know what stands in their way. If that takes more
+// samples than this without anybody new, the next few come in any case.
+const jump = 300, few = 32, longestWait = 20;
 const nobody = Object.freeze([]);
 
 // The people of a tile take about 1 MB and 2 ms, so only tiles near the walkers have any.
@@ -351,30 +352,38 @@ export function createFootTraffic(stations = new Map(), pace = () => Infinity) {
       const { done, value } = group.work.next();
       if (!done) continue;
       const { people, sidewalks, corridor } = value;
-      Object.assign(group, { people, sidewalks, corridor, work: undefined });
+      Object.assign(group, { people, sidewalks, corridor, work: undefined, shown: 0, asked: 0 });
       return true;
     }
     return false;
   }
   function release(group) {
     group.corridor.retired = true;
-    Object.assign(group, { people: undefined, riders: undefined, work: undefined, sidewalks: [], corridor: { retired: false } });
+    Object.assign(group, { people: undefined, riders: undefined, work: undefined, shown: 0, asked: 0, sidewalks: [], corridor: { retired: false } });
   }
   // How far a tile is from a point, along the farther axis.
   const range = ({ entry }, x, z) => Math.max(Math.abs((entry.x + 0.5) * tileSize - x), Math.abs((entry.y + 0.5) * tileSize - z)) - tileSize / 2;
-  let idle = 0;
-  function settle(x, z, radius) {
-    idle = radius > 0 ? 0 : idle + 1;
-    const missing = [];
+  let idle = 0, stuck = 0;
+  // Prepares the people of the tiles around and lets them come while there is time, the
+  // nearest tile first. `count` is what to go on with: how many of a tile are `shown`, or,
+  // from high above, have only `asked` for the pieces on their ways. True once all is done.
+  function advance(x, z, radius, count, ...how) {
+    const open = [];
     for (const group of paths.values()) {
-      if (!group.lanes) continue;
-      const far = range(group, x, z);
-      if (group.people) { if (far > radius + away || idle > patience) release(group); }
-      else if (radius > 0 && far <= radius + ahead) missing.push([far, group]);
+      const far = range(group, x, z), { lanes, people } = group;
+      if (people) {
+        if (lanes && (radius > 0 ? far > radius + away : idle > patience)) release(group);
+        else if (far <= radius && !(group[count] >= people.length)) open.push([far, group]);
+      } else if (lanes && radius > 0 && far <= radius + ahead) open.push([far, group]);
       else group.work = undefined;
     }
-    missing.sort((a, b) => a[0] - b[0]);
-    for (const [far, group] of missing) if (!people(group)) return far > radius;
+    if (!(radius > 0)) return false;
+    open.sort((a, b) => a[0] - b[0]);
+    for (const [far, group] of open) {
+      if (!group.people && !people(group)) return far > radius;
+      if (far <= radius && !come(group, count, x, z, radius, ...how)) return false;
+    }
+    stuck = 0;
     return true;
   }
   function* nearbySidewalks(x, z, reach) {
@@ -385,59 +394,60 @@ export function createFootTraffic(stations = new Map(), pace = () => Infinity) {
       yield* sidewalks;
     }
   }
-  // Finds the place of everybody once, and with it the pieces on their ways. Nobody is
-  // drawn yet. A few at a time, and the same ones again if there was no time for an answer:
-  // meanwhile the others walk on, so that a second round would never be the last.
-  let nextGroup = 0, nextPerson = 0;
-  function rehearse(x, z, radius, time, trading, level, platform) {
-    const all = groups();
-    for (; nextGroup < all.length; nextGroup++, nextPerson = 0) {
-      const people = all[nextGroup].people ?? nobody;
-      for (; nextPerson < people.length; nextPerson += 32) {
-        if (!timeLeft()) return false;
-        const some = people.slice(nextPerson, nextPerson + 32);
-        const known = rehearsePieces(() => collectWalkers(actors, some, x, z, radius, time, trading, level, undefined, platform?.shelters), actors);
-        // They begin when they are shown. With a time from here they would start behind their way.
-        for (const p of some) p.time = undefined;
-        actors.length = 0;
-        if (!known) return false;
-      }
+  // Finds the places of the next few people and the pieces on their ways. If there was no
+  // time for an answer the same ones ask again: meanwhile the others walk on, so that a
+  // second round would never be the last.
+  function come(group, count, x, z, radius, time, trading, level, platform) {
+    const { people } = group;
+    while (!((group[count] ??= 0) >= people.length)) {
+      if (!timeLeft()) return false;
+      const some = people.slice(group[count], group[count] + few);
+      const known = rehearsePieces(() => collectWalkers(actors, some, x, z, radius, time, trading, level, undefined, platform?.shelters), actors);
+      // They begin when they are shown. With a time from here they would start behind their way.
+      for (const p of some) p.time = undefined;
+      actors.length = 0;
+      if (!known && ++stuck <= longestWait) return false;
+      stuck = 0;
+      group[count] += few;
     }
-    nextGroup = nextPerson = 0;
     return true;
   }
-  // What the first pictures after a jump do, one after the other: 0 prepare the walkers,
-  // 1 the walkers alone, 2 the seats with them, 3 everybody.
-  let stage = 0, waited = 0, lastX = NaN, lastZ = NaN;
-  function sample(x, z, radius, time, trading, level, platform) {
+  // After the walkers follow, in a picture each, 1 those of the station, 2 the seats and
+  // 3 the company at stops.
+  let stage = 0, lastX = NaN, lastZ = NaN;
+  // `soon` is the radius in which people are prepared while none are seen yet.
+  function sample(x, z, radius, time, trading, level, platform, soon = 0) {
     actors.length = 0;
     const ms = pace();
     openSlice(ms);
     try {
-      return collect(x, z, radius, time, trading, level, platform, ms === Infinity);
+      return collect(x, z, radius, time, trading, level, platform, ms === Infinity, soon);
     } finally {
       closeSlice();
     }
   }
-  function collect(x, z, radius, time, trading, level, platform, atOnce) {
-    const settled = settle(x, z, radius);
-    if (!(radius > 0)) {
-      if (idle > 60) stage = 0;
-      return actors;
+  function collect(x, z, radius, time, trading, level, platform, atOnce, soon) {
+    idle = radius > 0 ? 0 : idle + 1;
+    const jumped = !(Math.abs(x - lastX) < jump && Math.abs(z - lastZ) < jump);
+    if (jumped || idle > 60) {
+      stage = 0;
+      for (const group of paths.values()) group.shown = 0;
+      if (jumped) for (const group of paths.values()) group.asked = 0;
     }
-    if (!(Math.abs(x - lastX) < jump && Math.abs(z - lastZ) < jump)) stage = waited = nextGroup = nextPerson = 0;
     lastX = x;
     lastZ = z;
-    if (atOnce) stage = 3;
-    else if (stage) stage = Math.min(3, Math.floor(stage) + 1);
-    else {
-      if (settled && rehearse(x, z, radius, time, trading, level, platform) || ++waited > longestWait) stage = ready;
+    if (!(radius > 0)) {
+      if (soon > 0) advance(x, z, soon, "asked", time, trading, level, platform);
+      else advance(x, z, 0, "asked");
       return actors;
     }
+    const whole = advance(x, z, radius, "shown", time, trading, level, platform);
+    if (atOnce) stage = 3;
+    else if (stage || whole) stage = Math.min(3, stage + 1);
     const transfers = platform?.transfers;
     for (const group of groups()) {
       const tile = group.entry;
-      if (group.station?.near(x, z, radius)) {
+      if (stage && group.station?.near(x, z, radius)) {
         // They may come a picture after the walkers.
         if (!group.riders && timeLeft()) group.riders = group.station.create(coat);
         for (const p of group.riders ?? nobody) {
@@ -453,9 +463,9 @@ export function createFootTraffic(stations = new Map(), pace = () => Infinity) {
         Math.abs((tile.y + 0.5) * tileSize - z) > reach
       )
         continue;
-      if (group.people) collectWalkers(
+      if (group.people && group.shown) collectWalkers(
         actors,
-        group.people,
+        group.shown < group.people.length ? group.people.slice(0, group.shown) : group.people,
         x,
         z,
         radius,

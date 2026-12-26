@@ -108,6 +108,41 @@ test("the first crowd comes in small steps, whole, and as it would at once", (t)
   assert.deepEqual(spread, places(whole()));
 });
 
+test("people come a few at a time, the nearest tile first, and are prepared from above", (t) => {
+  let now = 0;
+  t.mock.method(performance, "now", () => (now += 0.1));
+  publishFootprints("none", () => undefined);
+  t.after(() => publishFootprints("none"));
+  const far = { x: tile.x + 1, y: tile.y, key: "far" };
+  const lanesFrom = (x) => {
+    const list = [];
+    for (let k = 0; k < 40; k++) appendFootway(list, x, 20 + 5 * k, x + 200, 20 + 5 * k, 6, 0);
+    return new Float32Array(list);
+  };
+  const begin = () => {
+    const { walkers, sample } = createFootTraffic(new Map(), () => 3);
+    const groups = [walkers(far, lanesFrom(20)), walkers(tile, lanesFrom(tileSize - 320))];
+    return { groups, at: (radius, soon) => sample((tile.x + 1) * tileSize - 100, 100, radius, 5, true, 1, undefined, soon).length };
+  };
+  const come = ({ groups, at }) => {
+    const counts = [];
+    for (let k = 0; k < 300 && !(groups[0].shown >= groups[0].people?.length); k++) {
+      counts.push(at(400));
+      assert(!groups[0].shown || groups[1].shown >= groups[1].people.length, "the nearest tile first");
+    }
+    return counts;
+  };
+  const cold = come(begin()), first = cold.findIndex((n) => n > 0);
+  assert(new Set(cold).size > 3, `not all at once: ${cold}`);
+  assert(cold.every((n, i) => !i || n >= cold[i - 1]), "and nobody goes again");
+  const warm = begin();
+  for (let k = 0; k < 300; k++) assert.equal(warm.at(0, 455), 0, "nobody is seen from above");
+  assert(warm.groups.every((group) => group.people && !group.shown));
+  const counts = come(warm);
+  assert(counts[0] > 0 && first > 0, "no empty street after a look from above");
+  assert.equal(counts.at(-1), cold.at(-1));
+});
+
 test("the rehearsal comes to an end although everybody walks on", (t) => {
   let now = 0, second = 5;
   t.mock.method(performance, "now", () => (now += 0.1));

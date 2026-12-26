@@ -60,6 +60,7 @@ export function sampleCrowd(
     trading,
     level,
     platform,
+    range < 1.6 * crowdRange ? 455 : 0,
   );
   // They ride with the hull, so they swell with the same clock as it does. The
   // film on the ground only counts while a picture is drawn, the puddles stay.
