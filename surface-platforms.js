@@ -3,16 +3,17 @@ import { terrainLayer } from "./aerial-cache.js";
 import { tracks } from "./domain/metro-line.js";
 import { addRoom } from "./domain/indoors.js";
 import { addPlatform } from "./domain/platforms.js";
-import { behindHall, middleOf, stations, survey, walkway } from "./domain/surface-stations.js";
+import { behindHall, herttoniemi, middleOf, stations, survey, walkway } from "./domain/surface-stations.js";
 import { invalidateCity } from "./city-light.js";
 import { stand } from "./landmarks.js";
 import { castersOf } from "./presentation/mesh-bounds.js";
 import { daylight, sky } from "./lighting.js";
 import { atmosphereGLSL, waveTime } from "./look.js";
 import { sunUniforms, sunlightGLSL, invalidateSun } from "./sunlight.js";
+import { shortWays } from "./domain/short-ways.js";
 import { platformFolk } from "./simulation/platform-folk.js";
 import { heightAt } from "./terrain.js";
-import { band, drape, farPanes, frames, glass, glassMesh, hallLamps, movingStairs, openings, paintBand } from "./surface-halls.js";
+import { band, drape, farPanes, frames, glass, glassMesh, hallLamps, houseFront, movingStairs, openings, paintBand } from "./surface-halls.js";
 import { uploadSlot } from "./uploads.js";
 
 // Platforms of the metro stations above ground, see domain/surface-stations.js.
@@ -523,9 +524,28 @@ async function raise(station, { scene, link }) {
   };
 }
 
+// The front of the hall over Herttoniemi, one mesh.
+async function raiseFront(_, { scene, link }) {
+  const at = herttoniemi(shortWays.Herttoniemi), names = nameSheet(at.station), material = paint(at, { names });
+  await uploadSlot();
+  const mesh = new T.Mesh(houseFront(builder(at), at, kind), material), staging = new T.Group();
+  mesh.name = "Herttoniemi hall";
+  mesh.matrixAutoUpdate = false;
+  staging.add(mesh);
+  await Promise.resolve(link(staging)).catch(() => {});
+  scene.add(mesh);
+  return {
+    show: () => false,
+    release() {
+      scene.remove(mesh);
+      for (const one of [names, material, mesh.geometry]) one.dispose();
+    },
+  };
+}
+
 // The function that comes back is asked for every picture what can be seen from there.
 export async function surfacePlatforms(stage) {
-  const sites = stations.map((station) => ({ station, ...middleOf(station) }));
+  const sites = [...stations.map((station) => ({ station, raise, ...middleOf(station) })), { station: { name: "Herttoniemi" }, raise: raiseFront, ...shortWays.Herttoniemi.site }];
   let raising;
   function tend(eye) {
     for (const site of sites) {
@@ -534,7 +554,7 @@ export async function surfacePlatforms(stage) {
         site.built.release();
         site.built = undefined;
       } else if (!site.built && far < soon && !raising && performance.now() > (site.again ?? 0)) {
-        raising = raise(site.station, stage).then((built) => { site.built = built; }, (error) => {
+        raising = site.raise(site.station, stage).then((built) => { site.built = built; }, (error) => {
           console.warn(`${site.station.name} unavailable`, error);
           site.again = performance.now() + 20000;
         }).then(() => { raising = undefined; });

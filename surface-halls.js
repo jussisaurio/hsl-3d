@@ -104,11 +104,12 @@ export function frames(b, at, kind) {
 }
 
 // The band over the doors on the street, and whether a station has one.
-export function band(b, { station: { look }, plan: { rooms: [{ box, floor }] } }, kind) {
-  const { w: [l, r], h, high, front = "a1" } = look.band, s = outward[front], wall = lineOf(box, front), a = wall + s * (deep + 0.03), e = a - s * 0.005;
-  b.box(Math.min(wall, e), Math.max(wall, e), l, r, floor + h, floor + h + high, kind.frame);
-  const [p, q] = s > 0 ? [r, l] : [l, r];
-  b.quad([a, p, floor + h], [a, q, floor + h], [a, p, floor + h + high], [a, q, floor + h + high], kind.band);
+export function band(b, { station: { look }, plan: { rooms: [{ box, floor }] } }, kind, one = look.band) {
+  const { w: [l, r], h, high, front = "a1" } = one, s = outward[front], wall = lineOf(box, front), v = wall + s * (deep + 0.03), e = v - s * 0.005, ends = front[0] === "a";
+  const [near, far] = [Math.min(wall, e), Math.max(wall, e)], y = floor + h, [p, q] = (s > 0) === ends ? [r, l] : [l, r];
+  b.box(...ends ? [near, far, l, r] : [l, r, near, far], y, y + high, kind.frame);
+  const at = (t, height) => ends ? [v, t, height] : [t, v, height];
+  b.quad(at(p, y), at(q, y), at(p, y + high), at(q, y + high), kind.band);
 }
 
 // The land reaches into some halls. Whoever looks in from outside sees the floor over it.
@@ -130,8 +131,8 @@ export function drape(b, { station: { look }, world, plan: { rooms, screen } }, 
 export function farPanes(b, at, kind) {
   for (const { box, holes, glazed = [] } of at.plan.rooms) for (const wall of glazed) lights(wall, holes, (p, q, low, high) => {
     const line = lineOf(box, wall.at), u = [p, low - wall.high, q, low - wall.high, p, high - wall.high, q, high - wall.high];
-    if (wall.at[0] === "a") b.quad([line, p, low], [line, q, low], [line, p, high], [line, q, high], kind.window, u);
-    else b.quad([p, line, low], [q, line, low], [p, line, high], [q, line, high], kind.window, u);
+    if (wall.at[0] === "a") b.quad([line, p, low], [line, q, low], [line, p, high], [line, q, high], kind[wall.kind ?? "window"], u);
+    else b.quad([p, line, low], [q, line, low], [p, line, high], [q, line, high], kind[wall.kind ?? "window"], u);
   });
 }
 
@@ -224,4 +225,15 @@ export async function movingStairs(at) {
     update(from, seconds) { eye.copy(from).applyMatrix4(back); run.w = seconds / flight.seconds % 1; },
     release() { map.dispose(); for (const { geometry, material } of group.children) { geometry.dispose(); material.dispose(); } },
   };
+}
+
+// A hall that is a house of the map, with the rooms of domain/short-ways.js in it, gets its
+// glass and steel as a skin round it. One does not look in, the panes are drawn as from afar.
+export function houseFront(b, at, kind) {
+  const { station: { look }, plan: { rooms: [{ box: [a0, a1, w0, w1], top }] } } = at, o = 0.16;
+  farPanes(b, at, kind);
+  for (const one of look.bands) band(b, at, kind, one);
+  for (const w of [w0, w1]) b.box(a0 - o, a1 + o, w - o, w + o, top - 0.05, top + 0.25, kind.frame);
+  for (const a of [a0, a1]) b.box(a - o, a + o, w0 - o, w1 + o, top - 0.05, top + 0.25, kind.frame);
+  return frames(b, at, kind);
 }
