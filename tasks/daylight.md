@@ -1,5 +1,5 @@
 # Daylight as in a photograph
-status: review
+status: active
 priority: high
 area: image
 branch: r8/daylight
