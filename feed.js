@@ -18,6 +18,8 @@ import { alignStream } from "./tram.js";
 const live = new Map(),
   recorded = new Map();
 const replay = createReplay(recorded);
+// Whose reports came since the fleet was last sampled.
+const reported = new Set();
 let liveBatch = 0,
   last = -Infinity,
   receivedAt = -Infinity;
@@ -29,8 +31,12 @@ let unpack, unpackAfter = Infinity;
 function receiveReports(data) {
   const seconds = Date.now() / 1000;
   let fresh = false;
-  for (const row of data)
-    if (appendLive(live, ...row) && Math.abs(seconds - row[0]) < 30) fresh = true;
+  for (const row of data) {
+    const stream = appendLive(live, ...row);
+    if (!stream) continue;
+    reported.add(stream);
+    if (Math.abs(seconds - row[0]) < 30) fresh = true;
+  }
   if (fresh) {
     if (!liveBatch) warmRoutes();
     liveBatch++;
@@ -115,9 +121,11 @@ export function read(now, view) {
   const time = online
     ? seconds - 3
     : replay.time(now);
-  return sampleFleet(online ? live : recorded, {
-    online, connected, time, seconds, ferry, batch: online ? liveBatch : 0, eye: view.eye ?? view,
+  const fleet = sampleFleet(online ? live : recorded, {
+    online, connected, time, seconds, ferry, batch: online ? liveBatch : 0, reported: online ? reported : undefined, eye: view.eye ?? view,
   }, view);
+  reported.clear();
+  return fleet;
 }
 
 // One interpolation and alignment per stream, shared by every consumer.

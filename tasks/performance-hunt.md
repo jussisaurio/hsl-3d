@@ -172,7 +172,30 @@ Each picture was recorded in the page and drawn again in pieces of 32 triangles 
 - **Nothing pops**: four ways in Kaivokatu, Rautatientori and Senaatintori, 7 to 69 m long, turning up to 3 degrees a picture, 78 moments each by day, at night and in low sun, 402902e4. Each moment was drawn with the selection, with everything (no ranges, no hiding, no frustum) and with the selection again, each time with a new sun map. 222,292 against 846,108 triangles by day, 241,044 against 930,284 at night. At most 9 pixels of 434,000 clearly different between selection and everything, 11 between two pictures with the selection. With one piece in 40 taken out on purpose the same test showed up to 626. Only every fifth or sixth picture of a way was compared.
 - *A mistake on the way*: `Mesh.count` is 1 in Three, so of the wires only the first eight were looked at. The query found it, no test had. *The first moving test was void*: three of the four ways stood still, now it stops when no triangle is drawn.
 - **Not checked**: Safari and an iPhone, time on the card, reflections in shop windows by themselves.
-- **Left outside of the view**: trees (20,000, most of them probably faded out by the shader), roof fittings (16,500), waterfront (8,000), street strips (5,400), cathedral (5,800), street kit (4,800).
+- **Left outside of the view** after this: trees, roof fittings, waterfront, ground, street kit. See the next part.
+
+### Trees, roofs and the water front, 26 December
+
+Same way of counting, main pass, 494 x 878, June, Chrome for Testing. "Yards" are nine yards and six views from above in Lauttasaari.
+
+| Triangles a picture | Before (8602bf50) | Trees and roofs (7f3f017f) |
+| --- | --- | --- |
+| Street, 20 and 18 views | 233,835 | 155,273 |
+| Yards | 199,929 | 101,323 |
+| Yards, with at least one sample | 15,918 | 14,911 |
+| Yards, trees with branches | 71,415 (8,405 seen) | 22,179 |
+| Yards, cards and shade of trees | 31,418 | 5,416 |
+
+- **Built**: roof fittings, roof vents and all levels of the trees draw from standing lists through `clipCopies`. The water front, the ground and the things of the street are cut by clusters of 32 triangles (`openRanges` and `clipSurvey` in `survey-view.js`).
+- **What a thin branch costs**: little, once trees are cut to the view. Limbs of the medium trees are at most about 2,600 of 94,000 triangles in a yard, all wood of the finest trees at most about 6,300.
+- **Branches behind leaves stay in summer**: leaving them out needs a second draw for each tile, for less than a tenth of the picture. Bare trees keep all of theirs in any case.
+- **Tried and dropped: cards from 150 m on phones** instead of 240 m. 5,500 triangles less in a yard, but bare trees become pale blots without trunks and leafy ones become round.
+- **Nothing pops, for trees and roofs (7f3f017f)**: 156 moments in the street by day and in low sun differ in at most 2 pixels from a picture of everything, two equal drawings in at most 11. 78 moments in yards by day and at night: at most 3, equal ones at most 3. With one box in 40 left out on purpose the same test finds up to 10,975 pixels.
+- *Void*: the films from above and in the park. They came from the picture kept for views from above (`aerial-cache.js`), so all drawings were the same one. The counter-check showed it, with 0 pixels.
+- **All of it together** (cc95e8fe, r8/christmas a939b340 or later merged in): the street 143,938 to 137,905 triangles over the same 25 views by the water front and the street kit, main pass. Street kit alone 5,197 to 410, in yards 4,841 to 459: it is one mesh around the eye and was drawn whole; now it is laid down by direction and cut by clusters.
+- **Budget**, built page, all passes: street by day 221,987 triangles, 127 draws, 435 calls; at night 217,437, 132, 436.
+- **Tried and dropped: the ground in finer pieces.** Not one triangle less, 5,200 in the street and 9,001 in the yards both ways, most of it behind houses.
+- **"Above, night, at rest"**, about 1,230 triangles more than at a2ecaea0: the Christmas bulbs of the streets and of the centre are one list from above since 5251b395 (11,270 to 12,510 a picture, one draw less). The nearer of the two places now decides how many bulbs both show. Left as it is.
 
 ### Five places at night, 26 December
 
@@ -506,6 +529,61 @@ Bytes are what lay on the card, every buffer counted, in Chromium at 402 x 714 a
 | **Banks of snow made and sent again whole** every 21 m on a phone | `snow-banks.js:117` | About 0.5 MB each time, with a walk through the whole scene. Snow only | Open |
 | **One changed label makes the small copies of all 64 layers again** | `stops.js:234` | Not counted | Open, only read |
 | **Lawn mask read back twice**, heights of patches and lamps looked up on the page | `tile.worker.js`, `terrain-blocks.js`, `vegetation.js` | Not counted | Open, only read |
+
+### What a phone holds as textures, one by one
+
+Counted at each `createTexture` with the place that made it, and whether a draw of a turning picture bound it. Chromium, 402 x 714 at density 3, effects on, by night, before the changes of this chapter. Not an iPhone.
+
+| What | Above, MB (pieces) | Street, MB (pieces) | In the street, in the picture |
+| --- | --- | --- | --- |
+| Painted ground of a tile, 768 with small copies, `world.js` `groundMesh` | 21.0 (7) | 30.0 (10) | 3 of 10 |
+| Region beyond the city, 1024 and 512, `regional-backdrop.js` | 21.3 (4) | 24.0 (6) | 2 of 6 |
+| Ground by lamp light, 1536, `night-ground.js` | 24.0 (2) | 24.0 (2) | 2 of 2 |
+| Targets of the picture | 20.5 | 20.6 | all |
+| Walls: tables and signs, `municipal.js`, `shop-signs.js` | 15.5 (24) | 20.0 (39) | 12 of 39 |
+| Light of the station hall, 22 layers, `great-hall.js` | 0 | 16.8 (1) | bound |
+| Photographs, `street-photo.js` | 0 | 13.7 (4) | 3 of 4 |
+| Classes of the ground, 768, `paving.js` | 6.8 (3) | 11.3 (5) | 2 of 5 |
+| Night ground from afar, 384 | 6.6 (9) | 10.8 (14) | 3 of 14 |
+| Clouds, two sheets | 7.3 | 7.3 | 1 of 2 at a time |
+| Light by the houses, 608, `horizonMap` | 4.9 (7) | 7.1 (10) | 4 of 10 |
+| Everything else | 27 | 50 | |
+| **All textures** | **155** | **235** | 153 |
+| Buffers beside them | 49 | 89 | |
+
+**The pictures of 768 x 768** are two families: the painted ground of each tile (3.0 MB with its small copies) and the classes of its ground (2.3 MB). **The six of 1024 x 1024** are three to four sheets of the region (5.3 MB each), the leaves (`vegetation.js`) and the sheet of the street signs (`boards.js`).
+
+| What can go | Gain in the street | State |
+| --- | --- | --- |
+| Classes of the ground where a pixel is too large to show them, seen at the slant of a street (`domain/ground-pixel.js`) | 11.3 to 4.5 MB, counted. Above nothing: there all are used | Repaired, bd14599a |
+| Region at half size where a pixel covers more ground than a point of it | 4 MB counted at 385 x 685: one sheet from 5.3 to 1.3. Nothing at 495 x 879. A second sheet is near the limit at 353 x 628 (worked out, not counted) | Repaired, bd14599a and 8ce78a5f |
+| Hall light: two to six of 22 layers at a time | up to 12 MB, 17 where the hall is only seen from the street | Open, see area A |
+| Painted ground of far tiles at 384 | about 16 MB for seven tiles | Open: the worker paints it and the page keeps no copy, so coming nearer means painting again |
+| Photograph of the grill kiosk, 1200 x 900, loaded within 390 m, where it is 8 pixels wide | 5.5 MB, or 4.1 at half size | Open: at half size it is softer from close by |
+| Colours and depth with four samples, 13 MB, never read back | 13 MB where the browser knows `TRANSIENT_ATTACHMENT` | Open, `gpu/`. Not tried |
+
+At 385 x 685 the street went from 219.0 to 204.3 MB of textures. About 11 of that are the two repairs, 3 are a tile that one run held and the other did not. The picture is the same: four views at 390 x 560 as a phone by a low sun, at most 0.02 % of the pixels differ at all, by up to 15 of 255 (`tools/compare.js`). Not compared at night.
+
+**150 MB is out of reach with this alone.** All rows together are about 60 MB of 324 in the street. The largest rest is geometry.
+
+### What is not there the first time
+
+`node tools/first-turns-check.js` goes through 32 turns in one visit at the size of a phone, the processor slowed four times, watches what the browser shows, and fails on a black picture, on one that flashes up between two others, and when the last pass was left out. It pretends not to be automated: for an automated browser the page does not hold back light and snow (`holdVariants` in main.js), and then snow takes the houses for up to 2.4 s and the street for 4.5. **No visitor sees that**, but whoever tests with Playwright does.
+
+| Turn | Shown | State |
+| --- | --- | --- |
+| Quality down, without effects, and back | Whole. Was 1.6 to 2 s of black | Repaired before, 4ff04133 |
+| Dusk, night, day, rain, fog, snow, clear | Whole: old light stays until the new one is built. Rain on the ground 0.3 s later than the rain | |
+| Flat view, region, home, fly, film | Whole | |
+| Walk, station hall, way to the metro | Whole. One landmark up to 0.5 s late | |
+| **Ride a tram, bus, ferry; from one metro to another** | The seat without its cabin, on the bare road: 67, 100, 283 and 50 ms (processor slowed four times) | Repaired, 6d95dda5 and c849a037: none in ten turns with rides. Between two rides the old picture stays for one picture more, a ferry is boarded once its near body can be drawn, at the latest after 5 s as before |
+| Trams, buses and trains coming near | Their near body missing, 0.6 to 1 s after a tap on a ride | Repaired, 6d95dda5: the light body for afar stands in. 2 ms or less in the same turns. On the way down to the street something with the same attributes is still left out for 0.7 to 1.5 s: open, not looked into |
+| **Ride a metro that is under ground, from the street** | The eye flew through the rock: 0.8 s of pictures that are 70 to 97 % black, the tunnel as a tube in it, then the open roof of the train | Changed, be50abb6: the eye arrives close to the seat. Tested by numbers only, not yet seen in a browser |
+| Tunnel walls on a ride that starts in the rock | 37 ms late, black behind the windows | Open, hardly to be seen |
+
+**The black on boarding a metro** was one picture too: `camera-blend.js` lets the old camera go on for one picture, to learn the speed of the new one, while the new train is already the seat. By day from the map it was black, from another metro the bare shell. The black itself was seen in one run and not again. Its cause may as well have been the way through the rock, see the table: not proved for either.
+
+**The class of faults:** `compileAsync` only says that a shader is there. The pipeline is asked for by the first draw, and that draw is left out. Whoever waits for "linked" and then shows something has a gap. `presentation/link-whole.js` links and draws three corners on a stamp until nothing is left out. Tiles go another way: the blocks they replace stay until all their houses are known.
 
 **Joining the originals away** was the first plan for the joined copies. It fails where a second program with fewer attributes comes later.
 

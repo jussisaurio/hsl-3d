@@ -1,4 +1,4 @@
-import { vehicleFinish, coachFinish } from "./domain/vehicle-finishes.js";
+import { coachFinish } from "./domain/vehicle-finishes.js";
 import * as T from "three";
 import { rider } from "./passengers.js";
 import { head as sculpt } from "./pedestrian-head.js";

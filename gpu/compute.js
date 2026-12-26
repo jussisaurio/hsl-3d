@@ -15,7 +15,7 @@
 // new light into a map that is there already (light-field.js) before you ask for another.
 import { ExternalTexture } from "three";
 
-export const RGBA8 = 0x8058, RGBA16F = 0x881a, R32F = 0x822e;
+export const RGBA8 = 0x8058, RGBA16F = 0x881a;
 const volume = 0x806f;
 
 export function computeOn(renderer) {

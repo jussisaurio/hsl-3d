@@ -1,7 +1,7 @@
 import { coachFinish } from "./domain/vehicle-finishes.js";
 import * as T from "three";
 import { commuter, neighbours } from "./passengers.js";
-import { addSeat, pillow, pipe, rounded, surface } from "./coach-seat.js";
+import { addSeat, pillow, rounded, surface } from "./coach-seat.js";
 import { driverCab } from "./driver-cab.js";
 import { backpack, coffee, newspaper } from "./cabin-clutter.js";
 

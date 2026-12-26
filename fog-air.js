@@ -1,7 +1,7 @@
 import * as T from "three";
 import { sky, celestial } from "./lighting.js";
 import { cloudMatter } from "./cloud-sky.js";
-import { fieldSize, lightField } from "./light-field.js";
+import { lightField } from "./light-field.js";
 import { lampUniforms } from "./street-irradiance.js";
 import { fogAlongGLSL, lampAir, lampLightGLSL, veilUniforms } from "./finish.js";
 import { foggy, placed } from "./weather-air.js";
