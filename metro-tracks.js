@@ -16,7 +16,7 @@ import { heightAt } from "./terrain.js";
 // It is cut into sections of 640 m, both directions in one. A section far away is
 // a strip with its two sides, one close by gets the profile of the rails, made
 // when somebody comes near, and one further than `see` is not drawn at all.
-const surface = { ballast: 0, concrete: 1, steel: 2, guard: 3, grass: 4 };
+const surface = { ballast: 0, concrete: 1, steel: 2, guard: 3, shoulder: 4 };
 const stretch = 640, step = 10;
 // A phone sees half as far, and its rails have no sides and no conductor rail.
 export const reachOf = (phone) => phone ? { near: 90, see: 1300, mouth: 350, stubs: 2 } : { near: 200, see: 2800, mouth: 900, stubs: 4 };
@@ -207,7 +207,7 @@ export function sectionGeometry({ runs, mouths, platforms }, detail) {
       }
       for (const o of [2.15, -2.15]) {
         const e = o * (high ? 1 : 2.1), A = foot(a, e, high), B = foot(b, e, high);
-        const l = [at(a, o, -0.2), at(b, o, -0.2)], k = high ? surface.concrete : surface.grass;
+        const l = [at(a, o, -0.2), at(b, o, -0.2)], k = high ? surface.concrete : surface.shoulder;
         if (o > 0) quad(A, B, l[0], l[1], k, a.s, b.s, 0, 1.4);
         else quad(l[0], l[1], A, B, k, a.s, b.s, 0, 1.4);
       }
@@ -260,6 +260,7 @@ function trackMaterial() {
       vec2 aa=max(vec2(.001),fwidth(at));
       float fine=1.-smoothstep(.04,.2,max(aa.x,aa.y));
       float stones=mix(.5,cellHash(floor(at*14.)),fine);
+      // Crushed stone, also on the shoulder of the embankment.
       vec3 c=vec3(.40,.375,.345)*(.72+.5*stones);
       if(k==${surface.ballast}.){
         // Concrete sleepers every 65 cm, half buried between the stones.
@@ -273,7 +274,6 @@ function trackMaterial() {
         c*=1.-.35*(1.-smoothstep(.01,.012+aa.x,abs(fract(at.x/12.)-.5)*12.))*fine;
       }else if(k==${surface.steel}.)c=n.y>.5?vec3(.68,.69,.7):vec3(.33,.22,.16);
       else if(k==${surface.guard}.)c=vec3(.60,.50,.23);
-      else if(k==${surface.grass}.)c=mix(vec3(.27,.30,.17),vec3(.40,.37,.27),stones*.2+.25+.2*sin(at.x*.21))*(daylight?1.:1.5);
       float sun=max(0.,dot(n,sunVector))*exposureAt(p,n,1.);
       vec3 light=daylight?skyTone*(.82+.18*n.y)+sun*sunTone:vec3(.25,.31,.44)*(.8+.3*n.y);
       c*=light;

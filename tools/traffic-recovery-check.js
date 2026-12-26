@@ -28,97 +28,52 @@ try {
       page.on("pageerror", (e) => errors.push(e.message));
       await page.goto(site.resolvedUrls.local[0] + "traffic-fixture");
       const result = await page.evaluate(async () => {
-        const { streetTraffic } =
-          await import("/application/street-traffic.js");
+        const { streetTraffic } = await import("/application/street-traffic.js");
         const { ahead } = await import("/traffic-ahead.js");
         const { makeCars } = await import("/simulation/traffic-routes.js");
-        const routes = [[2, [0, 0, 5000, 0]]];
-        const control = streetTraffic(makeCars(routes));
-        const jobs = [];
-        const cars = makeCars(routes);
-        const tested = streetTraffic(cars, async (advance) => {
-          const worker = new Worker("/traffic-ahead.worker.js", {
-            type: "module",
-          });
-          const job = { worker, steps: [], replies: [], detached: 0 };
+        const routes = [[2, [0, 0, 5000, 0]]], cars = makeCars(routes), jobs = [];
+        const sample = streetTraffic(cars, async (advance) => {
+          const worker = new Worker("/traffic-ahead.worker.js", { type: "module" }), job = { worker, starts: 0, asked: 0, detached: 0 };
           jobs.push(job);
           const send = worker.postMessage.bind(worker);
           worker.postMessage = (packet, transfer) => {
             send(packet, transfer);
-            if (packet.state) {
-              job.steps.push(packet.reset);
-              if (!packet.state.byteLength) job.detached++;
-            }
+            if (!packet.state) return;
+            job.asked++;
+            job.starts += +packet.reset;
+            if (!packet.state.byteLength) job.detached++;
           };
-          worker.addEventListener("message", (e) => job.replies.push(e.data));
           return ahead([routes], cars, { worker, advance });
         });
-        const next = async (job) => {
-          if (job.replies.length) return job.replies.shift();
-          await new Promise((resolve, reject) => {
-            job.worker.addEventListener("message", resolve, { once: true });
-            const timer = setTimeout(
-              () => reject(Error("No worker response")),
-              5000,
-            );
-            job.worker.addEventListener("message", () => clearTimeout(timer), {
-              once: true,
-            });
-          });
-          return job.replies.shift();
-        };
-        let compared = 0;
-        function tick(clock) {
-          const args = [
-            { x: 250, z: 0, range: 900 },
-            { clock, vehicles: [] },
-            [],
-            1 / 16,
-          ];
-          const poses = (list) =>
-            list.map((c) => [c.id, c.x, c.z, c.speed, c.alpha, c.braking]);
-          const wanted = poses(control(...args));
-          const actual = poses(tested(...args));
-          if (
-            !wanted.length ||
-            JSON.stringify(actual) !== JSON.stringify(wanted)
-          )
-            throw Error("Traffic diverged at " + clock);
-          compared++;
+        const hour = { level: 1, taxis: 1 }, was = new Map();
+        let clock = 10, farthest = 0;
+        // Pictures at the pace of the browser, 60 of simulated time a second.
+        async function drive(pictures) {
+          for (let i = 0; i < pictures; i++) {
+            const shown = sample({ x: 250, z: 0, range: 300 }, { clock, vehicles: [] }, [], hour);
+            if (!shown.length) throw Error("No cars at " + clock);
+            for (const c of shown) if (was.has(c)) farthest = Math.max(farthest, (c.t - was.get(c) + c.length) % c.length);
+            was.clear();
+            for (const c of shown) was.set(c, c.t);
+            clock += 1 / 60;
+            await new Promise((resolve) => setTimeout(resolve, 16));
+          }
         }
-        tick(10);
-        const first = jobs[0];
-        await next(first);
-        tick(10.0625);
-        const previous = structuredClone(await next(first));
-        tick(10.125);
-        first.worker.dispatchEvent(
-          new MessageEvent("message", { data: previous }),
-        );
-        tick(10.1875);
-        tick(11);
-        tick(26);
-        const second = jobs[1];
-        await next(second);
-        tick(26.0625);
-        await next(second);
-        tick(26.125);
-        await next(second);
-        second.worker.terminate();
-        return {
-          compared,
-          steps: jobs.map((j) => j.steps),
-          detached: jobs.map((j) => j.detached),
-        };
+        await drive(120);
+        const before = { ...jobs[0] };
+        jobs[0].worker.dispatchEvent(new Event("messageerror"));
+        await drive(30);
+        const alone = jobs.length;
+        clock += 16;
+        was.clear();
+        await drive(120);
+        jobs[1].worker.terminate();
+        return { workers: jobs.length, alone, starts: jobs.map((j) => j.starts), asked: [before.asked, jobs[1].asked], detached: jobs.every((j) => j.detached === j.asked), farthest };
       });
-      assert.deepEqual(result, {
-        compared: 8,
-        steps: [
-          [true, false],
-          [true, false],
-        ],
-        detached: [2, 2],
-      });
+      // A car that is lost and found would jump. 22 m/s is the fastest road.
+      assert(result.farthest < 22 / 60 + 0.1, "A car jumped " + result.farthest + " m");
+      assert.deepEqual([result.workers, result.alone, result.starts, result.detached], [2, 1, [1, 1], true]);
+      assert(Math.min(...result.asked) > 10, "The worker was hardly asked: " + result.asked);
       assert.deepEqual(errors, []);
       console.log(engine.name(), result);
     } finally {

@@ -304,6 +304,8 @@ delete globalThis.requestIdleCallback;
 // end softly before the pass stops looking.
 {
   const source = readFileSync("optics.js", "utf8"), look = readFileSync("look.js", "utf8");
-  assert.match(source, /return min\(\.7,ao\*\.36\)\*\(1\.-haze\)\*smoothstep\(-2300\.,-1700\.,p\.z\);/);
+  assert.match(source, /return room\*min\(\.7,ao\*\.36\)\*\(1\.-haze\)\*smoothstep\(-2300\.,-1700\.,p\.z\);/);
+  // Inside a cabin the fittings beside the eye take none, the street beyond the panes does.
+  assert.match(source, /float room=1\.-cabin\*\(1\.-smoothstep\(5\.,9\.,-p\.z\)\);/);
   for (const text of [source, look]) assert.match(text, /\$\{hazeGLSL\}[^]*hazeShare\(/);
 }
