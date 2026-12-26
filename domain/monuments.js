@@ -60,11 +60,13 @@ export const modelled = (tile, points) => monumentsIn(tile).some((m) => {
 const ofBridges = [[pylon.x, pylon.z, 16], [3963, 466, 16], [3766.5, -1605.5, 17], [3828, -1616, 51]];
 // The houses that the map has for metro stations of surface-stations.js, in metres along
 // and across their tracks. Kalasatama: roof, deck and street hall, then the shafts beside
-// them. Siilitie and Myllypuro: the roof over the platform and hall A.
+// them. The others: roofs over the platforms and the halls.
 const ofStations = [
   { x: 2050.5, z: -1478, ux: 0.97473, uz: 0.22339, boxes: [[-3, 131, -10, 10.5], [40, 58, -11.5, 13]] },
   { x: 5772.6, z: -3380.98, ux: 0.5309, uz: -0.8474, boxes: [[36, 187, -9, 12]] },
   { x: 7544.23, z: -5708.4, ux: 0.3802, uz: 0.9249, boxes: [[-1, 169, -9.5, 10.5]] },
+  { x: 7912.87, z: -6811.62, ux: 0.8656, uz: -0.5007, boxes: [[61, 172, -10, 11.2]] },
+  { x: 9460.81, z: -7185.49, ux: 0.8526, uz: -0.5226, boxes: [[-30, 165, -12.5, 9]] },
 ];
 const ofStation = (points, west, north) => ofStations.some(({ x, z, ux, uz, boxes }) => boxes.some(([a0, a1, w0, w1]) => points.every((p) => {
   const dx = west + p.x - x, dz = north + p.y - z, a = dx * ux + dz * uz, w = dz * ux - dx * uz;

@@ -185,50 +185,87 @@ function siilitie() {
     },
   };
 }
+// A hall on the street over the tracks, and a shaft between the tracks from there down to
+// the end of the platform, both to the east of it. `lanes` are stairs and escalators as
+// [w0, w1], which lie in the shaft from `foot` upwards at 30 degrees.
+function overTracks(level, { end, wall, far, street, top, hall, shaft: [l, r], shaftTop, lanes, foot, door: [p, q] }) {
+  const up = level(end), run = (street - up) / Math.tan(Math.PI / 6), head = foot + run, inner = [l + 0.06, r - 0.06], doorway = (p + q) / 2;
+  return {
+    row: true,
+    rooms: [
+      { box: [wall, far, ...hall], floor: street, top, foot: street - 0.5, holes: [
+        { at: "a1", p, q, low: street, high: street + doorHigh, out: true },
+        { at: "a0", p: inner[0], q: inner[1], low: street, high: street + 2.9 },
+      ] },
+      { box: [end, wall, l, r], floor: up, top: shaftTop, holes: [
+        { at: "a1", p: inner[0], q: inner[1], low: street, high: street + 2.9 },
+        { at: "a0", p: -1.2, q: 1.6, low: up, high: up + doorHigh, out: true },
+      ] },
+    ],
+    flights: lanes.map((w) => ({ along: [foot, head], w, low: up, high: street })),
+    floors: [[head, wall, ...inner, street]], rails: [], lifts: [],
+    areas: [
+      [wall + 0.3, far - 0.36, hall[0] + 0.36, hall[1] - 0.36, street],
+      [far - 0.6, far + approach, p + 0.3, q - 0.3, { along: [far, far + approach], low: street, high: street - 0.1 }],
+      [head - 0.1, wall + 0.5, l + 0.36, r - 0.36, street],
+      ...lanes.map(([u, v]) => [foot - 0.2, head + 0.2, u + 0.2, v - 0.2, { along: [foot, head], low: up, high: street }]),
+      [end + 0.3, foot + 0.1, l + 0.36, r - 0.36, up], [end - 0.9, end + 0.7, -0.9, 1.3, up],
+    ],
+    ways: [-1, 1].map((s) => {
+      const [u, v] = s < 0 ? lanes[0] : lanes.at(-1), w = (u + v) / 2, step = Math.min(0.5, (foot - end) / 3);
+      return [[far - 0.7, doorway + 0.4 * s, street], [Math.min(wall + 3, far - 1), (w + doorway) / 2, street], [head + Math.min(0.6, (wall - head) / 2), w, street], [head, w, street], [foot, w, up], [foot - step, w, up], [end + step, 0.2 + 0.5 * s, up], [end - 1.4, 0.2 + 0.5 * s, up], [end - 4.4, 1.5 * s, up]];
+    }),
+  };
+}
 function myllypuro() {
-  const street = 27.95, top = 32.1, [l, r] = [-2.1, 2.9], inner = [l + 0.06, r - 0.06];
   return {
     name: "Myllypuro", swedish: "Kvarnbäcken",
     // One island (ways 560067031, 35744550) under a roof that covers both tracks, 28.95 m high.
     origin: [7544.23, -5708.4], along: [7582.25, -5615.91], from: 0, to: 132.9,
     roof: { from: 0, to: 132.7, left: -8.4, right: 8.6, over: 5.25, thick: 0.45 },
     booths: [],
-    // Three escalators in a shaft between the tracks lead up to hall A, which stands on
-    // the street over the tracks. The map has them from 137.6 to 151.1, twice as long as
-    // their height needs: the rest is taken as level, before and after them. They stand
-    // still here. Entrance B is mapped as a building site and is left out.
-    build(level) {
-      const up = level(132.9), run = (street - up) / Math.tan(Math.PI / 6), foot = 144.4 - run / 2, head = foot + run;
-      const lanes = [-1.65, -0.5, 0.75].map((w) => [w, w + 1]);
-      return {
-        row: true,
-        rooms: [
-          { box: [149.9, 167.5, -8.1, 7.3], floor: street, top, foot: street - 0.5, holes: [
-            { at: "a1", p: 4.2, q: 6.8, low: street, high: street + doorHigh, out: true },
-            { at: "a0", p: inner[0], q: inner[1], low: street, high: street + 2.9 },
-          ] },
-          { box: [132.9, 149.9, l, r], floor: up, top: 31.4, holes: [
-            { at: "a1", p: inner[0], q: inner[1], low: street, high: street + 2.9 },
-            { at: "a0", p: -1.2, q: 1.6, low: up, high: up + doorHigh, out: true },
-          ] },
-        ],
-        flights: lanes.map((w) => ({ along: [foot, head], w, low: up, high: street })),
-        floors: [[head, 149.9, ...inner, street]], rails: [], lifts: [],
-        areas: [
-          [150.2, 167.14, -7.74, 6.94, street], [166.9, 167.5 + approach, 4.5, 6.5, { along: [167.5, 167.5 + approach], low: street, high: street - 0.1 }],
-          [head - 0.1, 150.4, l + 0.36, r - 0.36, street],
-          ...lanes.map(([p, q]) => [foot - 0.2, head + 0.2, p + 0.2, q - 0.2, { along: [foot, head], low: up, high: street }]),
-          [133.2, foot + 0.1, l + 0.36, r - 0.36, up], [132, 133.6, -0.9, 1.3, up],
-        ],
-        ways: [-1, 1].map((s) => {
-          const [p, q] = lanes[s < 0 ? 0 : 2], w = (p + q) / 2;
-          return [[166.8, 5.5 + 0.4 * s, street], [153, 0.4 + 0.6 * s, street], [head + 0.6, w, street], [head, w, street], [foot, w, up], [foot - 1.5, w, up], [134.2, 0.2 + 0.5 * s, up], [131.5, 0.2 + 0.5 * s, up], [128.5, 1.5 * s, up]];
-        }),
-      };
-    },
+    // Hall A. The map has three escalators from 137.6 to 151.1, twice as long as their
+    // height needs: the rest is taken as level, before and after them. They stand still
+    // here. Entrance B is mapped as a building site and is left out.
+    build: (level) => overTracks(level, { end: 132.9, wall: 149.9, far: 167.5, street: 27.95, top: 32.1, hall: [-8.1, 7.3], shaft: [-2.1, 2.9], shaftTop: 31.4, lanes: [[-1.65, -0.65], [-0.5, 0.5], [0.75, 1.75]], foot: 141.2, door: [4.2, 6.8] }),
   };
 }
-export const stations = [kalasatama(), kulosaari(), siilitie(), myllypuro()];
+function kontula() {
+  const canopy = [-4, 61.5, -2.2, 7, 34.45, 34.8];
+  return {
+    name: "Kontula", swedish: "Gårdsbacka",
+    // One island (ways 480020582, 560059843). The high roof of 42.8 m begins at 75; west of
+    // it a low one over the platform and the southern track, a deck of the street across
+    // both and the house of entrances A and C. Of those four the scan has the outlines.
+    origin: [7912.87, -6811.62], along: [7999.44, -6861.69], from: 0, to: 140.7,
+    roof: { from: 75, to: 144, left: -9, right: 10.2, over: 11.95, thick: 0.4, lamps: 5 },
+    posts: 2.7, booths: [],
+    // The eastern end: one mapped escalator from 146.5 to 153.6, up to the hall on the
+    // street. The stairs of entrance D and the escalator to A and C are not built.
+    build: (level) => ({
+      ...overTracks(level, { end: 140.7, wall: 154.2, far: 171.3, street: 35.75, top: 39.65, hall: [-5.2, 9.9], shaft: [-2.4, 2.8], shaftTop: 39.6, lanes: [[-0.05, 0.95]], foot: 146.4, door: [-0.7, 1.9] }),
+      solids: [canopy, [36, 61.7, -9, 9.5, 35.2, 35.7], [62, 74.9, -8.5, 2.6, 35.3, 39.8], ...[6, 18, 30, 42, 54].map((a) => [a - 0.15, a + 0.15, -0.15, 0.15, level(a), canopy[4]])],
+    }),
+  };
+}
+function mellunmaki() {
+  return {
+    name: "Mellunmäki", swedish: "Mellungsbacka",
+    // One island (ways 35744547, 560036091), 157.7 m long on the map. The stairs begin on it
+    // here, so it ends at 153.5. The roof of 29 m covers the last 80 m, the western house
+    // has another one, a low one lies between them.
+    origin: [9460.81, -7185.49], along: [9546.07, -7237.75], from: 0, to: 153.5,
+    roof: { from: 75, to: 164.3, left: -11.5, right: 9.5, over: 9.1, thick: 0.4, lamps: 5 },
+    posts: 3.2, booths: [],
+    // Entrance B: 24 mapped steps and an escalator, from 157.7 to 161.7. For their height
+    // they need 7 m at 30 degrees. The way under the tracks at the western end is not built.
+    build: (level) => ({
+      ...overTracks(level, { end: 153.5, wall: 161.6, far: 164.3, street: 24.55, top: 28.5, hall: [-8.8, 7.8], shaft: [-2.1, 2.4], shaftTop: 28.5, lanes: [[-1.6, 0], [0.2, 1.2]], foot: 154.4, door: [-1.5, 1.1] }),
+      solids: [[22.5, 73, -7, 7, 24.65, 25.05], [-5, 21.5, -9, 9, 28.4, 29], [-27, -5, -2.7, 2.7, 18.9, 23.7], ...[6, 18, 30, 42, 54, 66].map((a) => [a - 0.15, a + 0.15, -0.15, 0.15, level(a), a < 22 ? 28.4 : 24.65])],
+    }),
+  };
+}
+export const stations = [kalasatama(), kulosaari(), siilitie(), myllypuro(), kontula(), mellunmaki()];
 // The middle of its platform on the map.
 export function middleOf({ origin, along, from, to }) {
   const dx = along[0] - origin[0], dz = along[1] - origin[1], t = (from + to) / 2 / Math.hypot(dx, dz);

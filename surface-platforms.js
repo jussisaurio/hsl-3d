@@ -70,6 +70,8 @@ function walls(b, [a0, a1, w0, w1], holes, foot, top, k) {
 }
 
 const under = ({ station: { roof }, level }) => level((roof.from + roof.to) / 2) - 1.05 + roof.over;
+// Lamps hang from the roof, or lower where that is too high for them.
+const lampsAt = (at) => at.station.roof.lamps ? at.level((at.station.roof.from + at.station.roof.to) / 2) - 1.05 + at.station.roof.lamps : under(at);
 // Columns stand in the middle, or behind the platforms.
 const columns = ({ station: { roof, from, to } }) => {
   const first = Math.max(roof.from, from) + 3, last = Math.min(roof.to, to + 3) - 3;
@@ -145,17 +147,18 @@ export function panes(at) {
 
 export function furniture(at) {
   const { station: { from, to, roof, booths, backs }, level, halves, middle, island } = at, b = builder(at);
-  const free = (a) => !booths.some(([p, q]) => a > p - 2.5 && a < q + 2.5), y = under(at);
+  const free = (a) => !booths.some(([p, q]) => a > p - 2.5 && a < q + 2.5), y = under(at), lamps = lampsAt(at), post = at.station.posts ?? 3.7;
   const roofed = (a) => a > roof.from && a < roof.to, side = lampSide(at);
   for (let a = lampStep / 2; a < to; a += lampStep) {
     const m = island ? middle(a) : 0;
     if (roofed(a)) for (const w of [-side, side]) {
-      b.box(a - 1.1, a + 1.1, m + w - 0.07, m + w + 0.07, y - 0.09, y - 0.005, kind.metal);
-      b.flat(a - 1.08, a + 1.08, m + w - 0.055, m + w + 0.055, y - 0.094, kind.lamp);
+      b.box(a - 1.1, a + 1.1, m + w - 0.07, m + w + 0.07, lamps - 0.09, lamps - 0.005, kind.metal);
+      b.flat(a - 1.08, a + 1.08, m + w - 0.055, m + w + 0.055, lamps - 0.094, kind.lamp);
+      if (lamps < y) for (const e of [-0.9, 0.9]) b.box(a + e - 0.012, a + e + 0.012, m + w - 0.012, m + w + 0.012, lamps, y, kind.metal);
     } else if (free(a) && Math.round(a / lampStep - 0.5) % 2 === 0) {
-      b.box(a - 0.05, a + 0.05, m - 0.05, m + 0.05, level(a), level(a) + 3.7, kind.metal);
-      b.box(a - 0.12, a + 0.12, m - 0.9, m + 0.9, level(a) + 3.7, level(a) + 3.78, kind.metal);
-      b.flat(a - 0.09, a + 0.09, m - 0.85, m + 0.85, level(a) + 3.694, kind.lamp);
+      b.box(a - 0.05, a + 0.05, m - 0.05, m + 0.05, level(a), level(a) + post, kind.metal);
+      b.box(a - 0.12, a + 0.12, m - 0.9, m + 0.9, level(a) + post, level(a) + post + 0.08, kind.metal);
+      b.flat(a - 0.09, a + 0.09, m - 0.85, m + 0.85, level(a) + post - 0.006, kind.lamp);
     }
   }
   // Benches stand back to back along the middle, or with their backs to the pane,
@@ -263,7 +266,7 @@ export function paint(at, options = {}) {
       frame: { value: new T.Vector4(origin[0], origin[1], ux, uz) },
       floorLine: { value: new T.Vector2(at.level(0), (at.level(to) - at.level(0)) / to) },
       reach: { value: new T.Vector4(0, roof.to, to, roof.from) },
-      overhead: { value: roof.over - 1.15 },
+      overhead: { value: (roof.lamps ?? roof.over) - 1.15 },
       row: { value: lampSide(at) },
       names: { value: options.names ?? null },
       inside: { value: options.inside ? 1 : 0 },

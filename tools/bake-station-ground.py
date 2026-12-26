@@ -5,7 +5,7 @@
 
 uv run tools/bake-station-ground.py survey <station> <cache directory>
     downloads the city's laser scan of 2021 there and writes the bed of the tracks into domain/station-ground.json
-uv run tools/bake-station-ground.py ground
+uv run tools/bake-station-ground.py ground <station> ...
     fits the terrain grid to the bed of the tracks, into terrain-cuts.json and public/terrain.bin
 
 Afterwards: node bake-metro.js. Sheets of the scan have about 120 MB each and are deleted once read.
@@ -29,12 +29,12 @@ ABOUT = ("Bed of the metro tracks at stations in the open air: metres along the 
          "City of Helsinki, laser scanning data 2021, classes ground and bridge deck, CC BY 4.0. Platform: what the scan shows of it.")
 # Metres along the platform that are read, and the width of a track.
 WEST, EAST, STEP, BAND = -220, 225, 10, 2.6
-FARTHER = {"Myllypuro": 400}
-# The platforms in the scan, read off by hand between their benches. At Myllypuro a roof
-# hides it: 1.24 m over the bed, as at the others.
-PLATFORMS = {"Siilitie": 13.47, "Myllypuro": 24.3, "Rastila": 8.27, "Vuosaari": 9.85}
+FARTHER = {"Myllypuro": 400, "Kontula": 420}
+# The platforms in the scan, read off by hand between their benches. At the three from
+# Myllypuro on a roof hides it: 1.24 m over the bed, as at the others.
+PLATFORMS = {"Siilitie": 13.47, "Myllypuro": 24.3, "Kontula": 31.48, "Mellunmäki": 20.57, "Rastila": 8.27, "Vuosaari": 9.85}
 # Streets over the tracks beside a hall, read off likewise: [along, along, across, across, height].
-STREETS = {"Myllypuro": [[156, 204, -18, 18, 27.95]]}
+STREETS = {"Myllypuro": [[156, 204, -18, 18, 27.95]], "Kontula": [[160, 228, -14, 17, 35.75]], "Mellunmäki": [[164, 176, -16, 16, 24.55]]}
 
 
 def frame(name):
@@ -114,6 +114,11 @@ def keep(name, origin, u, cloud):
             if z:
                 bed[a] = last = float(np.mean(z))
                 seen = a
+    # Under a roof up to the end of the line nothing of the bed is seen: as at the platform.
+    every = np.vstack([q["points"] for q in json.loads((ROOT / "metro-stations.json").read_text())["platforms"][name]])
+    end = float(((every - origin) @ u).max())
+    if max(bed) < end - 20:
+        bed[round(end)] = PLATFORMS[name] - 1.24
     known = json.loads(FILE.read_text())["stations"] if FILE.exists() else {}
     known[name] = {"origin": [round(float(v), 2) for v in origin], "along": [round(float(v), 5) for v in u], "platform": PLATFORMS[name],
                    "bed": [[a, round(bed[a], 2)] for a in sorted(bed)]}
@@ -122,13 +127,16 @@ def keep(name, origin, u, cloud):
     print(name, "platform", PLATFORMS[name], "bed", known[name]["bed"])
 
 
-def ground():
+def ground(names):
     from terrain_file import lower, read_terrain, write_terrain
     grid = read_terrain()
     known = json.loads(CUTS.read_text())
     cuts = {(c, r): v for c, r, v in known["points"]}
     west, north = -geo.bounds["west"] * geo.subdivisions, -geo.bounds["north"] * geo.subdivisions
     for name, row in json.loads(FILE.read_text())["stations"].items():
+        # Fitting twice moves a point a little further, so only those asked for.
+        if name not in names:
+            continue
         origin, u = np.array(row["origin"]), np.array(row["along"])
         lines, (at, bed) = list(tracks(origin, u)), np.array(row["bed"]).T
         spots = []
@@ -181,4 +189,4 @@ if __name__ == "__main__":
     if sys.argv[1] == "survey":
         survey(sys.argv[2], Path(sys.argv[3]))
     else:
-        ground()
+        ground(sys.argv[2:])

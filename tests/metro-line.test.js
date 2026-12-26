@@ -24,8 +24,9 @@ const pose = () => ({ offsets: [], grades: [] });
 const { covered } = JSON.parse(await readFile("./metro-surface.json"));
 // From the western mouth to the platforms of Itäkeskus the line lies just under our ground.
 const shallow = (track, s) => Math.abs(track.stations.find(({ name }) => name === "Itäkeskus").s - s) < 260;
-// At Myllypuro the street beside hall A lies over the tracks, which the map has as covered.
-const underHall = (track, s) => track.stations.some(({ name, from, to }) => name === "Myllypuro" && s > from - 80 && s < to + 80);
+// At these the street beside the eastern hall lies over the tracks, which the map has as covered.
+const halls = ["Myllypuro", "Kontula", "Mellunmäki"];
+const underHall = (track, s) => track.stations.some(({ name, from, to }) => halls.includes(name) && s > from - 95 && s < to + 95);
 const street = (x) => covered.some(([a, b]) => x > a && x < b);
 
 const all = (track, step, visit) => { for (let s = 0; s <= track.length; s += step) visit(s, wayAt(track, s)); };
