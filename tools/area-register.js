@@ -1,4 +1,4 @@
-// node area-register.js <folder> [tile ...] fetches the carriageways of the city
+// node tools/area-register.js <folder> [tile ...] fetches the carriageways of the city
 // into <folder>/areas, a folder outside the repository, about 21 MB for all tiles.
 //
 // City of Helsinki, register of public areas (Yleisten alueiden rekisteri), layer
@@ -11,15 +11,15 @@ import { existsSync, mkdirSync, readFileSync, renameSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createCanvas } from "@napi-rs/canvas";
-import { tileKeys } from "./building-survey.js";
-import { localTile, tileSize } from "./domain/grid.js";
-import { mercatorTile, projectMercator } from "./domain/mercator.js";
+import { tileKeys } from "../building-survey.js";
+import { localTile, tileSize } from "../domain/grid.js";
+import { mercatorTile, projectMercator } from "../domain/mercator.js";
 
 // Metres that a file reaches over the edges of its tile.
-export const rim = 60;
+const rim = 60;
 const kindOf = (name) => /^Koroke/.test(name) ? "island" : /^Pysäköinti/.test(name) ? "parking" : /^Tontti/.test(name) ? "entry" : "road";
 
-export function fetchAreas(folder, key) {
+function fetchAreas(folder, key) {
   const file = join(folder, "areas", key + ".json"), [west, south, east, north] = mercatorTile(key);
   mkdirSync(join(folder, "areas"), { recursive: true });
   if (existsSync(file)) return;

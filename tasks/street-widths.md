@@ -39,7 +39,7 @@ Of the parked cars at our kerbs (`public/parking.json`) 71 % in the centre and 5
 
 ## Step 1: registered parking areas (done)
 
-`area-register.js` fetches the register, `bake-plots.js --parking` lays its parking areas on the stored ground of the 19 suburb tiles as a kind of their own (`plot.parking`). Other hard ground beside a street is taken for its pavement. A registered parking area stays asphalt there, also where our typical pavement would lie, because the pavement is assumed and the parking is not. No street changes.
+`tools/area-register.js` fetches the register, `bake-plots.js --parking` lays its parking areas on the stored ground of the 19 suburb tiles as a kind of their own (`plot.parking`). Other hard ground beside a street is taken for its pavement. A registered parking area stays asphalt there, also where our typical pavement would lie, because the pavement is assumed and the parking is not. No street changes.
 
 Cars drawn: 2,023 instead of 1,907 of 2,842 finds, 116 more. None of the new ones stands on a mapped footpath.
 

@@ -7,7 +7,7 @@
 // photograph tells gravel from asphalt.
 //
 // Parking. The city's register of public areas says where it lies
-// (area-register.js, same folder). --parking lays it anew on the ground that is
+// (tools/area-register.js, same folder). --parking lays it anew on the ground that is
 // stored already, and needs neither photograph nor land cover.
 //
 // Cars. plots/<tile>.json lists where cars stand in the photograph, as [x, z, direction] in metres of the tile. A search proposed the places
@@ -25,7 +25,7 @@ import { baysOf, clearances } from "./domain/parking.js";
 import { roadWidths } from "./domain/street-strips.js";
 import { makeCars } from "./simulation/traffic-routes.js";
 import { landCover, photograph } from "./plot-sources.js";
-import { areaMap, streetAreas } from "./area-register.js";
+import { areaMap, streetAreas } from "./tools/area-register.js";
 import { tileProps } from "./tile-props.js";
 import { trafficRoutes } from "./tools/traffic-files.js";
 import { outline } from "./yard-crowns.js";
