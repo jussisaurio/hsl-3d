@@ -2,6 +2,7 @@
 status: review
 priority: high
 area: tooling
+branch: r8/release-checks
 
 Since WebGPU is the default (0aa38588, 25 December 2026) `tools/release-steps.js` leaves out `color-check.js` with `--station`, `--landmarks`, `--signals` and `--harbor`, and `overview-ride-check.js`. They held the switch up, and what they guard is not checked in a release until they are back.
 
