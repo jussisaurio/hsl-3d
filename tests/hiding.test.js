@@ -136,7 +136,7 @@ test("an old answer never hides what has moved since, also when it is kept for l
   // It comes to stand in front of the eye, and is asked about from another place only.
   wanders.position.set(285, 5, 480);
   wanders.updateMatrixWorld();
-  await spot(290);
+  await spot(272);
   assert(hidingNow(new Vector3(267, 12, 421)).ready, "the answer from before is still there");
   place(267, 12, 421);
   drawn();

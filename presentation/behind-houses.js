@@ -32,7 +32,7 @@ function throughHatch(eye) {
 const unsent = new Set(), view = new Frustum(), clip = new Matrix4();
 let worker, solidKeys, epoch = 0, room = 0, wasted = 0, turn = 0, busy = false, scanned = -1, scannedAt = -Infinity;
 let standing = "", fresh = [], tables = [], wanted = true, whole = false, back;
-let lastAt = 0, took = 60, sentAt = 0, uses = 0;
+let lastAt = 0, took = 60, sentAt = 0;
 // The eye goes around the point that is looked at: that point, the angle, how far away the
 // eye is and its height, and how fast each of them changes.
 const kept = 16, way = [0, 0, 0, 0, 0], speeds = [0, 0, 0, 0, 0];
@@ -71,14 +71,14 @@ export async function startHiding() {
     took += (Math.min(500, Math.max(0, performance.now() - sentAt)) - took) * 0.3;
     if (data.epoch !== epoch || data.turn < turn) return void (back = data.slopes);
     data.meshes = [];
-    data.used = ++uses;
     // Whoever is not drawn takes the children along, so parents stay.
     for (const [mesh, thing] of things) if (thing.first < data.hidden.length && data.hidden[thing.first] && !mesh.children.length) data.meshes.push(mesh);
     tables = [data, ...tables];
     if (tables.length > kept) {
-      const oldest = tables.reduce((a, b) => a.used < b.used ? a : b);
-      tables.splice(tables.indexOf(oldest), 1);
-      back = oldest.slopes;
+      // Whoever turns back needs the near ones again, however long ago they were of use.
+      const { x, z } = later(0, corner), far = (t) => Math.hypot(t.x - x, t.z - z), last = tables.reduce((a, b) => far(b) > far(a) ? b : a);
+      tables.splice(tables.indexOf(last), 1);
+      back = last.slopes;
     }
   };
   worker.onerror = () => { worker = undefined; tables = []; };
@@ -227,7 +227,6 @@ function answerFor(eye) {
     found ??= table;
     if (table.hidden.length >= room) { found = table; break; }
   }
-  if (found) found.used = ++uses;
   return found;
 }
 // For what is no mesh of its own, such as one lamp or one person of many: a question
