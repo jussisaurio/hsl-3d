@@ -7,6 +7,10 @@ import { mirrorRadius } from "../fleet-envelope.js";
 import { indexVehicle, unpackVehicle } from "../fleet-buffers.js";
 import { warmup } from "./warmup-state.js";
 
+// Only a cabin is cut into carriages. Its code comes behind the title, not on the way down.
+const carriageView = () => import("../carriage-view.js");
+warmup.opened.then(carriageView).catch(() => {});
+
 // Keep empty batches available for one initial upload. Subsequent empty
 // draws hide the batch before Three sorts and binds materials.
 export function warmBatch(mesh) {
@@ -143,7 +147,7 @@ export function fleetBatches({ scene, paint, link, furnish, load = () => import(
       mesh.glazing = glass;
       mesh.loadLight = furnish?.()?.(mode, material, transparent, layout);
       configure(mesh, mode, true, parts.body, parts.glass);
-      if (parts.body.boxes) (await import("../carriage-view.js")).clipCarriage(mesh, parts.body.boxes, coaches[mode]);
+      if (parts.body.boxes) (await carriageView()).clipCarriage(mesh, parts.body.boxes, coaches[mode]);
       staging.add(mesh, glass);
 
       await Promise.race([
