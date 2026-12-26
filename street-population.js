@@ -12,6 +12,7 @@ import { shownMoment } from "./shown-moment.js";
 import { localHour } from "./helsinki-time.js";
 import { marketOpen } from "./domain/shop-kinds.js";
 import { stationTile } from "./domain/grid.js";
+import { createMakeWay } from "./simulation/make-way.js";
 import { createFootTraffic } from "./simulation/foot-traffic.js";
 import { commuters, sampleCommuter, nearCommuters } from "./station-flow.js";
 
@@ -26,7 +27,7 @@ const stations = new Map([
 // stop for them. Tools that compare two runs ask for everybody at once.
 const population = createFootTraffic(stations, (complete) => globalThis.__HSL_CROWD_AT_ONCE__ ? Infinity : complete ? 1.5 : 3);
 export const walkers = population.walkers;
-const aboard = createDeckCompany(ferryLayout, bodyLift);
+const aboard = createDeckCompany(ferryLayout, bodyLift), makeWay = createMakeWay();
 
 // People at stops, benches and lights follow once the street stands.
 let company, retryAt = 0;
@@ -65,6 +66,8 @@ export function sampleCrowd(
   // They ride with the hull, so they swell with the same clock as it does. The
   // film on the ground only counts while a picture is drawn, the puddles stay.
   const company = radius ? aboard(platform?.vehicles, { x, z }, waveTime.value, mildness(), roadUniforms.puddles.value) : undefined;
-  if (company) for (const p of peopleIndoors({ x, z }, time, level)) company.push(p);
+  const indoors = company ? peopleIndoors({ x, z }, time, level) : undefined;
+  makeWay([indoors, actors], radius ? platform?.visitor : undefined, time);
+  if (indoors) for (const p of indoors) company.push(p);
   return { x, z, range, radius, time, actors, company, nearbySidewalks: population.nearbySidewalks };
 }
