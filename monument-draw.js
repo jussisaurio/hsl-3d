@@ -41,6 +41,7 @@ export function raise(scene, part, material, sites) {
   const starts = new Int32Array(parts.length), counts = new Int32Array(parts.length);
   let runs = 0;
   mesh.clusters = { refits: 0, boxes: Float32Array.from(parts.flatMap(({ centre, radius }) => [...centre.map((v) => v - radius), ...centre.map((v) => v + radius)])) };
+  if (clock) mesh.userData.tick = updateClock;
   mesh.onBeforeRender = (renderer, _, camera) => {
     if (clock) updateClock();
     frustum.setFromProjectionMatrix(view.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse), camera.coordinateSystem, camera.reversedDepth);

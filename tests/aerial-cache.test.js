@@ -12,6 +12,8 @@ let draws = 0,
   output = null;
 const renderer = {
   domElement: { width: 1024, height: 600 },
+  // Without a card that can repeat draws, Three draws the city each time.
+  getContext: () => ({}),
   getClearColor: color => color,
   getClearAlpha: () => 1,
   setClearColor() {},

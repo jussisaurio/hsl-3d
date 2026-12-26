@@ -1,6 +1,7 @@
 import * as T from "three";
 import { daylight, skyEpoch } from "./lighting.js";
 import { withoutHidden } from "./presentation/behind-houses.js";
+import { keptDraws } from "./presentation/kept-draws.js";
 import { linkPasses } from "./presentation/program-ready.js";
 
 // Terrain and fixed city scenery share the cache. Transit, traffic, HUD
@@ -225,14 +226,14 @@ export function releaseAerial(full) {
 }
 // On desktop, reuse the existing MSAA target as scratch space. Store
 // just its resolved pair, avoiding a second multisample allocation.
-function capture(renderer, camera, lens, full, borrowed) {
+function capture(renderer, camera, lens, full, borrowed, same = false) {
   const { copy, target } = cache, { uniforms } = copy.material;
   try {
     renderer.setRenderTarget(full || target);
     const alpha = renderer.getClearAlpha();
     renderer.getClearColor(cleared);
     renderer.setClearColor(0, uniforms.ground.value = emptyGround(renderer));
-    try { withoutHidden(renderer, lens, () => renderer.render(terrainLayer, lens)); }
+    try { withoutHidden(renderer, lens, () => (cache.kept ??= keptDraws(renderer, terrainLayer, copy.material)).draw(lens, same)); }
     finally { renderer.setClearColor(cleared, alpha); }
     if (full && !borrowed) {
       renderer.setRenderTarget(target);
@@ -352,7 +353,7 @@ export function renderAerial(
     cache.version = version;
     projection.copy(camera.projectionMatrix);
     view.copy(camera.matrixWorldInverse);
-    capture(renderer, camera, lens, full, borrowed);
+    capture(renderer, camera, lens, full, borrowed, same);
   }
   if (borrowed) {
     renderer.setRenderTarget(target);
