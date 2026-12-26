@@ -255,10 +255,11 @@ function writeCrowd(visible, time, eye, frustum, mirrorView, umbrellas, fineRang
       footing[2] = p.dz;
     }
     const distance = eye.distanceTo(position);
-    // Glass takes detail away: who stands behind a pane is drawn as from three times as far.
+    // Glass takes detail away: who stands behind a pane is drawn as from three times as far,
+    // and on a phone never as one of the close figures.
     const seen = p.behind ? 3 * distance : distance;
     const close =
-      near + middle < closeMost && withinDetail(seen, wardrobeRange, record.detailed, 7);
+      near + middle < closeMost && !(p.behind && touchScreen) && withinDetail(seen, wardrobeRange, record.detailed, 7);
     record.detailed = close;
     const range = finest * p.size;
     record.fine = close && near < fineMost && !p.behind && withinDetail(seen, range, record.fine, range * 0.2);
