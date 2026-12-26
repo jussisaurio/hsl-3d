@@ -11,7 +11,14 @@ let valid = false;
 // main picture is drawn. See presentation/behind-houses.js.
 export const veil = { table: null, camera: null };
 let covered = null, cover = 0;
-const open = (boxes, i) => !(covered && covered[cover + i / 6]) && inView(boxes, i);
+// How far from the eye each cluster still shows, for meshes with thin parts.
+let reaches = null;
+const eye = new Vector3(), pose = new Matrix4();
+const away = (boxes, i, reach) => {
+  const x = Math.max(boxes[i] - eye.x, eye.x - boxes[i + 3], 0), y = Math.max(boxes[i + 1] - eye.y, eye.y - boxes[i + 4], 0), z = Math.max(boxes[i + 2] - eye.z, eye.z - boxes[i + 5], 0);
+  return x * x + y * y + z * z > reach * reach;
+};
+const open = (boxes, i) => !(covered && covered[cover + i / 6]) && inView(boxes, i) && !(reaches && away(boxes, i, reaches[i / 6]));
 // Consecutive municipal sheets share a world transform. Compare the
 // values, since reflections and successive frames reuse camera objects.
 function prepareView(camera, world) {
@@ -102,6 +109,7 @@ export function openRanges(mesh) {
       activePlanes = 6;
       for (let j = 0; j < 6; j++) planes[j] = view.planes[j];
       coverOf(mesh, boxes);
+      reaches = null;
       used = 0;
     },
     add(from, count) {
@@ -146,6 +154,7 @@ function coverOf(mesh, boxes) {
 // Whether houses leave anything of it in view. Saves the draw of nothing.
 function anyLeft(mesh, boxes, groups) {
   if (!coverOf(mesh, boxes)) return true;
+  reaches = null;
   prepareView(veil.camera, mesh.matrixWorld);
   activePlanes = 6;
   for (let j = 0; j < 6; j++) planes[j] = view.planes[j];
@@ -235,7 +244,10 @@ export function clipSurvey(mesh, boxes, before, batch = false) {
       planes[activePlanes++] = p;
     }
     hidden = g.userData.hidden;
-    const choosy = coverOf(this, boxes) || activePlanes;
+    // The sun sees all of it, for its map stays when the eye comes nearer.
+    reaches = camera.isPerspectiveCamera && this.reaches || null;
+    if (reaches) eye.setFromMatrixPosition(camera.matrixWorld).applyMatrix4(pose.copy(this.matrixWorld).invert());
+    const choosy = coverOf(this, boxes) || activePlanes || reaches;
     if (!choosy && !hidden?.length) {
       g.setDrawRange(0, count);
       return;
@@ -305,7 +317,7 @@ export function clipSurvey(mesh, boxes, before, batch = false) {
   // levels in place whenever the draw order changes, including restoration.
   return () => {
     const position = g.attributes.position;
-    surveyBounds(position.data.array, position.data.stride, g.index.array, boxes);
+    surveyBounds(position.array, 3, g.index.array, boxes);
     groupBounds(boxes, groups);
     mesh.clusters.refits++;
   };
@@ -313,20 +325,14 @@ export function clipSurvey(mesh, boxes, before, batch = false) {
 
 // The same for a mesh of many copies that stand still: `each` neighbours in its list
 // share a box in `mesh.clusters`, and only those in the view are drawn. Whoever writes
-// the list again also gives the boxes again, with boxCopies or `fit`. `reach`: how far
-// from the eye the shader still draws them, or a question (group, eye) that says which
-// groups to draw, or how many copies from the start of a group. `pick`: such a question
-// besides a distance. `each` may also list where
-// the groups begin, and the end of the last one. `shared`: another mesh draws the rest
-// of the same list. Lists that follow the eye are not known to behind-houses.js
-// (frustumCulled is false), so each of their boxes is asked for.
-const eye = new Vector3(), pose = new Matrix4();
+// the list again also gives the boxes again, with boxCopies or `fit`. `each` may also list
+// where the groups begin, and the end of the last one. `reach`: how far from the eye the
+// shader still draws them. `pick`: a question (group, eye) that says which groups to draw,
+// or how many copies from the start of one; it may stand in the place of `reach`.
+// `shared`: another mesh draws the rest of the same list. Lists that follow the eye are not
+// known to behind-houses.js (frustumCulled is false), so each of their boxes is asked for.
 const behind = (boxes, i, { elements: m }) => veil.hides((boxes[i] + boxes[i + 3]) / 2 + m[12], (boxes[i + 2] + boxes[i + 5]) / 2 + m[14],
   boxes[i + 1] + m[13], boxes[i + 4] + m[13], (boxes[i + 3] - boxes[i]) / 2, (boxes[i + 5] - boxes[i + 2]) / 2);
-const away = (boxes, i, reach) => {
-  const x = Math.max(boxes[i] - eye.x, eye.x - boxes[i + 3], 0), y = Math.max(boxes[i + 1] - eye.y, eye.y - boxes[i + 4], 0), z = Math.max(boxes[i + 2] - eye.z, eye.z - boxes[i + 5], 0);
-  return x * x + y * y + z * z > reach * reach;
-};
 export function clipCopies(mesh, each, before, reach = Infinity, shared = false, pick = typeof reach === "function" ? reach : null) {
   const list = [], starts = typeof each === "number" ? null : each;
   let copies, groups;
@@ -344,6 +350,7 @@ export function clipCopies(mesh, each, before, reach = Infinity, shared = false,
     activePlanes = 6;
     for (let j = 0; j < 6; j++) planes[j] = view.planes[j];
     coverOf(this, boxes);
+    reaches = null;
     list.length = 0;
     const near = reach < Infinity, ask = veil.hides && (!this.frustumCulled || this.userData.goesBelow);
     if (pick || near) eye.setFromMatrixPosition(camera.matrixWorld).applyMatrix4(pose.copy(this.matrixWorld).invert());

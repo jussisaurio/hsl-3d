@@ -3,11 +3,17 @@ import { metro as layout } from "./domain/metro.js";
 import { coupleMetros } from "./domain/metro-pairs.js";
 import { bodyPose, loadTracks, locate, way, wayAt } from "./domain/metro-line.js";
 import { assetFetch } from "./asset-url.js";
-import { underSea } from "./metro-cabin.js";
+import { lightCabin, slidingDoors, underSea } from "./metro-cabin.js";
+import { moveDoors, platformSide } from "./domain/metro-doors.js";
+import { doorByte } from "./domain/metro-leaves.js";
 import { halls, metroRide } from "./metro-ride.js";
 import { blastRock } from "./metro-tunnel.js";
 import { metroTracks } from "./metro-tracks.js";
-import { name as hallName } from "./domain/metro-hall.js";
+import { name as central } from "./domain/metro-hall.js";
+import { createRiders } from "./simulation/metro-riders.js";
+import { addRoom } from "./domain/indoors.js";
+import { touchScreen } from "./device.js";
+import { stationHalls } from "./domain/station-halls.js";
 import { terrainLayer } from "./aerial-cache.js";
 import { below } from "./presentation/underground.js";
 import { inPieces, uploadSlot } from "./uploads.js";
@@ -28,7 +34,7 @@ export async function metroLine({ scene, paint, link }) {
   await loadTracks(assetFetch);
   await inPieces(blastRock());
   const { group: track, mouths, look, see } = await inPieces(metroTracks());
-  const body = new T.ShaderMaterial({ vertexShader: paint.vertexShader, fragmentShader: underSea(paint.fragmentShader), defines: paint.defines });
+  const body = new T.ShaderMaterial({ vertexShader: slidingDoors(paint.vertexShader), fragmentShader: underSea(paint.fragmentShader), defines: paint.defines });
   body.uniforms = paint.uniforms;
   body.defaultAttributeValues = paint.defaultAttributeValues;
   const meshes = [];
@@ -52,17 +58,32 @@ export async function metroLine({ scene, paint, link }) {
   const ride = metroRide();
   let platforms;
   import("./surface-platforms.js").then((m) => m.surfacePlatforms({ scene, link })).then((see) => { platforms = see; }, console.warn);
-  // The hall comes for whoever rides towards it. On foot the way down brings it.
-  let asked;
-  function askHall({ track, s }) {
-    const stop = track.stations.find(({ name }) => name === hallName);
-    if (asked || !stop || Math.abs(stop.s - s) > 1200) return;
-    asked = import("./metro-hall.js").then(({ platformHall }) => platformHall((parts) => {
+  // The hall of a station comes for whoever rides towards it, half a minute ahead, and
+  // goes once it is out of sight behind him. On foot the way down brings that of
+  // Rautatientori.
+  const underground = [central, ...Object.keys(stationHalls)], asked = new Set();
+  function askHall(name) {
+    if (asked.has(name)) return;
+    asked.add(name);
+    import("./metro-hall.js").then(({ platformHall }) => platformHall((parts) => {
       const staging = new T.Group();
       staging.add(...parts);
       return link(staging);
-    })).catch((error) => { console.warn("Platform hall unavailable", error); setTimeout(() => { asked = undefined; }, 20000); });
+    }, name, riders)).then(() => asked.delete(name), (error) => { console.warn("Platform hall unavailable", error); setTimeout(() => asked.delete(name), 20000); });
   }
+  function tendHalls(own, eye) {
+    const wanted = !own ? [] : underground.filter((key) => {
+      const { name = key, lane } = stationHalls[key] ?? {};
+      if (lane !== undefined && lane !== +(own.track.name === "west")) return false;
+      const ahead = (own.track.stations.find((stop) => stop.name === name)?.s ?? Infinity) - own.s;
+      return ahead > -90 && ahead < 600;
+    });
+    for (const name of wanted) if (!halls.some((hall) => hall.name === name)) askHall(name);
+    for (const hall of [...halls]) if (!wanted.includes(hall.name) && hall.idle() && hall.away(eye) > 480) hall.release();
+  }
+  // Who stands in the visitor's own train. They are no part of any hall.
+  const riders = createRiders(touchScreen ? 3 : 5);
+  addRoom({ box: [0, -1, 0, -1], people: (eye, time, level) => riders.people(eye, time, level) });
   let showing = false;
   const down = [];
   // Where each train was a moment ago.
@@ -70,7 +91,7 @@ export async function metroLine({ scene, paint, link }) {
   function find(v) {
     const old = last.get(v), spot = locate(v, old?.track, old?.s);
     if (!spot) return void last.delete(v);
-    const kept = Object.assign(old ?? { v }, spot);
+    const kept = Object.assign(old ?? { v, doors: {} }, spot);
     kept.at = kept.s + (kept.shift ?? 0);
     if (!old) last.set(v, kept);
     return kept;
@@ -103,7 +124,8 @@ export async function metroLine({ scene, paint, link }) {
     });
   };
   // Mark the services that have a body, so the map can drop their dots.
-  // `seat` is the train the camera sits in, `cabin` the open body for it. Returns
+  // `seat` is the train the camera sits in. `cabin` is the open body for it, or for the
+  // train beside whoever stands at a platform, who looks in through its doors. Returns
   // whether a train is so near that somebody may get in.
   function draw(vehicles, eye, range, cast, seat, cabin) {
     const spots = [];
@@ -116,8 +138,11 @@ export async function metroLine({ scene, paint, link }) {
     }
     coupleMetros(spots, seat);
     const corner = nearCorner(eye), own = seat && trainAt(seat), deep = ride.update(own, seat, eye, held);
-    if (own) askHall(own);
-    const hall = halls.find((one) => deep ? one.near(eye) : one.sees(eye));
+    tendHalls(own, eye);
+    riders.follow(seat?.mode === "metro" ? seat : undefined, trainAt, own && own.track.stations.find((stop) => Math.abs(stop.s - own.s) < 45)?.name);
+    let hall;
+    // Two stations may lie so close that both are near.
+    for (const one of halls) if (deep ? one.near(eye) && !(hall?.away(eye) < one.away(eye)) : one.sees(eye)) hall = one;
     down.length = 0;
     for (const { uniforms } of mouths.stubs) ride.dimmed(uniforms);
     look(eye);
@@ -126,7 +151,15 @@ export async function metroLine({ scene, paint, link }) {
       mesh.count = 0;
       mesh.position.copy(corner);
     }
-    let close = false;
+    let close = false, open = seat, least = 60;
+    for (const { v, track, at, drawn, doors } of spots) if (drawn) {
+      moveDoors(v, doors, track, at, halls);
+      if (seat || !cabin || range > 60 || !platformSide(track, at, halls)) continue;
+      held({ track, s: at });
+      const along = Math.max(-36, Math.min(36, (eye.x - pose.x) * Math.sin(pose.yaw) + (eye.z - pose.z) * Math.cos(pose.yaw)));
+      const away = Math.hypot(pose.x + along * Math.sin(pose.yaw) - eye.x, pose.y + 1 - eye.y, pose.z + along * Math.cos(pose.yaw) - eye.z);
+      if (away < least) { least = away; open = v; }
+    }
     for (const { v, track, at, drawn } of spots) {
       v.trails = !drawn;
       v.below = [-33, 33].every((d) => wayAt(track, at + d) === way.tunnel);
@@ -136,7 +169,9 @@ export async function metroLine({ scene, paint, link }) {
       held({ track, s: at });
       const far = Math.hypot(pose.x - eye.x, pose.z - eye.z, eye.y - pose.y);
       if (v !== seat && far > (deep || hall ? 420 : see)) continue;
-      const mesh = v === seat ? cabin : meshes[+(far < 330)];
+      const mesh = v === open ? cabin : meshes[+(far < 330)];
+      // What lights the inside is the same for all, so it follows this one.
+      if (v === open && v !== seat && v.below) lightCabin(0, at, 0);
       close ||= far < 145;
       if (mesh.count >= capacity) continue;
       obj.position.set(pose.x, pose.y + bodyLift, pose.z).sub(corner);
@@ -146,6 +181,7 @@ export async function metroLine({ scene, paint, link }) {
       offsets.setXYZW(mesh.count, ...pose.offsets);
       grades.setXYZW(mesh.count, ...pose.grades);
       routeCode(lineCode, mesh.count, v.line, false, v === seat);
+      lineCode.setW(mesh.count, doorByte(v.doorsOpen, v.doorsSide));
       mesh.setMatrixAt(mesh.count++, obj.matrix);
       // On a bridge a ground shadow would hang in the air beside it.
       if (wayAt(track, at) === way.ground) cast(pose);
@@ -155,9 +191,9 @@ export async function metroLine({ scene, paint, link }) {
       if (mesh.count) uploadVehicle(mesh);
     }
     hall?.update(eye, down, deep ? ride.place : undefined);
-    below.company = !!(deep && hall);
+    below.company = !!(deep && (hall || riders.list.length));
     if (!hall && below.place?.other) below.place.other = undefined;
-    if (deep || hall) below.show([...(deep ? ride.parts : []), ...(hall?.parts ?? []), ...meshes, ...(deep && cabin ? [cabin, cabin.glazing] : [])]);
+    if (deep || hall) below.show([...(deep ? ride.parts : []), ...(hall?.parts ?? []), ...meshes, ...(open ? [cabin, cabin.glazing] : [])]);
     else if (showing) below.show([]);
     showing = !!(deep || hall);
     return close;

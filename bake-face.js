@@ -1,6 +1,7 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import assert from "node:assert/strict";
-import { ahead, reliefMap } from "./domain/face-shape.js";
+import { ahead } from "./domain/face-shape.js";
+import { reliefMap } from "./domain/face-relief.js";
 
 // The relief of a face for the figure shader: normals, openness and depth.
 //   node bake-face.js --write

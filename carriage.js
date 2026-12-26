@@ -16,7 +16,7 @@ const besides = (layout) => {
 };
 const purple = { side: "#8147af", trim: "#ebedf4", door: "#8147af", head: "#792635", seat: "#606073", back: "#747382", seam: "#525263" };
 
-export function carriage({ box, part, car, layout = train, fabric = purple }) {
+export function carriage({ box, part, car, layout = train, fabric = purple, tag }) {
   const beside = besides(layout);
   const {
     lo,
@@ -74,15 +74,20 @@ export function carriage({ box, part, car, layout = train, fabric = purple }) {
     }
     part(g, x, y, z, c, material.metal);
   }
-  const pane = (s, x, y, z, w, h) =>
+  const pane = (s, x, y, z, w, h, slides = 0) =>
     part(
       new T.PlaneGeometry(w, h).rotateY((s * Math.PI) / 2),
       s * x,
       y,
       z,
       "#344356",
-      material.glass,
+      material.glass + slides,
     );
+  // The wall below the windows. Doors that open leave a gap in it.
+  const gaps = tag ? doors.map(({ lo, hi }) => [lo, hi]) : [], pieces = [];
+  let start = lo;
+  for (const [a, b] of [...gaps, [hi, hi]]) { pieces.push([(start + a) / 2, a - start]); start = b; }
+  const wall = (x, y, w, h, c, k) => { for (const [z, d] of pieces) slab(x, y, z, w, h, d, c, k); };
   slab(0, 0.761, center, 3.15, 0.202, len, "#77767a", material.floor);
   slab(0, 3.09, center, 3.17, 0.11, len, stone);
   slab(0, 2.994, center, 0.26, 0.09, len, "#b7b3aa");
@@ -94,20 +99,21 @@ export function carriage({ box, part, car, layout = train, fabric = purple }) {
     slab(s * 0.337, 3.007, center, 0.405, 0.07, len, stone, material.grille);
     slab(s * 1.21, 2.987, center, 0.65, 0.119, len, stone, material.lining, 0, -s * 0.235);
     slab(s * 1.508, 2.922, center, 0.148, 0.35, len, stone);
-    slab(s * 1.546, 1.228, center, 0.085, 0.735, len, stone);
-    slab(s * 1.495, 1.549, center, 0.175, 0.064, len, inox);
+    wall(s * 1.546, 1.228, 0.085, 0.735, stone);
+    wall(s * 1.495, 1.549, 0.175, 0.064, inox);
     // These three meet edge to edge. Seen from a distance, overlapping skins
     // of one shell fray, because no depth buffer tells them apart.
-    slab(s * 1.59, 1.105, center, 0.018, 0.754, len, fabric.side, 0);
-    slab(s * 1.59, 1.5095, center, 0.018, 0.055, len, fabric.trim, 0);
+    wall(s * 1.59, 1.105, 0.018, 0.754, fabric.side, 0);
+    wall(s * 1.59, 1.5095, 0.018, 0.055, fabric.trim, 0);
     slab(s * 1.59, 2.922, center, 0.02, 0.376, len, rubber, 0);
-    slab(s * 1.59, 1.592, center, 0.02, 0.11, len, rubber, 0);
+    wall(s * 1.59, 1.592, 0.02, 0.11, rubber, 0);
     for (const opening of doors) {
       const { z, width, leaves, panel, glass, stile } = opening;
-      for (const { z: u, jamb, rail } of leaves) {
+      for (const { z: u, side: way, jamb, rail } of leaves) {
+        const slides = tag?.(s, way) ?? 0;
         slab(s * 1.555, 2.092, jamb, 0.105, 2.437, 0.111, rubber);
-        slab(s * 1.586, 1.086, u, 0.103, 0.921, panel, fabric.door, 0);
-        slab(s * 1.586, 2.96, u, 0.103, 0.435, panel, fabric.door, 0);
+        slab(s * 1.586, 1.086, u, 0.103, 0.921, panel, fabric.door, slides);
+        slab(s * 1.586, 2.96, u, 0.103, 0.435, panel, fabric.door, slides);
         for (const f of [-1, 1])
           slab(
             s * 1.58,
@@ -117,10 +123,10 @@ export function carriage({ box, part, car, layout = train, fabric = purple }) {
             1.207,
             0.11,
             fabric.door,
-            0,
+            slides,
           );
-        pane(s, 1.618, 2.144, u, glass, 1.215);
-        slab(s * 1.491, 1.175, u, 0.049, 0.635, panel + 0.003, "#747b84");
+        pane(s, 1.618, 2.144, u, glass, 1.215, slides);
+        slab(s * 1.491, 1.175, u, 0.049, 0.635, panel + 0.003, "#747b84", material.lining + slides);
         tube(s * 1.186, 1.91, rail, 0.023, 2.1, "#e2af39");
         slab(s * 1.332, 2.49, rail, 0.308, 0.038, 0.038, inox, material.metal);
       }

@@ -30,7 +30,7 @@ function old(packet) {
     new Vector3(halfTile, (lo + hi) / 2, halfTile),
     Math.hypot(tileSize, tileSize, hi - lo) / 2 + 0.001,
   );
-  g.setAttribute("normal", new BufferAttribute(packet.normal, 3));
+  g.setAttribute("normal", new BufferAttribute(packet.normal, 4, true));
   const m = new Mesh(g, null);
   clipTerrain(m, grid);
   return m;

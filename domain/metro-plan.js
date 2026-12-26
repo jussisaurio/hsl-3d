@@ -105,12 +105,13 @@ function reach(last, p, next, bow) {
   b.time = a.time + 2 * d / (v + b.speed);
   return b;
 }
-// Metres and speed on the way to a place, some seconds after the one before.
+// Metres and speed on the way to a place, some seconds after the one before. While
+// it stands also for how long it has stood, and how long it still will.
 function progress(a, b, t) {
   const { stand, way } = b, v = a.speed, w = b.speed;
   if (stand) {
     if (t < stand.arrives) return [v * t - v * t * t / stand.arrives / 2, v * (1 - t / stand.arrives)];
-    if (t < stand.leaves) return [stand.stop, 0];
+    if (t < stand.leaves) return [stand.stop, 0, t - stand.arrives, stand.leaves - t];
     const go = t - stand.leaves, gain = w / Math.max(1e-6, b.time - a.time - stand.leaves);
     return [stand.stop + gain * go * go / 2, gain * go];
   }
@@ -120,7 +121,7 @@ function progress(a, b, t) {
 // No further place is known: it brakes for the platform that it approaches, or
 // goes on to where the next report is due and then slows down.
 function open(a, t, out) {
-  if (a.speed <= slowest) return Object.assign(out, { x: a.x, z: a.z, angle: a.angle, pace: 0 });
+  if (a.speed <= slowest) return Object.assign(out, { x: a.x, z: a.z, angle: a.angle, pace: 0, stood: t, goes: undefined });
   const v = a.speed, platform = a.track?.stops.find((s) => s > a.s + 5 && s < a.s + 130);
   const slows = platform ? platform - a.s : v < 12.6 ? Math.max(35, v * v / 2 / 0.95) : 0;
   const free = slows ? Math.max(0, slows - v * v / 2 / 0.95) : 60 + 3 * v, brake = slows ? v * v / 2 / (slows - free) : 0.95;
@@ -132,6 +133,8 @@ function open(a, t, out) {
   out.x += Math.sin(out.angle * degrees) * beyond;
   out.z -= Math.cos(out.angle * degrees) * beyond;
   out.pace = v - brake * late;
+  out.stood = late < v / brake ? undefined : t - before - late;
+  out.goes = undefined;
   return out;
 }
 
@@ -157,9 +160,9 @@ export function metroStretch(points, i, carriesOn, bow) {
       const a = knots[k], b = knots[k + 1], t = Math.max(0, time - a.time);
       // After a jump in time the next place may not know the way from here.
       if (!b?.way) return open(a, t, out);
-      const [way, pace] = progress(a, b, t);
+      const [way, pace, stood, goes] = progress(a, b, t);
       b.way.at(way, out);
-      out.pace = pace;
+      Object.assign(out, { pace, stood, goes });
       return out;
     },
   };
