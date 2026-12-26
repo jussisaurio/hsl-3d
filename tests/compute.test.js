@@ -45,7 +45,7 @@ test("a texture that was never drawn is refused, a disposed one is given back", 
 });
 
 test("the numbers of the city light stand where its shader expects them", () => {
-  const order = [...gatherWGSL.match(/struct Light\{(.*?)\}/)[1].matchAll(/(\w+):(vec3f|vec2f|f32)/g)].map(([, name, type]) => [name, type]);
+  const order = [...gatherWGSL(65).match(/struct Light\{(.*?)\}/)[1].matchAll(/(\w+):(vec3f|vec2f|f32)/g)].map(([, name, type]) => [name, type]);
   // The rules of WGSL: a vec3 starts at a multiple of 16 bytes, a vec2 of 8.
   const wide = { vec3f: 3, vec2f: 2, f32: 1 }, step = { vec3f: 4, vec2f: 2, f32: 1 }, at = {};
   let next = 0;
@@ -65,7 +65,7 @@ test("no kernel uses a word that WGSL keeps for itself", async () => {
   const { settleWGSL, splatWGSL, traceWGSL, unrollWGSL } = await import("../bounce-wgsl.js");
   // Those of the reserved words that one might take for a name.
   const kept = /\b(?:active|as|async|attribute|auto|await|become|case|cast|class|common|compile|const_cast|crate|delete|demote|do|enum|explicit|export|extends|extern|external|filter|final|finally|friend|from|get|goto|groupshared|handle|highp|impl|implements|import|inline|instanceof|interface|layout|lowp|macro|match|mediump|meta|mod|module|move|mut|mutable|namespace|new|nil|noexcept|noinline|null|of|operator|package|packoffset|pass|patch|pixelfragment|precise|precision|premerge|priv|protected|pub|public|ref|regardless|register|require|resource|restrict|self|set|shared|sizeof|smooth|snorm|static|std|subroutine|super|target|template|this|throw|trait|try|type|typedef|typeid|typename|typeof|union|unless|unorm|unsafe|unsized|use|using|varying|virtual|volatile|where|with|writeonly|yield)\b/;
-  for (const code of [gatherWGSL, ...[splatWGSL, settleWGSL, traceWGSL, unrollWGSL].map((make) => make(128))])
+  for (const code of [gatherWGSL(65), ...[splatWGSL, settleWGSL, traceWGSL, unrollWGSL].map((make) => make(128))])
     assert.equal(code.replace(/\/\/.*/g, "").match(kept)?.[0], undefined);
 });
 
