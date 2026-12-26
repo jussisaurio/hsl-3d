@@ -1,6 +1,6 @@
 # Walk down to the metro at Ruoholahti
 status: review
-priority: normal
+priority: medium
 area: station
 branch: r8/ruoholahti
 
