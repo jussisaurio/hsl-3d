@@ -139,9 +139,9 @@ All of it is the city pass. The sun map and reflections draw nothing in most pic
 | --- | --- | --- |
 | Every lamp of the squares, in full | 92,600 | 2,400, by size, view and houses |
 | Christmas lights of the whole centre as one thing, by day too | 68,000 | Pieces of 160 m, none in this view. One joined list from above |
-| All pieces of the 64 nearest stops | 28,300 | Those in the view come first in the list (`presentation/view-first.js`) |
+| All pieces of the 64 nearest stops | 28,300 | Ranges of one standing list, `clipCopies` |
 | The great hall of the station, as soon as its sphere was in view | 23,400 | 8,100, counted in Node |
-| Wires up to the edge of the tile, though the shader fades them at 310 m | 19,400 | Those near the camera and ahead |
+| Wires up to the edge of the tile, though the shader fades them at 310 m | 19,400 | Ranges of one standing list, within 311 m |
 | Signals of a whole tile | 12,800 | Cut like the walls of the survey |
 | Far people in full because one stood nearer | 536 each | 210 each from where a person is 8 pixels tall |
 
@@ -149,7 +149,29 @@ All of it is the city pass. The sun map and reflections draw nothing in most pic
 - **Flat transparent cards were drawn twice.** Three does that with every transparent material of two sides, and looks up its program anew twice in each picture. Five materials say `forceSinglePass` now, `tests/one-pass.test.js` finds the next one. Their shaders change by a define, so the table of shaders has to be made anew.
 - **Hiding people behind houses brings nothing in this view**: up to 166 m no open place is hidden, from 500 m 88 of 100 are.
 - **Still large**: the station in full view 34,100, three people close by 26,100, roof fittings 20,800, at night the light under the Christmas lamps 17,200 (two passes on purpose) and bulbs 17,900.
-- **Not checked**: whether anything pops while one walks or turns, and the whole test suite. The count from above with the budget tool did not come to rest in 420 s, in neither version, so above is counted with `tools/replay-picture.js`.
+- The count from above with the budget tool did not come to rest in 420 s, in neither version, so above is counted with `tools/replay-picture.js`.
+
+### What reaches a sample in the street, 26 December
+
+Each picture was recorded in the page and drawn again in pieces of 32 triangles or single copies with a visibility query, main pass, 402 x 714 at density 1.23, by day, Chrome for Testing. 923d172d, 20 views beside trams and on foot:
+
+| Triangles a picture | Mean |
+| --- | --- |
+| Drawn | 389,838 |
+| With at least one sample in view | 29,349 |
+| Hidden by houses alone | 73,373 (19 %; 12 to 26 %) |
+| Hidden by other things, or between the samples | 6,553 |
+| Outside of the picture, facing away or thrown away by the shader | 280,563 (72 %) |
+
+- **Not built: sets of what can be seen, baked for each cell of the street.** The rule was a third hidden by houses, it is a fifth, with `presentation/behind-houses.js` already at work.
+- **Built instead: `clipCopies` in `survey-view.js`.** Meshes of many standing copies were drawn whole as soon as a corner was in view. Now groups of neighbours have boxes, each picture draws ranges of the same list (`HSL_copies` in `gpu/context.js`, firstInstance), and houses hide them too. No buffer is written when the view turns. It serves wires, stops, masts (both forms share one list), lawn, market stalls, doors, balconies, the station terminal and, as points in plots of 16 sorted by place, trees from afar.
+- **Brings**, a322eba8 with plain's cuts of the same night: 376,817 to 219,088 triangles over the same 23 views, what reaches a sample stays 33,000 to 34,000. The view of the budget 475,602 to 279,219.
+- **Costs** 14 microseconds of page time for 1,000 boxes on this Mac, and ranges: 408 a picture for all kinds, about 40 of them from this. 185 come from street strips and street parts, which `clipSurvey` cuts finely. In the count of the budget one draw with many ranges is one.
+- **Nothing left out would have been seen**: 25 views, everything drawn and each piece asked; none of those left out had a sample.
+- **Nothing pops**: four ways in Kaivokatu, Rautatientori and Senaatintori, 7 to 69 m long, turning up to 3 degrees a picture, 78 moments each by day, at night and in low sun. Each moment was drawn with the selection, with everything (no ranges, no hiding, no frustum) and with the selection again; in low sun with a new sun map each time. 216,472 against 891,980 triangles by day. At most 9 pixels of 434,000 clearly different between selection and everything, 11 between two pictures with the selection. With one piece in 40 taken out on purpose the same test shows up to 626.
+- *A mistake on the way*: `Mesh.count` is 1 in Three, so of the wires only the first eight were looked at. The query found it, no test had. *The first moving test was void*: three of the four ways stood still, now it stops when no triangle is drawn.
+- **Not checked**: Safari and an iPhone, time on the card, reflections in shop windows by themselves.
+- **Left outside of the view**: trees (20,000, most of them probably faded out by the shader), roof fittings (16,500), waterfront (8,000), street strips (5,400), cathedral (5,800), street kit (4,800).
 
 ## Small ones
 
