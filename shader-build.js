@@ -22,7 +22,9 @@ export function shaderBuild() {
     apply: "build",
     transformIndexHtml(html) {
       const hash = createHash("sha256");
-      for (const id of [...sources.keys()].sort()) hash.update(sources.get(id));
+      // Sorted by themselves: a text that moves to another file is still the same shader.
+      // A text that stands twice counts twice.
+      for (const text of [...sources.values()].flat().sort()) hash.update(text + "\0");
       // Vite puts the style sheet in the head, where the first picture would
       // wait for it. The title only needs what the page itself carries.
       const sheet = html.match(/\n *<link rel="stylesheet"[^>]*>/)?.[0] ?? "";
@@ -40,7 +42,7 @@ export function shaderBuild() {
       )
         return;
       const edits = [];
-      let text = "";
+      const texts = [];
       function visit(node) {
         if (!node || typeof node !== "object") return;
         if (node.type === "TaggedTemplateExpression") return;
@@ -56,20 +58,20 @@ export function shaderBuild() {
             )
           )
             return;
+          let text = "";
           for (const q of parts) {
             const raw = code.slice(q.start, q.end);
             const clean = uncommented(raw).replace(/\n[ \t]+(?=\S)/g, "\n");
-            text += clean;
+            text += clean + "\x01";
             if (clean !== raw) edits.push([q.start, q.end, clean]);
           }
+          texts.push(text);
           return;
         }
         for (const child of Object.values(node)) visit(child);
       }
       visit(this.parse(code));
-      // Three may lie outside this folder. The mark must not change with the place of
-      // the checkout.
-      sources.set(id.startsWith(root + "/") ? id.slice(root.length) : id.slice(id.lastIndexOf("/node_modules/")), text);
+      sources.set(id, texts);
       if (!edits.length) return;
       for (const [start, end, clean] of edits.sort((a, b) => b[0] - a[0]))
         code = code.slice(0, start) + clean + code.slice(end);

@@ -48,6 +48,16 @@ function mark(...codes) {
 assert.match(mark(sample), /^[0-9a-f]{8}$/);
 assert.equal(mark(sample), mark(sample.replace("const src", "// moved\nconst text")));
 assert.notEqual(mark(sample), mark(sample.replace("float x", "float y")));
+// A text may move to another file or another place in its own.
+const other = sample.replace("const src", "const next").replace("float x", "float y");
+assert.equal(mark(sample + other), mark(sample, other));
+assert.equal(mark(sample, other), mark(other, sample));
+// Every single change still counts: a text more, one less, one of two copies, or a value
+// that now goes in somewhere else.
+assert.notEqual(mark(sample, other), mark(sample));
+assert.notEqual(mark(sample, sample), mark(sample));
+assert.notEqual(mark(sample, sample), mark(sample, other));
+assert.notEqual(mark("const s = `float a=${x}1.;`;"), mark("const s = `float a=1.${x};`;"));
 // Three lies elsewhere in a copy of the project, and the mark stays the same.
 const elsewhere = (folder) => {
   const plugin = shaderBuild();

@@ -28,6 +28,8 @@ Each build prints the ten heaviest modules. `OPENING_WEIGHT=<file> npm run build
 
 `gpu/compute.js` left with the merge and is not part of this work. The shape of a head left on the tip at the same time, so it counts in the table but not in the 16,984.
 
+The mark of the shaders (`shader-build.js`) is made from the sorted texts. Moving a text to another file, as here with `pane-image.js`, no longer shows returning visitors the whole title again. Values that are put into a text (`${…}`) were never part of the mark and still are not.
+
 Whoever adds a route, stop or plot file: `isDetail` in `detail-index.js` decides which table names it. `assetFetch` waits for the later table by itself. Code that needs only the address awaits `detailsKnown()` first, as `overview.js` does.
 
 ## Stays, and why
