@@ -1,7 +1,7 @@
 // Pictures made smaller by gpu/blocks.js, read back as the card shows them: how far off each
 // one is, and the time on the card.
 //   node tools/blocks-check.js [picture.webp ...] [--bc1] [--out folder]
-// Without a picture: a soft gradient, stones, noise and a coloured edge. As ETC2, or as
+// Without a picture: a soft gradient, stones, noise and a coloured edge. As ASTC, or as
 // BC1. A Mac with an Apple card reads both.
 import { chromium } from "./browser.js";
 import { alone } from "./stage.js";
@@ -9,7 +9,7 @@ import { createServer } from "node:http";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 const args = process.argv.slice(2), at = args.indexOf("--out"), out = at < 0 ? null : args.splice(at, 2)[1];
-const bc = args.indexOf("--bc1"), feature = bc < 0 ? "texture-compression-etc2" : (args.splice(bc, 1), "texture-compression-bc");
+const bc = args.indexOf("--bc1"), feature = bc < 0 ? "texture-compression-astc" : (args.splice(bc, 1), "texture-compression-bc");
 const types = { js: "text/javascript", webp: "image/webp", png: "image/png", jpg: "image/jpeg" };
 const server = createServer((q, r) => {
   if (q.url === "/favicon.ico") return r.writeHead(404).end();

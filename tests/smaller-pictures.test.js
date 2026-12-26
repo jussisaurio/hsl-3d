@@ -4,7 +4,7 @@ import { levelsOf, stepsOf } from "../gpu/blocks.js";
 import { createSmallerPictures } from "../presentation/smaller-pictures.js";
 
 test("every level has its own place in the buffer, in rows the card can copy", () => {
-  const { list, bytes } = levelsOf(768, 768, 10);
+  const { list, bytes } = levelsOf(768, 768, 10, 8);
   assert.deepEqual(list[0], { level: 0, across: 192, down: 192, row: 1536, at: 0 });
   assert.equal(list[9].across, 1);
   for (const [i, one] of list.entries()) {

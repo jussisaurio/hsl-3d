@@ -28,7 +28,7 @@ const bytesIn = (format) => { const [, bits, n] = format.match(/(\d+)(?:x(\d))?$
 const oneLane = globalThis.HSL_ONE_LANE ?? (/AppleWebKit/.test(globalThis.navigator?.userAgent) && !/Chrom/.test(navigator.userAgent));
 const lanes = globalThis.HSL_AHEAD ?? (oneLane ? 2 : 0); // workers that build ahead, see ahead.js
 const atOnce = globalThis.HSL_AT_ONCE ?? (oneLane ? 1 : 3); // pipelines that are built at the same time
-const wish = ["float32-filterable", "rg11b10ufloat-renderable", "timestamp-query", "texture-compression-etc2", "texture-compression-bc"], chunk = 1 << 22;
+const wish = ["float32-filterable", "rg11b10ufloat-renderable", "timestamp-query", "texture-compression-astc", "texture-compression-bc"], chunk = 1 << 22;
 
 export async function openContext(canvas, { alpha = false } = {}) {
   const card = await openCard({ wish }), surface = canvas.getContext("webgpu");
