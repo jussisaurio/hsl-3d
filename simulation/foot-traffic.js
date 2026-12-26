@@ -9,7 +9,7 @@ import { props, streetLife } from "../domain/street-life.js";
 import { paceOfAge, youngFaces } from "../domain/portrait-sheet.js";
 import { packStrolls, strollsOf } from "./stroll.js";
 import { clearFootprints, rehearsePieces, skirtFootprints } from "../domain/footprints.js";
-import { closeSlice, openSlice, timeLeft } from "../domain/work-slice.js";
+import { closeSlice, openSlice, timeLeft, limited } from "../domain/work-slice.js";
 
 const maxOffset = 1.27;
 // Shoulder to shoulder with room for both, in metres.
@@ -309,7 +309,8 @@ const patience = 900;
 // After a jump over this many metres the crowd begins anew: people appear a few at a time,
 // the nearest tile first, once they know what stands in their way. If that takes more
 // samples than this without anybody new, the next few come in any case.
-const jump = 300, few = 32, longestWait = 20;
+// No more than `crowded` new ones are seen in one picture, as each costs more the first time.
+const jump = 300, few = 32, crowded = 160, longestWait = 20;
 const nobody = Object.freeze([]);
 
 // The people of a tile take about 1 MB and 2 ms, so only tiles near the walkers have any.
@@ -363,7 +364,7 @@ export function createFootTraffic(stations = new Map(), pace = () => Infinity) {
   }
   // How far a tile is from a point, along the farther axis.
   const range = ({ entry }, x, z) => Math.max(Math.abs((entry.x + 0.5) * tileSize - x), Math.abs((entry.y + 0.5) * tileSize - z)) - tileSize / 2;
-  let idle = 0, stuck = 0;
+  let idle = 0, stuck = 0, fresh = 0;
   // Prepares the people of the tiles around and lets them come while there is time, the
   // nearest tile first. `count` is what to go on with: how many of a tile are `shown`, or,
   // from high above, have only `asked` for the pieces on their ways. True once all is done.
@@ -400,14 +401,16 @@ export function createFootTraffic(stations = new Map(), pace = () => Infinity) {
   function come(group, count, x, z, radius, time, trading, level, platform) {
     const { people } = group;
     while (!((group[count] ??= 0) >= people.length)) {
-      if (!timeLeft()) return false;
+      if (!timeLeft() || fresh >= crowded) return false;
       const some = people.slice(group[count], group[count] + few);
       const known = rehearsePieces(() => collectWalkers(actors, some, x, z, radius, time, trading, level, undefined, platform?.shelters), actors);
       // They begin when they are shown. With a time from here they would start behind their way.
       for (const p of some) p.time = undefined;
+      const seen = actors.length;
       actors.length = 0;
       if (!known && ++stuck <= longestWait) return false;
       stuck = 0;
+      if (limited() && count === "shown") fresh += seen;
       group[count] += few;
     }
     return true;
@@ -428,6 +431,7 @@ export function createFootTraffic(stations = new Map(), pace = () => Infinity) {
   }
   function collect(x, z, radius, time, trading, level, platform, atOnce, soon) {
     idle = radius > 0 ? 0 : idle + 1;
+    fresh = 0;
     const jumped = !(Math.abs(x - lastX) < jump && Math.abs(z - lastZ) < jump);
     if (jumped || idle > 60) {
       stage = 0;

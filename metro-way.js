@@ -1,4 +1,5 @@
 import { clipSurvey, surveyBounds } from "./survey-view.js";
+import { drawOrder } from "./domain/draw-order.js";
 import { pictureOnly } from "./presentation/card-only.js";
 import * as T from "three";
 import { assetFetch as fetch } from "./asset-url.js";
@@ -136,7 +137,9 @@ export async function metroWay(renderer, camera, scene) {
   const belts = flights.map((f) => new T.Vector4(f.flat, f.run, f.depth, 0));
   const uniforms = wayUniforms(baked, light, eyeAt, belts, flights.map((f) => new T.Vector4(f.from, f.to, f.high, f.low)));
   // The ramps under the steps were only for the light, they end the index.
-  group.add(new T.Mesh(partGeometry(solid), wayMaterial(uniforms)), new T.Mesh(partGeometry(clear), wayMaterial(uniforms, { CLEAR: true }, true)));
+  const glass = new T.Mesh(partGeometry(clear), wayMaterial(uniforms, { CLEAR: true }, true));
+  glass.renderOrder = drawOrder.metroGlass;
+  group.add(new T.Mesh(partGeometry(solid), wayMaterial(uniforms)), glass);
   const [passages] = group.children, { attributes, index } = passages.geometry;
   clipSurvey(passages, surveyBounds(attributes.position.array, 3, index.array), undefined, true);
   // One looks down the stairs and on below a house, which presentation/behind-houses.js does not know.

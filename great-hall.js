@@ -1,4 +1,5 @@
 import * as T from "three";
+import { drawOrder } from "./domain/draw-order.js";
 import { assetFetch as fetch } from "./asset-url.js";
 import light from "./great-hall-light.json" with { type: "json" };
 import { hallBoard } from "./great-hall-board.js";
@@ -87,6 +88,7 @@ export async function greatHall(renderer, camera, scene) {
       const mesh = new T.Mesh(geometry, new T.ShaderMaterial({
         vertexShader: hallVertex, fragmentShader: hallFragment, uniforms, defines: { ...gains, ...defines }, transparent, depthWrite: !transparent, side: T.DoubleSide,
       }));
+      if (transparent) mesh.renderOrder = drawOrder.hallGlass;
       if (kind) inside.push(mesh);
       // From the square one sees a corner of the hall. The surfaces come in the order they stand.
       if (kind && !transparent) clipSurvey(mesh, surveyBounds(position, 3, index), undefined, true);

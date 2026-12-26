@@ -1,4 +1,5 @@
 import * as T from "three";
+import { drawOrder } from "./domain/draw-order.js";
 import { brightStars } from "./domain/bright-stars.js";
 import { cloudMapGLSL } from "./cloud-sky.js";
 import { skyUniforms, waveTime } from "./sky-uniforms.js";
@@ -74,7 +75,7 @@ export function installStars(scene) {
   });
   const mesh = new T.Points(geometry, material);
   mesh.name = "Stars";
-  mesh.renderOrder = -10;
+  mesh.renderOrder = drawOrder.stars;
   mesh.frustumCulled = false;
   mesh.visible = false;
   scene.add(mesh);

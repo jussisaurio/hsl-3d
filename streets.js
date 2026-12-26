@@ -1,4 +1,5 @@
 import { classic, lampBatch, lampView, lanes, polesShow, show } from "./presentation/lamp-view.js";
+import { drawOrder } from "./domain/draw-order.js";
 import { tileSize, halfTile } from "./domain/grid.js";
 import { lampUniforms, shops } from "./street-irradiance.js";
 import { surfaceAt } from "./terrain.js";
@@ -118,6 +119,7 @@ const glow = new T.Points(
   }),
 );
 glow.frustumCulled = false;
+glow.renderOrder = drawOrder.lampGlow;
 // Six thousand lamps along the streets, then those of the squares.
 const bulbs = new T.BufferAttribute(new Float32Array(3 * 6800), 3);
 lights.setAttribute("position", bulbs);

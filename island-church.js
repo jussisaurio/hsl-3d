@@ -1,4 +1,5 @@
 import { centre, bearing } from "./domain/island-church.js";
+import { drawOrder } from "./domain/draw-order.js";
 import * as T from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { daylight } from "./lighting.js";
@@ -151,6 +152,7 @@ export function churchCrown() {
     }),
   );
   glow.position.y = 54;
+  glow.renderOrder = drawOrder.beacon;
   glow.layers.enable(2);
   group.add(glow);
   mesh.onBeforeRender = () => {
