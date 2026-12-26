@@ -71,6 +71,8 @@ export function zooming(now = performance.now()) {
   return now - zoomLast < 100 && now - zoomStart < 720;
 }
 
+// As long as the scale changes, however long that is.
+export const scaling = (now = performance.now()) => now - zoomLast < 100;
 export function settlingZoom(now = performance.now()) {
   return now - zoomLast < 620 && now - zoomStart < 1450;
 }

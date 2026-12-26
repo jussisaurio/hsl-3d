@@ -77,6 +77,7 @@ import { drainTile, floodTile } from "./water-view.js";
 import { displayMaterial, sceneSize, compileCity, linkReady } from "./optics.js";
 import { walkers } from "./street-crowd.js";
 import { sunUniforms, sunlightGLSL, invalidateSun } from "./sunlight.js";
+import { castersOf } from "./presentation/mesh-bounds.js";
 import { concourse, emptyHall, hallMaterial } from "./concourse.js";
 import { surveyVariant, portTile, kiosk } from "./domain/survey-landmarks.js";
 import { compactStages, desktopStages } from "./domain/station-staging.js";
@@ -994,7 +995,8 @@ async function stageTile(entry, data, renderer, camera) {
     nightGround.lighting(entry, daylight.value, inTwilight());
     lockTile(entry.group);
     entry.lacking = data.lacking?.length ? data.lacking : undefined;
-    takeOver(active.get(entry.key), entry, renderer, camera);
+    const old = active.get(entry.key), changed = castersOf(entry.group, castersOf(old?.group));
+    takeOver(old, entry, renderer, camera);
     publish(entry, data);
     landmarksOf(entry.key, true);
     if (globalThis.hslFaults) hslFaults.tiles = (hslFaults.tiles ?? 0) + 1;
@@ -1003,7 +1005,7 @@ async function stageTile(entry, data, renderer, camera) {
     fit(entry);
     floodTile(entry.x, entry.y, entry.wet = data.wet, data.heights);
     if (entry.range < 1600) {
-      invalidateSun();
+      invalidateSun(false, changed);
       invalidateReflection();
     }
     retireOpening(entry.key);
@@ -1021,7 +1023,7 @@ async function stageTile(entry, data, renderer, camera) {
 
 function drop(entry, range = 0) {
   // Tiles leave far outside both light maps.
-  if (range < 1600) invalidateSun();
+  if (range < 1600) invalidateSun(false, castersOf(entry.group));
   evict(entry);
   landmarksOf(entry.key, false);
 }
