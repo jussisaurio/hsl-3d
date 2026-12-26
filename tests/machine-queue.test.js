@@ -83,7 +83,7 @@ test("measures, and refuses more than two commands", { skip }, async () => {
 });
 
 test("does not start a script that waits for ever", { skip }, async () => {
-  writeFileSync(join(root, "bad.sh"), "touch started\nwhile true; do sleep 1; done\n");
+  writeFileSync(join(root, "bad.sh"), "cd " + root + "\ntouch started\nwhile true; do sleep 1; done\n");
   for (const [tool, args] of [["work.sh", ["bash", join(root, "bad.sh")]], ["quiet.sh", [root, "bash " + join(root, "bad.sh")]]]) {
     const { code, said } = await run(tool, args);
     assert.equal(code, 65);
