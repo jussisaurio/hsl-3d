@@ -2,7 +2,7 @@
 status: review
 priority: high
 area: rides
-branch: r8/metro-east
+branch: r8/metro-doors
 
 A visitor could sit in a metro only on the 4.5 km above ground from Kalasatama to past Herttoniemi and was put outside at the portal. Most of M1 and M2 runs in the rock.
 
