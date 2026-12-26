@@ -2,12 +2,12 @@
 // quality, light, weather, the flat view, a walk, a ride, the dark below. A draw whose
 // pipeline is not there yet is left out. For a thing in the city that is a gap for a
 // moment. For the last pass it is a black picture, once for two seconds when a phone gave up its effects.
-//   node tools/first-turns-check.js [version] [--only=night,rain] [--alone] [--slow=4] [--keep=folder] [--json=file]
+//   node tools/first-turns-check.js [version] [--only=night,rain] [--alone] [--slow=4] [--keep=folder] [--pictures=folder] [--json=file]
 // Goes through all turns in one visit at the size of a phone, or with --alone each in a
 // visit of its own. Watches what the browser really shows. Fails when a picture is black,
 // or when the pass that draws on the screen was left out. Lists what else was missing and
 // for how long. A version is a folder with a checkout or anything git knows.
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { createCanvas, loadImage } from "@napi-rs/canvas";
@@ -19,6 +19,7 @@ const value = (name, fallback) => flags.find((s) => s.startsWith("--" + name + "
 const version = versionOf(flags.find((s) => !s.startsWith("--")) ?? ".");
 const folder = value("keep") ? resolve(value("keep")) : mkdtempSync(join(tmpdir(), "hsl-turns-"));
 const at = (hour, day = 14) => Date.UTC(2026, 11, day, hour - 2);
+const pictures = value("pictures");
 const street = [245, 420, 22, 1.53, .225], above = [300, 500, 1370, .43, .55];
 
 // In the order of one visit. `do` runs in the page, `until` says that it has happened.
@@ -28,7 +29,8 @@ const turns = [
   { name: "effects again", do: () => { LAB.grade = .77; } },
   { name: "street", do: (at) => LAB.turn.to(...at), given: street, until: () => LAB.turn.state.distance < 60 },
   { name: "street without effects", do: () => { LAB.grade = .5; } },
-  { name: "dusk", do: (time) => { LAB.grade = .77; LAB.turn.light(time); }, given: at(15.6) },
+  { name: "street with effects", do: () => { LAB.grade = .77; } },
+  { name: "dusk", do: (time) => LAB.turn.light(time), given: at(15.6) },
   { name: "night", do: (time) => LAB.turn.light(time), given: at(20) },
   { name: "day", do: (time) => LAB.turn.light(time), given: at(12) },
   { name: "rain", do: () => LAB.turn.air("rain") },
@@ -53,6 +55,13 @@ const turns = [
   { name: "film", do: () => document.querySelector("#flyover").click(), long: 15000 },
 ];
 
+// For an automated browser the page does not hold back a new light or snow until their
+// shaders are built (holdVariants in main.js). A visitor has that, so this one has too.
+function visitor() {
+  Object.defineProperty(navigator, "webdriver", { value: false });
+  localStorage.setItem("hsl3d-light", "night");
+}
+
 // Writes down every draw that is left out, by whom and whether it was for the screen.
 function listen() {
   const { renderer } = LAB, { renderBufferDirect } = renderer, left = LAB.left = new Map();
@@ -70,7 +79,7 @@ function listen() {
 }
 
 async function visit(browser, url, list) {
-  const { page, faults, close } = await openPage(browser, url, { size: [402, 714], density: 2, phone: true, query: "motion" });
+  const { page, faults, close } = await openPage(browser, url, { size: [402, 714], density: 2, phone: true, query: "motion", before: visitor });
   const cdp = await page.context().newCDPSession(page), shown = [], rows = [];
   try {
     await cdp.send("Emulation.setCPUThrottlingRate", { rate: +value("slow", "4") });
@@ -81,7 +90,7 @@ async function visit(browser, url, list) {
       shown.push({ at: metadata.timestamp * 1000, data });
       cdp.send("Page.screencastFrameAck", { sessionId }).catch(() => {});
     });
-    await cdp.send("Page.startScreencast", { format: "jpeg", quality: 50, maxWidth: 101, maxHeight: 179 });
+    await cdp.send("Page.startScreencast", { format: "jpeg", quality: 50, maxWidth: pictures ? 268 : 101, maxHeight: pictures ? 476 : 179 });
     for (const turn of list) {
       shown.length = 0;
       const start = await page.evaluate(() => { LAB.left.clear(); return performance.timeOrigin + LAB.real(); });
@@ -94,6 +103,11 @@ async function visit(browser, url, list) {
       const left = await page.evaluate(() => [...LAB.left.values()]), base = await page.evaluate(() => performance.timeOrigin);
       let black = 0, longest = 0, since;
       for (const { at, data } of shown.filter(({ at }) => at >= start)) {
+        if (pictures) {
+          const to = join(resolve(pictures), turn.name.replaceAll(" ", "-"));
+          mkdirSync(to, { recursive: true });
+          writeFileSync(join(to, String(Math.round(at - start)).padStart(5, "0") + ".jpg"), Buffer.from(data, "base64"));
+        }
         const dark = await isBlack(Buffer.from(data, "base64"));
         if (dark) { black++; since ??= at; }
         if (since !== undefined) longest = Math.max(longest, at - since);
