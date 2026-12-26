@@ -1,12 +1,14 @@
 import * as T from "three";
 import lights from "../station-hall-lights.json" with { type: "json" };
 import { addRoom } from "../domain/indoors.js";
+import { levels } from "../domain/metro-way.js";
 import { inWest, mouth, westExits, westRooms } from "../domain/west-passage.js";
 import { workerJob } from "../infrastructure/worker-job.js";
 import { daylight } from "../lighting.js";
 import { lightMap, partGeometry, signPlates, slats, wayMaterial, wayUniforms } from "../metro-way.js";
 import { frontDoor, nameBoards } from "../station-front.js";
 import { uploadSlot } from "../uploads.js";
+import { westFolk } from "../simulation/west-folk.js";
 import { pictureOnly } from "./card-only.js";
 import { stationPaint } from "./station-paint.js";
 import { exitBoard, giveBack } from "./station-tunnel.js";
@@ -45,15 +47,17 @@ export async function westPassage(link) {
   for (const mesh of below) mesh.visible = false;
   for (const map of [baked, ...maps, picture]) { await uploadSlot(); link.upload(map); }
   await link.ready(group.children);
-  const rooms = [];
+  const rooms = [], folk = westFolk(), nobody = [];
+  let down = false;
   return {
     group,
-    open() { rooms.push(...westRooms.map(addRoom)); },
+    open() { const [passage, ...stairs] = westRooms; rooms.push(addRoom({ ...passage, people: (eye, time, level) => (down ? folk(time, level) : nobody) }), ...stairs.map(addRoom)); },
     inside: (eye) => inWest(eye.x, eye.z, eye.y),
     // `eye` in the metres of the hall, `inside` whether it is anywhere below the street, and
     // `ring` whether the passages of the station are here.
     update(eye, inside, ring) {
       eyeAt.copy(eye);
+      down = inside && eye.y > levels.compass + 0.5;
       for (const { frame, eye: turned } of ways) { const [x, z] = frame.inside([eye.x, eye.z]); turned.set(x, eye.y, z); }
       for (const mesh of below) mesh.visible = inside;
       shutter.visible = inside && !ring;
