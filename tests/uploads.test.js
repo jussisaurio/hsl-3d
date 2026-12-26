@@ -87,11 +87,11 @@ assert.equal(settlingZoom(8600), false);
 zoomWork(9000);
 assert.equal(settlingZoom(9000), true);
 
-// The sheets of a tile share one wall table and one roof table. Numbers
-// are moved to each sheet's own rows, and both tables leave with the tile.
+// The sheets of a tile share one wall table and one roof table, one right after
+// the other. Numbers are moved to each sheet's own place, and both tables leave with the tile.
 const { mountMunicipal, disposeMunicipal } = await import("../municipal.js");
 const { roofRow, roofTexels } = await import("../roof-kinds.js");
-const { recordFloats } = await import("../wall-record.js");
+const { recordFloats, shopStep } = await import("../wall-record.js");
 const { Group } = await import("three");
 {
   const entry = { key: "test", group: new Group(), ground: { material: { uniforms: {} } }, x: 0, y: 0 };
@@ -100,26 +100,35 @@ const { Group } = await import("three");
     roofs[0] = 100 + n;
     roofs[2 * 4 + 3] = roofTexels * 32 + 1;
     roofs[roofTexels * 4] = 200 + n;
+    // The first sheet has three walls, the others two.
+    const records = new Float32Array(256 * recordFloats);
+    for (let i = 0; i < (n ? 2 : 3); i++) records.set([300 + 10 * n + i, 0, 0, 0, 1, 0, 4, 3], i * recordFloats);
     return {
       vertices: new Float32Array(9),
       indices: new Uint16Array([0, 1, 2]),
       normals: new Int8Array(12),
-      wall: new Float32Array([-1, 0, -2]),
-      records: new Float32Array(256 * recordFloats), recordRows: 1,
-      roofs, roofRows: 1, planes: 1,
+      wall: new Float32Array([-1, 1, -2]),
+      records,
+      roofs, roofUsed: roofTexels + 1, planes: 1,
       kit: new Float32Array(0),
       min: [0, 0, 0], max: [1, 1, 1], center: [0, 0, 0], radius: 2,
     };
   });
   for (const sheet of sheets) sheet.boxes = surveyBounds(sheet.vertices, 3);
-  mountMunicipal(entry, { parts: sheets, shops: new Float32Array() }, null);
+  // One wall of the last sheet has a shop.
+  sheets[7].records[recordFloats + 11] = shopStep;
+  mountMunicipal(entry, { parts: sheets, shops: new Float32Array([5, 6, 7, 8]) }, null);
   assert.equal(entry.city.length, 8);
   const { walls, roofs } = entry.tables;
   const { data } = roofs.image;
-  assert.equal(walls.image.height, 8, "each sheet keeps its own row of walls");
+  assert.equal(walls.image.height, 1, "17 walls and the shops share one row");
+  assert.equal(walls.userData.walls.length, 17 * recordFloats);
+  const last = 16 * recordFloats, shop = Math.floor(walls.image.data[last + 11] / shopStep) - 1;
+  assert.equal(shop, 17 * recordFloats / 4);
+  assert.deepEqual([...walls.image.data.subarray(shop * 4, shop * 4 + 4)], [5, 6, 7, 8]);
   for (const [n, sheet] of sheets.entries()) {
     assert.equal(sheet.wall[0], -1);
-    assert.equal(sheet.wall[1], n * 256);
+    assert.equal(walls.image.data[sheet.wall[1] * recordFloats], 301 + 10 * n);
     const at = (-2 - sheet.wall[2]) * roofTexels * 4;
     assert.equal(data[at], 100 + n);
     assert.equal(data[Math.floor(data[at + 11] / 32) * 4], 200 + n);
