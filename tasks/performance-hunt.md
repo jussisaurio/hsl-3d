@@ -321,9 +321,9 @@ Each tile with casters that stood was taken out and brought back, quiet Mac, `do
 | Phone size, 448 m | 17 degrees | 4 of 8 | 69 to 32 | 396,000 to 145,000 | 0.42 to 0.18 | 1.15 to 0.49 |
 
 - One pinch from the opening view to the station square, two runs each: 18 and 20 maps before, 9 and 7 after. In the seconds until the first pinch nothing is gained: 23 and 22 before, 23 and 22 after.
-- The tile under the eye still costs a whole map near the street, 0.7 to 1.2 ms, and up to a tenth of a millisecond or two more or less is noise here.
+- Near the street the tile under the eye still costs a whole map, 0.7 to 1.2 ms. Differences of 0.1 to 0.2 ms are noise here.
 - Texels against a whole map from the same place: at most 639 of 4.2 million differ, at most 10 of them by more than 50 of 65,535. From 800 m, high sun, the picture differs from the whole map in 1,265 pixels, two loads of the same in 1,233, and without the tile in 162,703. In low sun 537,286, 536,745 and 807,322.
-- One comparison of nine during a flight had 2,206 texels off by more. Not seen again. A guess: the street furniture goes out of sight from high up without saying so, as before.
+- One comparison of eleven, during a flight over the city, had 2,206 texels off by more. Not seen again. A guess: the street furniture goes out of sight from high up without saying so, as before.
 - Not measured on an iPhone.
 
 **Draws at rest:** 34.8 a picture on 76ef507a, 4.7 on 803ebf54. The second includes the work of the others that was merged by then. The card held 298 and 240 MB after the first minute, with the same remark.
