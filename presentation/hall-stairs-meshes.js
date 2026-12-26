@@ -4,7 +4,7 @@ import { finish, stairKit } from "../metro-way-meshes.js";
 
 // The stairs from the great hall down to the passage as triangles, in the frame and the
 // heights of domain/hall-stairs.js: x north, z east.
-const [lift] = lifts, { brown, floor, wall, ceiling, steel, stone, dark, edge: bright, tread } = finish;
+const [lift] = lifts, { floor, wall, ceiling, steel, stone, dark, edge: bright, tread } = finish;
 const texel = { [finish.lamp]: 1e9, [bright]: 0.5, [finish.rubber]: 0.6 };
 
 export function hallStairsMeshes() {
@@ -46,8 +46,8 @@ export function hallStairsMeshes() {
   // What falls in from the lamps of the hall.
   for (const x of [4.2, 5.8, 7.4, 9]) for (const z of [-1, 1, 3]) lamps.push([x, street + 4, z, 3.2, 0, -1]);
   // "Metro" over the way down, seen from the hall, and the way out seen from below.
-  signs.push({ at: [edge + 0.04, high - 0.1, b - 0.35], way: [0, -1], size: [5.5, 0.55], row: 4 }, { at: [bottom + 0.12, low - 0.62, -1], way: [0, 1], size: [4, 0.5], row: 3 });
-  box(edge - 0.02, edge + 0.034, high - 0.13, high + 0.48, a + 0.32, b - 0.32, dark);
+  signs.push({ at: [edge + 0.04, high + 0.03, b - 0.35], way: [0, -1], size: [5.5, 0.55], row: 4 }, { at: [bottom + 0.12, low - 0.62, -1], way: [0, 1], size: [4, 0.5], row: 3 });
+  box(edge - 0.02, edge + 0.034, high, high + 0.61, a + 0.32, b - 0.32, dark);
   const ramp = (three) => solid.ids[three[0]] === tread, sized = light(solid);
   return { ...sized, solid: pack(solid, ramp), lamps, signs, treads: treads.map((t) => ({ ...t, chart: solid.charts[t.chart] })) };
 }

@@ -5,7 +5,7 @@ import { finish, stairKit } from "../metro-way-meshes.js";
 
 // The passages round the compass level with the fronts of the shops and the two short
 // escalators at the western end, as triangles, in the metres of domain/station-tunnel.js.
-const { floor, wall, ceiling, beam, steel, dark, glass, edge, tread, stone, brown, guard, column } = finish;
+const { floor, wall, ceiling, steel, dark, glass, edge, tread, stone, brown, guard, column } = finish;
 const texel = { [finish.lamp]: 1e9, [glass]: 1e9, [edge]: 0.5, [finish.rubber]: 0.6, [floor]: 0.35, [ceiling]: 0.5, [wall]: 0.3 };
 const round = ([x, y, z]) => [-x, y, -z];
 
