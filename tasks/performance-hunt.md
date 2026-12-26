@@ -517,18 +517,20 @@ Counted at each `createTexture` with the place that made it, and whether a draw 
 
 | What can go | Gain in the street | State |
 | --- | --- | --- |
-| Classes of the ground where a pixel is too large to show them, seen at the slant of a street (`domain/ground-pixel.js`) | 11.3 to 4.5 MB, counted. Above nothing: there all are used | Repaired |
-| Region at half size where a pixel covers more ground than a point of it | 8 MB worked out: two of three sheets go from 5.3 to 1.3 | Repaired, REGION |
+| Classes of the ground where a pixel is too large to show them, seen at the slant of a street (`domain/ground-pixel.js`) | 11.3 to 4.5 MB, counted. Above nothing: there all are used | Repaired, bd14599a |
+| Region at half size where a pixel covers more ground than a point of it | 4 MB counted at 385 x 685: one sheet from 5.3 to 1.3. Nothing at 495 x 879. A second sheet is near the limit at 353 x 628 (worked out, not counted) | Repaired, bd14599a and 8ce78a5f |
 | Hall light: two to six of 22 layers at a time | up to 12 MB, 17 where the hall is only seen from the street | Open, see area A |
 | Painted ground of far tiles at 384 | about 16 MB for seven tiles | Open: the worker paints it and the page keeps no copy, so coming nearer means painting again |
 | Photograph of the grill kiosk, 1200 x 900, loaded within 390 m, where it is 8 pixels wide | 5.5 MB, or 4.1 at half size | Open: at half size it is softer from close by |
 | Colours and depth with four samples, 13 MB, never read back | 13 MB where the browser knows `TRANSIENT_ATTACHMENT` | Open, `gpu/`. Not tried |
 
-**150 MB is out of reach with this alone.** All rows together are about 65 MB of 324 in the street. The largest rest is geometry.
+At 385 x 685 the street went from 219.0 to 204.3 MB of textures. About 11 of that are the two repairs, 3 are a tile that one run held and the other did not.
+
+**150 MB is out of reach with this alone.** All rows together are about 60 MB of 324 in the street. The largest rest is geometry.
 
 ### What is not there the first time
 
-`node tools/first-turns-check.js` goes through 32 turns in one visit at the size of a phone, the processor slowed four times, watches what the browser shows, and fails on a black picture, on one that flashes up between two others, and when the last pass was left out. It pretends not to be automated: for an automated browser the page does not hold back light and snow (`holdVariants` in main.js), and then snow takes the houses for up to 2.4 s and the street for 4.5. **No visitor sees that**, but whoever tests with Playwright does.
+`node tools/first-turns-check.js` goes through 33 turns in one visit at the size of a phone, the processor slowed four times, watches what the browser shows, and fails on a black picture, on one that flashes up between two others, and when the last pass was left out. It pretends not to be automated: for an automated browser the page does not hold back light and snow (`holdVariants` in main.js), and then snow takes the houses for up to 2.4 s and the street for 4.5. **No visitor sees that**, but whoever tests with Playwright does.
 
 | Turn | Shown | State |
 | --- | --- | --- |
@@ -536,9 +538,11 @@ Counted at each `createTexture` with the place that made it, and whether a draw 
 | Dusk, night, day, rain, fog, snow, clear | Whole: old light stays until the new one is built. Rain on the ground 0.3 s later than the rain | |
 | Flat view, region, home, fly, film | Whole | |
 | Walk, station hall, way to the metro | Whole. One landmark up to 0.5 s late | |
-| **Ride a tram, bus, ferry; from one metro to another** | The seat without its cabin, on the bare road: 67, 100, 283 and 50 ms | RIDES |
-| Trams, buses and trains coming near | Their near body missing for up to 1 s | BODIES |
+| **Ride a tram, bus, ferry; from one metro to another** | The seat without its cabin, on the bare road: 67, 100, 283 and 50 ms (processor slowed four times) | Repaired, 6d95dda5 and c849a037: none in ten turns with rides. Between two rides the old picture stays for one picture more, a ferry is boarded once its near body can be drawn, at the latest after 5 s as before |
+| Trams, buses and trains coming near | Their near body missing, 0.6 to 1 s after a tap on a ride | Repaired, 6d95dda5: the light body for afar stands in. 2 ms or less in the same turns. On the way down to the street something with the same attributes is still left out for 0.7 to 1.5 s: open, not looked into |
 | Tunnel walls on a ride that starts in the rock | 37 ms late, black behind the windows | Open, hardly to be seen |
+
+**The black on boarding a metro** was one picture too: `camera-blend.js` lets the old camera go on for one picture, to learn the speed of the new one, while the new train is already the seat. By day from the map it was black, from another metro the bare shell. The black itself was seen in one run and not again, so that this was its cause is likely, not proved.
 
 **The class of faults:** `compileAsync` only says that a shader is there. The pipeline is asked for by the first draw, and that draw is left out. Whoever waits for "linked" and then shows something has a gap. `presentation/link-whole.js` links and draws three corners on a stamp until nothing is left out. Tiles go another way: the blocks they replace stay until all their houses are known.
 
