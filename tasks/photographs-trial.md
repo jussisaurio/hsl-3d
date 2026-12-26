@@ -87,7 +87,7 @@ What went wrong:
 
 ## Five tiles in the east, 26 December 2026
 
-9330-4740, 9330-4742, 9329-4740, 9329-4741 and 9330-4741. Of the finds looked at 47 of 50, 49 of 50, 50 of 50, 41 of 41 and 9 of 9 were vehicles, 196 of 200, four of them campers. 219 of 332 finds are drawn, in 9330-4742 only 21 of 72: many stand beside its streets, which are drawn narrower than they are. Packed the tiles take 13.2, 7.2, 7.5, 7.9 and 9.4 KB, and `yards.bin` grew from 242.8 to 256.5 KB.
+9330-4740, 9330-4742, 9329-4740, 9329-4741 and 9330-4741. Of the finds looked at 47 of 50, 49 of 50, 50 of 50, 41 of 41 and 9 of 9 were vehicles, 196 of 200, four of them campers. 219 of 332 finds are drawn, in 9330-4742 only 21 of 72. The reason first given here, streets drawn too narrow, was wrong: they are on the whole too wide (`tasks/street-widths.md`). Packed the tiles take 13.2, 7.2, 7.5, 7.9 and 9.4 KB, and `yards.bin` grew from 242.8 to 256.5 KB.
 
 Triangles of one picture on a phone, before and after:
 

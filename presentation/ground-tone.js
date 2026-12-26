@@ -1,3 +1,4 @@
+import { classesUpTo } from "../domain/ground-pixel.js";
 import { coverScale, coverSide, tones } from "../domain/paving-layers.js";
 
 const tone = (k) => "vec3(" + tones[k].map((v) => v.toFixed(3)) + ")";
@@ -19,7 +20,7 @@ vec4 classes=vec4(0.);
 float edging=0.;
 vec3 groundTone(vec3 picture,vec2 p,float pixel){
  edging=0.;
- float crisp=1.-smoothstep(.9,1.7,pixel);
+ float crisp=1.-smoothstep(.9,${classesUpTo},pixel);
  if(crisp<=0.)return picture;
  classes=textureLod(cover,(p*${coverScale}+.5)/${coverSide}.,0.);
  // A tile without its classes yet keeps the picture.

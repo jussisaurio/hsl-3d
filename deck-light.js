@@ -1,5 +1,5 @@
 import { compactDevice } from "./device.js";
-import { sky, skyEpoch } from "./lighting.js";
+import { sky } from "./lighting.js";
 import * as T from "three";
 
 // Bake in ship coordinates. Travel, wave motion and camera movement do not

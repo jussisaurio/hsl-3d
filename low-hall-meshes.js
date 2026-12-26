@@ -16,13 +16,26 @@ export function lowShell(plan, { sheetOf, layTrack, steps, lower, lamps, doors, 
   if (siding === undefined) beds.push([(u) => plan.decks.at(-1)(u)[1] - 0.35, wall(1)]);
   const inHouse = (u0, u1, w) => houses.some((one) => u1 > one.west - 0.2 && u0 < one.east + 0.2 && w > one.north - 0.2 && w < one.south + 0.2);
 
+  // Round the houses that have a way up inside. Their floor and what is over them belong
+  // to the way (short-way-meshes.js).
+  const open = houses.filter(({ way }) => way), sides = open.flatMap(({ west, east }) => [west, east]);
+  const across = (u0, u1, from, to, lay) => {
+    let at = from;
+    for (const one of open.filter(({ west, east }) => u0 > west - 0.01 && u1 < east + 0.01).sort((a, b) => a.north - b.north)) {
+      if (one.north <= from(u0) || one.north >= to(u0)) continue;
+      lay(at, () => one.north);
+      at = () => one.south;
+    }
+    if (at(u0) < to(u0) - 0.01) lay(at, to);
+  };
+
   // Pieces that end at the doors in the long wall. None is longer than its light needs.
   const cuts = [ends.west, ...doors.flatMap(({ u, half }) => [u - half, u + half]), ends.east];
   for (const [i, b] of cuts.slice(1).entries()) {
-    const door = i % 2 === 1, bounds = steps(cuts[i], b, 40);
+    const door = i % 2 === 1, bounds = [cuts[i], b, ...sides.filter((u) => u > cuts[i] && u < b)].sort((p, q) => p - q).flatMap((u, k, all) => (k ? steps(all[k - 1], u, 40).slice(1) : [u]));
     for (const [j, to] of bounds.slice(1).entries()) {
       const us = steps(bounds[j], to, 3), flat = (from, to, y, up, id) => sheetOf(us.map((u) => [[u, y, from(u)], [u, y, to(u)]]), [0, up, 0], id);
-      flat(wall(0), wall(1), high, -1, stone);
+      across(us[0], to, wall(0), wall(1), (a, b) => flat(a, b, high, -1, stone));
       for (const k of [0, 1]) {
         const w = wall(k), n = [0, 0, k ? -1 : 1], stands = k && siding !== undefined;
         if (!(k && door)) sheetOf(us.map((u) => [[u, stands ? platform : bed, w(u)], [u, join, w(u)]]), n, lower);
@@ -30,7 +43,7 @@ export function lowShell(plan, { sheetOf, layTrack, steps, lower, lamps, doors, 
       }
       for (const [from, to] of beds) flat(from, to, bed, 1, stone);
       for (const [rail, out] of tracks) layTrack(us, rail, out, siding !== undefined && rail !== plan.north);
-      for (const deck of plan.decks) flat((u) => deck(u)[0] + 0.5, (u) => deck(u)[1] - (stopsAtWall(deck) ? 0 : 0.5), platform, 1, floor);
+      for (const deck of plan.decks) across(us[0], to, (u) => deck(u)[0] + 0.5, (u) => deck(u)[1] - (stopsAtWall(deck) ? 0 : 0.5), (a, b) => flat(a, b, platform, 1, floor));
     }
   }
   function stopsAtWall(deck) { return deck(0)[1] === plan.walls(0)[1]; }
@@ -49,7 +62,7 @@ export function lowShell(plan, { sheetOf, layTrack, steps, lower, lamps, doors, 
       const [p, q] = [all[i - 1], all[i]], middle = (p + q) / 2;
       if (q - p < 1e-6) continue;
       const hole = covers(middle, mouths), door = own.find(({ w, half }) => Math.abs(middle - w) < half), onFloor = covers(middle, floors);
-      const low = hole ? (w) => rails + mouthTop(w - hole[2]) : () => (onFloor ? platform + (door?.height ?? 0) : bed);
+      const low = hole ? (w) => Math.min(high - 0.04, rails + mouthTop(w - hole[2])) : () => (onFloor ? platform + (door?.height ?? 0) : bed);
       const across = steps(p, q, hole ? 0.3 : 1.2), sheet = (y0, y1, id) => sheetOf([y0, y1].map((y) => across.map((w) => [u, y(w), w])), [side, 0, 0], id);
       sheet(low, () => high, stone);
       if (hole?.[2] === siding) sheet(() => bed, low, dark);

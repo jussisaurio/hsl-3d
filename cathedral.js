@@ -9,7 +9,6 @@ const white = [0xf6f2e8], cream = [0xe9e3d5], ashlar = [0xb3aba0, 2], step = [0x
   glass = [0x4d565a, 3], oak = [0x4a3527], bronze = [0x2d5a52, 1], zinc = [0x8f9a95, 1],
   enamel = [0xffffff, 4];
 const floor = 20, landing = 16.95, eaves = 32.5, attic = 35.3;
-const sash = [4, 8, white, 0.1];
 
 export function cathedralModel(kit, surface) {
   const { at, detail, box, lathe, skin, sweep, add, column, pilaster, entablature, pediment, cross, star, balustrade } = kit;

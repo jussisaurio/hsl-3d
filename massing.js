@@ -17,14 +17,6 @@ export const bays = (l, pitch, rows, { w = 1.3, from = 0, to = l, ...rest } = {}
     ({ u: from + edge + (i + 0.5) * pitch, v, h, w: wide, arch, ...rest }))).flat();
 };
 
-// A convex outline moved inwards by d.
-export const inset = (points, d) => points.map((b, i) => {
-  const a = points[(i + points.length - 1) % points.length], c = points[(i + 1) % points.length];
-  const n = ([x, z], [u, w]) => { const l = Math.hypot(u - x, w - z); return [(z - w) / l, (u - x) / l]; };
-  const [p, q] = [n(a, b), n(b, c)], k = d / (1 + p[0] * q[0] + p[1] * q[1]);
-  return [b[0] - (p[0] + q[0]) * k, b[1] - (p[1] + q[1]) * k];
-});
-
 export function massing(kit) {
   const { at, add, skin, box } = kit;
   // Draw on the side from a to b: x runs along it and z looks outwards.

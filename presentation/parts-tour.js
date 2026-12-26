@@ -6,7 +6,7 @@
 // city of a minute ago: it goes and comes back several times within a second and a half,
 // in an order that takes out whatever changes steadily. And "nothing" is left out in the
 // same way, twice: what that seems to bring is chance.
-import { cityLine } from "../gpu/city-counts.js";
+import { cityLine, trials } from "../gpu/city-counts.js";
 
 export const nothing = "nothing", shield = "report-shield";
 const chance = ({ name }) => name.startsWith(nothing);
@@ -26,16 +26,19 @@ export function assign(pictures, cards) {
     const picture = pictures.findLast(({ at }) => at <= sent);
     if (!picture) continue;
     picture.card = (picture.card ?? 0) + ms;
-    for (const name in passes) (picture.passes ??= {})[name] = (picture.passes[name] ?? 0) + passes[name].own;
+    for (const name in passes) {
+      (picture.passes ??= {})[name] = (picture.passes[name] ?? 0) + passes[name].own;
+      if (/^(kept )?city\b/.test(name)) picture.city = (picture.city ?? 0) + passes[name].own;
+    }
   }
   return pictures;
 }
 
-const counted = ["draws", "calls", "bytes", "cityDraws", "cityTriangles"], keys = ["gap", "card", "done", "script", ...counted];
+const counted = ["draws", "calls", "bytes", "cityDraws", "cityTriangles"], keys = ["gap", "card", "city", "done", "script", ...counted];
 export function row(name, pictures, built) {
   const side = (without) => {
     const own = pictures.filter((one) => one.without === without && !one.fresh);
-    return Object.fromEntries([["count", own.length], ["worst", Math.max(0, ...own.map(({ gap }) => gap ?? 0))],
+    return Object.fromEntries([["count", own.length], ["drawn", own.filter(({ draws }) => draws > 0).length / own.length], ["worst", Math.max(0, ...own.map(({ gap }) => gap ?? 0))],
       ...keys.map((key) => [key, middle(own.map((one) => one[key]).filter(Number.isFinite))])]);
   };
   const whole = side(false), left = side(true), costs = {};
@@ -50,8 +53,8 @@ export function row(name, pictures, built) {
   return { name, built, whole, left, costs, doubt: 2 * Math.sqrt(spread(false) + spread(true)), spared: whole.card - left.card, gain: whole.gap - left.gap };
 }
 
-const columns = [["-gpu", 6, 1, (r) => r.spared], ["+-", 5, 1, (r) => r.doubt], ["of", 5, 1, (r) => r.whole.card], ["-ms", 6, 1, (r) => r.gain], ["of", 4, 0, (r) => r.whole.gap],
-  ["done", 5, 0, (r) => r.whole.done], ["now", 4, 0, (r) => r.left.done], ["own", 4, 0, (r) => r.whole.script]];
+const columns = [["-gpu", 6, 1, (r) => r.spared], ["+-", 5, 1, (r) => r.doubt], ["of", 5, 1, (r) => r.whole.card], ["-city", 6, 1, (r) => r.whole.city - r.left.city], ["of", 5, 1, (r) => r.whole.city],
+  ["Hz", 4, 0, (r) => 1000 / r.whole.gap], ["now", 4, 0, (r) => 1000 / r.left.gap], ["done", 5, 0, (r) => r.whole.done]];
 export function table(title, rows) {
   if (!rows.length) return [title, "not measured"];
   const by = (r) => Number.isFinite(r.spared) ? r.spared : r.gain, luck = (key) => Math.max(0.2, ...rows.filter(chance).map((r) => Math.abs(r[key]) || 0));
@@ -66,11 +69,12 @@ export function table(title, rows) {
     ...sorted.map((r) => r.name.padEnd(13) + mark(r) + columns.map(([, wide, digits, of]) => cell(of(r), wide, digits)).join("")),
     `~ no more than chance: within +-, or what leaving out nothing seemed to bring, ${card.toFixed(1)} ms on the card and ${gap.toFixed(1)} from picture to picture`,
     `a whole picture: ${Math.round(whole.draws)} draws in ${Math.round(whole.calls)} calls, ${(whole.bytes / 1048576).toFixed(2)} MB, the longest ${Math.round(whole.worst)} ms`,
+    `the browser asked for ${Math.round(1000 / whole.gap)} pictures a second, in ${Math.round(100 * whole.drawn)} % of them something was drawn`,
     ...(whole.cityDraws ? [cityLine(whole.cityDraws, whole.cityTriangles)] : []),
     ...Object.entries(costs).sort((a, b) => b[1] - a[1]).slice(0, 6).map(([name, ms]) => `  ${ms.toFixed(1)} ms ${name}`),
   ];
 }
-export const legend = "-gpu: ms of the card's own work that a picture saves without the part, +-: how sure that is, of: with it. -ms: the same from picture to picture. done, own: ms until the card is finished, with it and now without it. own: our script";
+export const legend = "-gpu: ms of the card's own work that a picture saves without the part, +-: how sure that is, of: with it. -city, of: the same for the pass that draws the city alone. Hz, now: pictures a second that the browser asks for, with the part and without it. If that changes, the card may run at another speed. done: ms until the card is finished. one pixel: all triangles, but only one pixel is coloured. +city twice: costs as much again as the city if the card is busy, and much less if it only runs slowly";
 
 const settle = 200, turn = 170;
 // A slow picture needs longer turns: this many of them, but no turn longer than `longest`.
@@ -253,7 +257,10 @@ export function cityParts({ renderer, context, city, hold, line }) {
     ...["walls", "roofs, doors", "landmarks", "masts", "city lines", "vehicles", "trees", "people", "christmas", "ground, rest"].map((name) => ({ name, still: name === "walls" || name === "vehicles", draw: (object, geometry, root) => !quad(root) && kindOf(object, geometry) === name })),
     { name: "all of these", still: true, draw: (object, geometry, root) => !quad(root) },
     { name: "half of draws", draw: (object, geometry, root) => !quad(root) && every++ & 1 },
-    { name: "half pixels", slow: true, on() { city.held = (quality) => 0.7 * (full ??= quality); }, off() { city.held = (quality) => full ?? quality; } },
+    { name: "half pixels", slow: true, on() { renderer.keepEffects = renderer.hasEffects; city.held = (quality) => 0.7 * (full ??= quality); }, off() { renderer.keepEffects = undefined; city.held = (quality) => full ?? quality; } },
+    // Three that tell colouring, triangles and a slow clock apart. The page works as before.
+    ...[["one pixel", "pixel"], ["1/4 triangles", "quarter"], ["+city twice", "twice"]].map(([name, trial]) => ({ name, still: trial === "twice", on: () => { context.trial = trials[trial]; }, off: () => { context.trial = undefined; } })),
+    { name: "backs", builds: true, on: () => context.leaveBacks(true), off: () => context.leaveBacks(false) },
     ...(renderer.sceneSamples ? [{ name: "4 samples", slow: true, builds: true, on: samples(0), off: samples(renderer.sceneSamples) }] : []),
     { name: "clouds, sky", still: true, pass: (root, camera, target) => quad(root) && !!target && wide(target) },
     { name: "glow and air", still: true, pass: (root, camera, target) => quad(root) && !!target && !wide(target) },

@@ -10,7 +10,7 @@ import { createTravellers } from "./simulation/metro-travellers.js";
 import { loadTracks, railHeight, trackPoint, way, wayAt } from "./domain/metro-line.js";
 import { metro as layout } from "./domain/metro.js";
 import { doors, escalators, levels, rockBetween } from "./domain/metro-way.js";
-import { doors as wayUp } from "./domain/hakaniemi-way.js";
+import { waysUp } from "./domain/ways-up.js";
 import { addPlatform } from "./domain/platforms.js";
 import { halls } from "./metro-ride.js";
 import { crossingOf, platformCrossing } from "./platform-crossing.js";
@@ -35,7 +35,7 @@ export function platformHall(link, name = central, riders) {
 
 async function build(link, name, riders) {
   // `name` is the key of the plan. A station with a hall for each way has two.
-  const kit = stationHalls[name], light = kit ? lights[name] : centralLight;
+  const kit = stationHalls[name], wayUp = waysUp[name]?.state, light = kit ? lights[name] : centralLight;
   const [tracks, baked, { solid, signs, shutters }] = await Promise.all([loadTracks(assetFetch), lightMap(kit ? `/hall-${kit.file}-light.webp` : "/metro-hall-light.webp"), assetFetch("/metro.bin").then(async (response) => {
     if (!response.ok) throw Error("Metro line " + response.status);
     return metroMeshes(await response.arrayBuffer(), name);
