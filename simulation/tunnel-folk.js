@@ -41,8 +41,9 @@ export const tunnelFolk = () => rounds({
 // Others go round by the eastern arm: from the passage under the great hall to a shop, on
 // to the deck over the compass level and back up the stairs beside it.
 const slope = { p: steps.from + steps.steps * steps.tread, q: steps.from, low: levels.deck, high: levels.tunnel, count: steps.steps, first: 0 };
+const alongArm = armShops.filter(({ u }) => u >= arm.west);
 function loop(i, look) {
-  const shop = armShops[i % armShops.length], side = 11.3 - shop.look * 0.5 + 0.5 * (look() - 0.5), spot = [shop.u + shop.look * 1.1, shop.w + 2 * look() - 1], home = [[-7.6, 7.6], [15.5, 11], [-9.5, 11.2], [16.5, 7.7]][i % 4], south = 51.1 + 0.4 * (look() - 0.5), up = -13.4 - 1.2 * look();
+  const shop = alongArm[i % alongArm.length], side = 11.3 - shop.look * 0.5 + 0.5 * (look() - 0.5), spot = [shop.u + shop.look * 1.1, shop.w + 2 * look() - 1], home = [[-7.6, 7.6], [15.5, 11], [-9.5, 11.2], [16.5, 7.7]][i % 4], south = 51.1 + 0.4 * (look() - 0.5), up = -13.4 - 1.2 * look();
   return [
     { wait: 8 + 30 * look(), at: home, turn: 6 * look() },
     { walk: [home, [home[0] < 0 ? 5 : 13.5, 9.6], [11.3, 10.6], [11.3, 15], [side, 19], spot] },
