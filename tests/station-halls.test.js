@@ -33,9 +33,11 @@ for (const key of Object.keys(stationHalls)) {
         assert(++near && u > ends.west - 1 && u < ends.east + 1 && w > n && w < s, `${u}, ${w} between ${n} and ${s}`);
         continue;
       }
-      const [u, w] = plan.toLocal(...point), [n, s] = plan.edges(u);
+      const [u, w] = plan.toLocal(...point), sides = plan.decks.flatMap((deck) => deck(u));
       assert(u > ends.west - 0.6 && u < ends.east + 0.6, `${u} along`);
-      assert(Math.min(Math.abs(w - n), Math.abs(w - s)) < 0.35, `edge ${w} between ${n} and ${s}`);
+      // The outlines of the stations under the street go round their stairs too.
+      if (plan.low) assert(plan.decks.some((deck) => { const [n, s] = deck(u); return w > n - 1.7 && w < s + 1.7; }), `${w} off the platform`);
+      else assert(Math.min(...sides.map((side) => Math.abs(w - side))) < 0.35, `edge ${w} beside ${sides}`);
     }
     if (lane !== undefined) assert(near > 1);
     for (const { track, from, to } of plan.spans) {
@@ -51,14 +53,14 @@ for (const key of Object.keys(stationHalls)) {
   test(`${key}: nobody sees out of the rock`, () => {
     const trace = tracer(solid, tree(solid));
     let asked = 0;
-    for (let u = ends.west + 0.7; u < ends.east; u += 2.3) for (let w = -9; w < 10; w += 1.3) {
+    for (let u = ends.west + 0.7; u < ends.east; u += 2.3) for (let w = -9; w < Math.max(10, plan.walls(0)[1]); w += 1.3) {
       const [x, z] = plan.toWorld(u, w);
       if (room.floor(x, z, y) === -Infinity) continue;
       asked++;
       assert(inHall(plan, x, y, z) && room.floor(x, z, y) === level);
       assert(Math.abs(trace(u, foot + eye, w, 0, -1, 0).t - eye) < 0.02, `floor at ${u}, ${w}`);
       const up = trace(u, foot + eye, w, 0, 1, 0).t;
-      assert(up > (lane === undefined ? 2 : 1.4) && up < 6, `ceiling ${up} at ${u}, ${w}`);
+      assert(up > (lane === undefined && !plan.low ? 2 : 1.4) && up < 6, `ceiling ${up} at ${u}, ${w}`);
       for (let i = 0; i < 48; i++) {
         const a = i * Math.PI / 24 + 0.01, rise = [0, 0.6, -0.2][i % 3], flat = Math.hypot(1, rise), hit = trace(u, foot + eye, w, Math.cos(a) / flat, rise / flat, Math.sin(a) / flat);
         // On the level one looks into the tunnels.
@@ -108,8 +110,7 @@ for (const key of Object.keys(stationHalls)) {
         before.set(p, { doing: p.doing, u, w, time });
         if (p.doing === "aboard") continue;
         assert.equal(p.y, level);
-        const [n, s] = plan.edges(u);
-        if (w > n + 0.5 && w < s - 0.5) assert(room.floor(p.px, p.pz, y) > -Infinity, `walks into something at ${u.toFixed(1)}, ${w.toFixed(1)}`);
+        if (plan.decks.some((deck) => { const [n, s] = deck(u); return w > n + 0.5 && w < s - 0.5; })) assert(room.floor(p.px, p.pz, y) > -Infinity, `walks into something at ${u.toFixed(1)}, ${w.toFixed(1)}`);
         else assert(trains.some(({ v }) => v.doorsOpen > 0.5), "over the edge");
       }
     }
@@ -142,4 +143,17 @@ test("a station with a hall for each way has both platforms under its name", () 
   assert.equal(platformOf("Sörnäinen").floor(...plans[1].toWorld(5, 0)), plans[1].level);
   leave[1]();
   assert.equal(platformOf("Sörnäinen"), undefined);
+});
+test("across the tracks of Itäkeskus nobody gets in, wherever the report lies", () => {
+  const plan = stationPlan("Itäkeskus"), room = platformRoom(plan), leave = [addRoom(room), addPlatform({ name: plan.name, deep: true, floor: (x, z) => room.floor(x, z, plan.level + eye) })];
+  const y = plan.level + eye, may = (track, u, w, off) => {
+    const stop = track.stations.find((one) => one.name === plan.name), p = trackPoint(track, stop.s, [0, 0]), q = trackPoint(track, stop.s + 1, [0, 0]), dx = q[0] - p[0], dz = q[1] - p[1];
+    const v = { mode: "metro", line: "M1", id: "m", x: p[0] - dz * off, z: p[1] + dx * off, angle: Math.atan2(dx, -dz) * 180 / Math.PI, speed: 0, time: 80, to: track.to };
+    return !!boardingOption(v, 80, ...plan.toWorld(u, w), [], () => ({ stops: [] }), y);
+  };
+  for (const off of [-4, -2, 0, 2, 4]) {
+    assert(may(tracks[0], 5, 11, off) && !may(tracks[0], 5, 1, off), `to the east, ${off}`);
+    assert(may(tracks[1], 5, -5, off), `to the west, ${off}`);
+  }
+  for (const undo of leave) undo();
 });

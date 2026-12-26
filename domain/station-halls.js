@@ -18,6 +18,15 @@ import { railHeight, trackPoint, tracks } from "./metro-line.js";
 // platform of Sörnäinen lies 3 m under the sea (published), that of Helsingin yliopisto
 // where metro.bin has it. In words and photographs: yellow walls at Sörnäinen, blue rock
 // at Helsingin yliopisto.
+//
+// Herttoniemi and Itäkeskus lie right under the street, one floor down on the map. Known
+// there: the platforms, their tracks, the outlines of the stairs and escalators that rise
+// from them, the lifts and a glass door. Our estimate: the ceiling (flat, 3.65 m over the
+// platform), the houses round the stairs, all materials and lamps. Whether there are
+// pillars is not mapped, and none are drawn. At Itäkeskus the southern platform is a
+// metre and a half deeper for 13 m, which is left out, and the siding has no way on. Herttoniemi's edges follow our rails, from
+// which the mapped ones lie up to 1.7 m off.
+const low = { low: true, edge: 1.65, beyond: 2.95, vault: { spring: 3.65, rise: 0 }, paint: { wall: [0.74, 0.72, 0.67], stone: [0.66, 0.65, 0.62] }, benches: [], deep: 0.25, rows: [0.2, 0.8] };
 const tube = { edge: 1.65, wide: 6.2, beyond: 2.95, vault: { spring: 3.2, rise: 2.4 }, folk: [10, 14] };
 const university = { ...tube, name: "Helsingin yliopisto", swedish: "Helsingfors universitet", paint: { rock: [0.36, 0.47, 0.60] } };
 const sornainen = { ...tube, name: "Sörnäinen", swedish: "Sörnäs", paint: { wall: [0.74, 0.56, 0.14] } };
@@ -38,6 +47,31 @@ export const stationHalls = {
     house: { west: 15.2, east: 32.4, north: -1.75, south: 1.85 },
     openings: [{ at: "house west", w: 0.05, half: 1.5, height: 2.6 }, { at: "house east", w: 0.05, half: 1.2, height: 2.6 }, { at: "west", w: -0.17, half: 1.6, height: 2.6 }, { at: "east", w: 0.28, half: 0.5, height: 2.15, lift: true }, { at: "east", w: -1.62, half: 0.5, height: 2.15, lift: true }],
     folk: [14, 20], paint: { wall: [0.17, 0.33, 0.52] },
+  },
+  // Ways 35744447 and 560115506. The stairs and escalators 1254942155 to 1254942159 lie
+  // round the entrances A and B, 1443425612 and 1443425613 at the western end, where C is.
+  Herttoniemi: {
+    ...low, file: "herttoniemi", swedish: "Hertonäs", level: 8.05, ends: { west: -92.8, east: 40.2 },
+    houses: [{ west: 4.2, east: 27.9, north: -2.2, south: 2 }, { west: -92.7, east: -77.7, north: -2.8, south: 0.8 }],
+    openings: [{ at: "house west", w: -0.45, half: 1.5, height: 2.4 }, { at: "house east", w: -0.4, half: 1.2, height: 2.4 }, { at: "house east", of: 1, w: -1, half: 1.6, height: 2.4 }],
+    benches: [-62, -45, -28, -11].map((u) => ({ u, w: -0.4, long: 2.4, deep: 0.55 })), folk: [14, 20],
+  },
+  // Way 1260578295 with 52203586 lies between the track to the west and a siding,
+  // 52203591 beside the track to the east. Stairs and escalators: on the first
+  // 316314223, 316314218 with 316314222, and 52203611 with 52203612; on the second
+  // 316314224, 52203599 with 52203602, and 52203589 with 52203615 and 52203616.
+  "Itäkeskus": {
+    ...low, file: "itakeskus", swedish: "Östra centrum", level: 2, ends: { west: -68.7, east: 68.7 }, siding: 3.75, wide: 6.2,
+    houses: [
+      { west: -68.6, east: -52.9, north: -4.2, south: 0.4 }, { west: -50.1, east: -38.3, north: -4, south: -0.4 }, { west: -29.8, east: -18, north: -4, south: -0.5 }, { west: 46.9, east: 68.6, north: -4.3, south: -0.1 },
+      { west: -51.1, east: -37.8, north: 12.8, south: 16.2 }, { west: -30.6, east: -18, north: 12.5, south: 16.2 }, { west: 50.2, east: 68.6, north: 12.2, south: 16.2 },
+    ],
+    openings: [
+      { at: "house west", of: 1, w: -1.15, half: 0.6, height: 2.4 }, { at: "house east", of: 1, w: -2.8, half: 0.5, height: 2.15, lift: true }, { at: "house east", of: 2, w: -2.25, half: 1.5, height: 2.4 }, { at: "house west", of: 3, w: -2.6, half: 1.5, height: 2.4 },
+      { at: "house west", of: 4, w: 13.5, half: 0.6, height: 2.4 }, { at: "house east", of: 4, w: 14.7, half: 0.5, height: 2.15, lift: true }, { at: "house east", of: 5, w: 14.3, half: 1.4, height: 2.4 }, { at: "house west", of: 6, w: 14, half: 1.5, height: 2.4 },
+      { at: "east", w: 0.5, half: 0.45, height: 2.15, lift: true }, { at: "east", w: 11.6, half: 0.45, height: 2.15, lift: true }, { at: "inner", u: 21.5, half: 1.5, height: 2.4 },
+    ],
+    benches: [[-8, -2.2], [8, -2.2], [34, -2.2], [-8, 15.2], [6, 15.2], [33, 15.2]].map(([u, w]) => ({ u, w, long: 2.4, deep: 0.55 })), folk: [14, 20],
   },
 };
 // The plan of a station, laid on our rails there. Needs the tracks.

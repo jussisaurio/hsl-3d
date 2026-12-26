@@ -228,9 +228,9 @@ const stops = rails.map((rail, k) => services[k].shape.stops.map(([lat, lon, nam
   }).sort((a, b) => Math.abs(a.mean) - Math.abs(b.mean))[0];
   // At the end of the line the shape stops at the pole, inside the platform.
   const middle = own ? (own.from + own.to) / 2 : near;
-  // A train stands in the middle, unless reports say otherwise.
-  const halt = mapped.halts[name], at = halt === undefined ? middle : passes(rail, halt, middle);
-  return { name, s: Math.min(rail.length - 45, Math.max(45, own && own.to - own.from > 60 ? Math.max(own.from + 34, Math.min(own.to - 34, at)) : near)), pole: near, side: own?.side ?? -1, from: own?.from ?? near - 40, to: own?.to ?? near + 40, near: own?.near, far: own?.far, platform: own?.ref };
+  // A train stands in the middle, unless reports say otherwise, but all of it beside the platform.
+  const halt = mapped.halts[name], at = halt === undefined ? middle : passes(rail, halt, middle), room = own && Math.min(40, (own.to - own.from) / 2);
+  return { name, s: Math.min(rail.length - 45, Math.max(45, own && own.to - own.from > 60 ? Math.max(own.from + room, Math.min(own.to - room, at)) : near)), pole: near, side: own?.side ?? -1, from: own?.from ?? near - 40, to: own?.to ?? near + 40, near: own?.near, far: own?.far, platform: own?.ref };
 }));
 
 const portal = mapped.portal, within = (list, x) => list.some(([a, b]) => x > a && x < b);
