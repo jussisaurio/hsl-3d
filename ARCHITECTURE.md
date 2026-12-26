@@ -83,6 +83,7 @@ Each of them has cost somebody hours.
 **Shaders**
 - **They are strings in JavaScript**, written in GLSL and translated to WGSL by `gpu/wgsl.js`. An editor shows no mistakes in them. `node tools/program-tour.js --compile` does.
 - **Exactly one `void main()` in each.** `lit-shader.js` renames and wraps it, runs it once for day and once for night at dusk, and refuses a shader with two.
+- **One light by day, for everything outdoors.** `domain/daylight.js` works out the lux of sun and sky from the height of the sun and the share of cloud, and one exposure for them. A material paints itself with `skyTone` and `sunTone` (`lit-shader.js`) and nothing else: `streetLight()` in `look.js` takes these out and puts in the light of the hour, then `shown()` applies the one curve. If something is too bright or too dark, change its paint or the model, never add a factor for the hour.
 - **At dusk it is day and night at once.** In a shader `daylight` is right. In JavaScript ask `lampsLit()` whether lamps burn: `daylight.value` still says day for an hour or more after they are on.
 
 **Places and times**
