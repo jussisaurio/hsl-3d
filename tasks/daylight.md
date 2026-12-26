@@ -1,5 +1,5 @@
 # Daylight as in a photograph
-status: active
+status: review
 priority: high
 area: image
 branch: r8/daylight
@@ -74,8 +74,13 @@ What failed:
 - Contrast from Hotel Torni did not grow in numbers with the thinner haze (65d13eca): 31.5 before, 31.4 then in June. The first list measured in another way, so its 26 and 12 are not comparable.
 
 Open:
-- Snow in the December sun is pale yellow with a trace of green, it should be peach against the blue shade.
 - The exposure goes by the height of the sun, not by what the picture holds.
 - Dusk is lighter and less blue than it was (61, 73, 97 to 84, 93, 107 on the road), the far city over the evening harbour a little yellower.
 - Asphalt in the December shade stays lighter than in June. The light values say so, accepted.
-- `surface-platforms.js`, `metro-tracks.js`, `crowd-paint.js`, `rooms.js`, `gulls.js`, `palace.js` and people far away in `world.js` still have their own tones.
+- `gulls.js` and one line for the interior in `concourse.js` still have their own tones.
+
+Third step, snow and the last materials:
+- The sky around a low sun shines in the sun's colour (Perez 1990). Snow gets that light as `sunGlow` in `lit-shader.js`, 1.8 times the sun at 6 degrees and nearly nothing in March. How much more snow takes than level ground is by eye.
+- Snow on Senate square in the December sun went from 240, 234, 224 to 244, 228, 204. The shade beside it stays at 197, 218, 237, and snow in the March sun at 235, 235, 227.
+- Platforms, tracks, people, the palace, roof gear and chimneys (not people, as this file said) take `skyTone` and `sunTone`. `rooms.js` too, but no picture shows it.
+- What failed: two of the views chosen for the materials showed a yard and the back of a taxi, and people were too small to judge. They were photographed again from 10 m.
