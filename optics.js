@@ -208,6 +208,8 @@ function createPipeline(samples, portrait = false) {
     ]);
     target.dispose();
   };
+  // The last pass of a phone that has no time for effects.
+  draw.linkPlain = (renderer) => linkPasses(renderer, [resolve], camera, null);
   return draw;
   function draw(renderer, scene, view, idle, effects, w, h, reconstruct = false, maxAge, moving = false) {
     // Keep storage stable across gestures. Direct draws occupy the
@@ -300,7 +302,7 @@ export function sceneSize(renderer) {
   const { width, height } = renderer.domElement, share = renderer.sceneShare || 1;
   return { width: Math.round(width * share), height: Math.round(height * share) };
 }
-let pipeline, portraitPipeline, temporal, drawMarked, linking = false;
+let pipeline, portraitPipeline, temporal, drawMarked, linking = false, plain = false;
 const lastEye = new T.Vector3();
 const lastRotation = new T.Quaternion();
 const nativePan = cut("pan");
@@ -378,7 +380,7 @@ export async function linkReady(renderer, meshes, camera, quality, scene) {
 }
 
 export function renderCity(renderer, scene, camera, quality, idle = 0, pan = 0, settling = 0, settleAge = 100) {
-  const effects = placed.drawn = usesPipeline(renderer) && !(smoothTouch && quality < phoneFloor);
+  const effects = placed.drawn = usesPipeline(renderer) && !(smoothTouch && quality < phoneFloor && (plain || !pipeline));
   // The input clock stays awake after gestures. Only cache this interval
   // if the eye is stationary. renderAerial also checks the projection,
   // full view matrix and scene version before restoring a previous frame.
@@ -405,7 +407,10 @@ export function renderCity(renderer, scene, camera, quality, idle = 0, pan = 0, 
   if (!pipeline) {
     pipeline = createPipeline(renderer.sceneSamples || 4);
     linking = true;
-    pipeline.link(renderer, effects).finally(() => { linking = false; });
+    // The other last pass comes behind it. Until it is there the effects stay on: without
+    // it the picture was black for a second when a phone first gave them up.
+    pipeline.link(renderer, effects).finally(() => { linking = false; })
+      .then(() => effects && smoothTouch && pipeline.linkPlain(renderer)).finally(() => { plain = true; });
   }
   // Nothing is on screen yet, so a frame without its last pass can wait.
   if (linking) return;

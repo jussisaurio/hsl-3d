@@ -7,9 +7,9 @@ import { cardOnly } from "./presentation/card-only.js";
 export { monumentMaterial } from "./monument-material.js";
 
 // Beyond fullRange a light copy stands in, and farther on one with larger cells, as long as
-// they stay about two pixels wide, or three on a phone, whose pixels are finer. From high above a phone the first copy alone was
+// they stay about two pixels wide, or four on a phone. From high above a phone the first copy alone was
 // a sixth of all triangles of the picture, most of them smaller than a pixel.
-export function farRange({ far, stages = [] }, pixel, wide = touchScreen ? 3 : 2) {
+export function farRange({ far, stages = [] }, pixel, wide = touchScreen ? 4 : 2) {
   let range = far;
   for (const stage of stages) if (stage.cell <= wide * pixel) ({ range } = stage);
   return range;

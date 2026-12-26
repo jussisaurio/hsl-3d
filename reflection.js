@@ -44,7 +44,7 @@ function linkPending(renderer, scene) {
   checkLinks = false;
   const meshes = [];
   scene.traverse((o) => {
-    if (!o.isMesh || o.layers.mask & 1 || !o.layers.test(mirror.layers) || linked.has(o.material)) return;
+    if (!o.isMesh || o.layers.mask & 1 || o.userData.linked || !o.layers.test(mirror.layers) || linked.has(o.material)) return;
     linked.add(o.material);
     meshes.push(o);
   });

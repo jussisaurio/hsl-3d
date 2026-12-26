@@ -103,21 +103,23 @@ function crownMaterial(species, uniforms) {
   });
 }
 function listOf({ count, instanceMatrix: { array: m }, instanceColor: { array: c }, boundingSphere }) {
-  const position = [], build = [], tint = [];
-  for (let i = 0; i < count; i++) {
-    const at = i * 16;
+  const position = new Float32Array(3 * count), build = new Float32Array(3 * count), tint = new Float32Array(3 * count);
+  let n = 0;
+  for (let i = 0; i < 3 * count; i += 3) {
+    const at = i / 3 * 16;
     // Estimated trees in the sea are sunk below it.
     if (m[at + 13] < -50) continue;
-    position.push(m[at + 12], m[at + 13], m[at + 14]);
-    build.push(m[at], m[at + 8], m[at + 5]);
-    tint.push(c[i * 3], c[i * 3 + 1], c[i * 3 + 2]);
+    position[n] = m[at + 12]; position[n + 1] = m[at + 13]; position[n + 2] = m[at + 14];
+    build[n] = m[at]; build[n + 1] = m[at + 8]; build[n + 2] = m[at + 5];
+    tint[n] = c[i]; tint[n + 1] = c[i + 1]; tint[n + 2] = c[i + 2];
+    n += 3;
   }
-  const list = new T.BufferGeometry(), rows = { position, build, tint };
-  const { levels: grown = [{ start: 0, count: position.length / 3 }], ...all } = touchScreen ? crownLevels(rows) : rows;
+  const list = new T.BufferGeometry(), rows = { position: position.subarray(0, n), build: build.subarray(0, n), tint: tint.subarray(0, n) };
+  const { levels: grown = [{ start: 0, count: n / 3 }], ...all } = touchScreen ? crownLevels(rows) : rows;
   const { levels, boxes, groups, ...lists } = crownPlots(all, grown, together, shrub);
   Object.assign(list.userData, { levels, boxes, groups });
   list.setDrawRange(0, levels[0].count);
-  for (const [name, values] of Object.entries(lists)) list.setAttribute(name, new T.Float32BufferAttribute(values, 3));
+  for (const [name, values] of Object.entries(lists)) list.setAttribute(name, new T.BufferAttribute(values, 3));
   list.boundingSphere = boundingSphere;
   // A crown is wider than its place. With the box houses can hide all of them.
   list.computeBoundingBox();
