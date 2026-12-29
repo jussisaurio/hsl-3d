@@ -162,7 +162,7 @@ export function mastGeometry(kind, detail = full) {
 
 // Which form a lamp takes for an eye.
 export const mastForm = (x, foot, z, kind, eye, focal) =>
-  Math.hypot(x - eye.x, foot + mastKinds[kind].head - eye.y, z - eye.z) * unseen > off * focal ? less : full;
+  ((x - eye.x) ** 2 + (foot + mastKinds[kind].head - eye.y) ** 2 + (z - eye.z) ** 2) * unseen ** 2 > (off * focal) ** 2 ? less : full;
 
 // Resolves once they can draw without waiting. `show` takes the lamps in reach:
 // x, foot, z, cosine and sine of the yaw, and the kind of each. Both forms have the

@@ -71,10 +71,10 @@ export function look(solid, x, top, z, slopes = new Float32Array(tableSize)) {
 // Whether a box is hidden: [west, low, north, east, high, south].
 export function hides(slopes, x, top, z, box, o = 0, slack = 0.3) {
   const west = box[o] - slack - x, east = box[o + 3] + slack - x, north = box[o + 2] - slack - z, south = box[o + 5] + slack - z;
-  const near = Math.hypot(Math.max(west, -east, 0), Math.max(north, -south, 0)) - 2 * reach;
+  const near = Math.sqrt(Math.max(west, -east, 0) ** 2 + Math.max(north, -south, 0) ** 2) - 2 * reach;
   if (near < starts[1]) return false;
   const high = box[o + 4] + slack - top;
-  const slope = high / (high > 0 ? near : Math.hypot(Math.max(-west, east), Math.max(-north, south)) + 2 * reach);
+  const slope = high / (high > 0 ? near : Math.sqrt(Math.max(-west, east) ** 2 + Math.max(-north, south) ** 2) + 2 * reach);
   const ring = ringAt(near), count = counts[ring], from = offsets[ring];
   // The first and the last corner of the box, clockwise.
   let ax, az, bx, bz;

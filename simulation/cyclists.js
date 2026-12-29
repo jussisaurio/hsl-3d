@@ -51,7 +51,7 @@ export function onPath(path, t, out) {
   at(path, t - 1.6, before);
   at(path, t, middle);
   at(path, t + 1.6, after);
-  const x = after.x - before.x, z = after.z - before.z, n = 1 / (Math.hypot(x, z) || 1);
+  const x = after.x - before.x, z = after.z - before.z, n = 1 / (Math.sqrt(x * x + z * z) || 1);
   out.dx = x * n;
   out.dz = z * n;
   out.x = (before.x + 2 * middle.x + after.x) / 4;

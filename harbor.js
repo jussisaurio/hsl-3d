@@ -217,7 +217,8 @@ export function mountHarbor(scene, { xyz, uv, finish, index, ranges, bounds: [x,
       if (level[i] === 2 || !frustum.intersectsSphere(ball)) continue;
       const from = ranges[k + 6 + 2 * level[i]];
       // A part is up to a kilometre long but flat, so count the height of the eye in full.
-      const away = Math.hypot(Math.max(0, Math.hypot(e[12] - ranges[k], e[14] - ranges[k + 2]) - ball.radius), e[13] - ranges[k + 1]);
+      const horizontal = Math.sqrt((e[12] - ranges[k]) ** 2 + (e[14] - ranges[k + 2]) ** 2);
+      const away = Math.sqrt(Math.max(0, horizontal - ball.radius) ** 2 + (e[13] - ranges[k + 1]) ** 2);
       const count = shownFrom(ranges, away, focal, k + 10 + level[i] * (widths.length + 1));
       // It lies along a whole shore, and only its clusters in the view are drawn.
       open.add(from, count);

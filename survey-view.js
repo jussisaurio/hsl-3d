@@ -4,10 +4,12 @@ import { outside, planesIn } from "./domain/hatch.js";
 import { surveyBounds, surveyClusterIndices as vertices } from "./survey-bounds.js";
 export { surveyClusterIndices, surveyBounds } from "./survey-bounds.js";
 
-const view = new Frustum(), planes = view.planes.slice(),
-  projection = new Matrix4(), inverse = new Matrix4(),
-  worldMatrix = new Matrix4(), clip = new Matrix4();
-let valid = false;
+const planes = [], projection = new Matrix4(), inverse = new Matrix4(),
+  cameraClip = new Matrix4(), clip = new Matrix4();
+// The same tile appears in separate groups of draws (walls, roofs, trees).
+// Bound the cache and keep no references to cameras or streamed objects.
+const views = Array.from({ length: 8 }, () => ({ world: new Matrix4(), view: new Frustum() }));
+let view, usedViews = 0, replaceView = 0;
 // What houses hide from the eye, one number for each cluster, only while the
 // main picture is drawn. See presentation/behind-houses.js.
 export const veil = { table: null, camera: null, planes: null };
@@ -30,22 +32,31 @@ export function farthestSquared(boxes, i, eye) {
 }
 const away = (boxes, i, reach) => nearestSquared(boxes, i, eye) > reach * reach;
 const open = (boxes, i) => !(covered && covered[cover + i / 6]) && !(hatch && outside(hatch, boxes, i)) && inView(boxes, i) && !(reaches && away(boxes, i, reaches[i / 6]));
-// Consecutive municipal sheets share a world transform. Compare the
-// values, since reflections and successive frames reuse camera objects.
+// Compare matrix values: both the eye and the tiles can move in place.
 function prepareView(camera, world) {
-  if (valid && projection.equals(camera.projectionMatrix) &&
-      inverse.equals(camera.matrixWorldInverse) && worldMatrix.equals(world)) return;
-  projection.copy(camera.projectionMatrix);
-  inverse.copy(camera.matrixWorldInverse);
-  worldMatrix.copy(world);
-  clip.multiplyMatrices(projection, inverse);
-  view.setFromProjectionMatrix(clip.multiply(world));
+  if (!usedViews || !projection.equals(camera.projectionMatrix) ||
+      !inverse.equals(camera.matrixWorldInverse)) {
+    projection.copy(camera.projectionMatrix);
+    inverse.copy(camera.matrixWorldInverse);
+    cameraClip.multiplyMatrices(projection, inverse);
+    usedViews = replaceView = 0;
+  }
+  for (let i = 0; i < usedViews; i++) {
+    if (views[i].world.equals(world)) {
+      view = views[i].view;
+      return;
+    }
+  }
+  const next = views[replaceView];
+  replaceView = (replaceView + 1) % views.length;
+  if (usedViews < views.length) usedViews++;
+  next.world.copy(world);
+  view = next.view.setFromProjectionMatrix(clip.multiplyMatrices(cameraClip, world));
   for (const p of view.planes) {
     p.xCorner = p.normal.x > 0 ? 3 : 0;
     p.yCorner = p.normal.y > 0 ? 4 : 1;
     p.zCorner = p.normal.z > 0 ? 5 : 2;
   }
-  valid = true;
 }
 // Test each plane's furthest corner directly in the packed worker buffer.
 // Keep the same outward padding and boundary convention as Frustum.intersectsBox.

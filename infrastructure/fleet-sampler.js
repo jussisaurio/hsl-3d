@@ -45,7 +45,7 @@ export function createFleetSampler(observe, register = streetRegister) {
     // alone are looked at then, for one may stand somewhere else than before. A
     // vehicle that the index does not have asks for the whole city.
     const { reported } = frame;
-    let told = !!reported;
+    let told = !!distance && !!reported;
     if (told) for (const stream of reported) if (!indexed.has(stream)) { told = false; break; }
     const local = nearby.begin(
       streams,
@@ -63,7 +63,9 @@ export function createFleetSampler(observe, register = streetRegister) {
       if (pose) nearby.add(stream, pose);
       else expired.add(stream.pose);
     }
-    if (!local) indexed.clear();
+    // A whole-city view invalidates the local disk. Only live local views
+    // can reuse its membership when a new batch arrives.
+    if (!local && indexed.size) indexed.clear();
     let active = 0,
       fresh = 0,
       drawn = 0;
@@ -79,8 +81,10 @@ export function createFleetSampler(observe, register = streetRegister) {
       }
       if (!local) {
         vehicles[active++] = pose;
-        indexed.add(stream);
-        if (distance && !nearby.add(stream, pose)) continue;
+        if (distance) {
+          if (frame.online) indexed.add(stream);
+          if (!nearby.add(stream, pose)) continue;
+        }
       }
       if (currentReport(frame, pose)) actors[fresh++] = pose;
       // Frustum rejection affects drawing only. A less frequent idle

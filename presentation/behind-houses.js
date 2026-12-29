@@ -76,7 +76,7 @@ export async function startHiding() {
     tables = [data, ...tables];
     if (tables.length > kept) {
       // Whoever turns back needs the near ones again, however long ago they were of use.
-      const { x, z } = later(0, corner), far = (t) => Math.hypot(t.x - x, t.z - z), last = tables.reduce((a, b) => far(b) > far(a) ? b : a);
+      const { x, z } = later(0, corner), far = (t) => (t.x - x) ** 2 + (t.z - z) ** 2, last = tables.reduce((a, b) => far(b) > far(a) ? b : a);
       tables.splice(tables.indexOf(last), 1);
       back = last.slopes;
     }
@@ -169,15 +169,18 @@ function restart() {
 // here. The answer should also hold as long as possible after that. `corner` is that place.
 const ahead = new Vector3(), beyond = new Vector3();
 // An answer from before something came does not say what hides that.
-const known = ({ x, z, top, hidden }, at, within) => hidden.length >= room && Math.hypot(at.x - x, at.z - z) <= within && top >= at.y && top < at.y + 3 * above;
+const known = ({ x, z, top, hidden }, at, within) => hidden.length >= room && (at.x - x) ** 2 + (at.z - z) ** 2 <= within * within && top >= at.y && top < at.y + 3 * above;
 function unknownAhead(eye) {
-  const covered = (at, within = 0.9 * reach) => tables.some((t) => known(t, at, within));
+  function covered(at, within = 0.9 * reach) {
+    for (let i = 0; i < tables.length; i++) if (known(tables[i], at, within)) return true;
+    return false;
+  }
   for (let ms = took; ms <= took + 400; ms += 8) {
     if (covered(later(ms, ahead))) continue;
     corner.copy(ahead);
     for (let more = ms + 4; more < ms + 400; more += 4) {
       later(more, beyond);
-      if (Math.hypot(beyond.x - ahead.x, beyond.z - ahead.z) > 0.8 * reach) break;
+      if ((beyond.x - ahead.x) ** 2 + (beyond.z - ahead.z) ** 2 > (0.8 * reach) ** 2) break;
       corner.set(beyond.x, Math.max(corner.y, beyond.y), beyond.z);
     }
     return true;
@@ -219,7 +222,7 @@ function sendOff(camera) {
   view.setFromProjectionMatrix(clip.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse), camera.coordinateSystem, camera.reversedDepth);
   for (const mesh of unsent) if (mesh.visible && (mesh.intersectsFrustum?.(view) ?? view.intersectsObject(mesh))) sending.push(mesh);
 }
-const fits = ({ x, top, z }, eye) => Math.hypot(eye.x - x, eye.z - z) <= reach && eye.y <= top;
+const fits = ({ x, top, z }, eye) => (eye.x - x) ** 2 + (eye.z - z) ** 2 <= reach * reach && eye.y <= top;
 // The newest that knows everything, or else the newest.
 function answerFor(eye) {
   let found;
