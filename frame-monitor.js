@@ -10,6 +10,8 @@ export function frameMonitor(renderer) {
     : null;
   const gl = renderer.getContext();
   const timer = gl.getExtension("EXT_disjoint_timer_query_webgl2");
+  let encoding;
+  const card = !timer && gl.clock?.(true, () => encoding);
   const pending = [],
     free = [];
   const button = document.createElement("button");
@@ -89,6 +91,16 @@ export function frameMonitor(renderer) {
     setTimeout(() => URL.revokeObjectURL(a.href), 10000);
   };
   function poll() {
+    if (card) {
+      // A frame may have multiple submits. Attribute each to its original
+      // ring slot and leave missing or unsupported measurements blank.
+      for (const { frame, ms } of gl.cardTimes()) {
+        if (frame == null || frame >= n || n - frame >= count || !(ms > 0)) continue;
+        const slot = frame % count * stride + column.gpu;
+        ring[slot] = (ring[slot] || 0) + ms;
+      }
+      return;
+    }
     if (!pending.length) return;
     const disjoint = gl.getParameter(timer.GPU_DISJOINT_EXT);
     while (pending.length) {
@@ -116,7 +128,7 @@ export function frameMonitor(renderer) {
       ring[index + column.targetFPS] = targetRate;
       ring[index + column.callbackDelay] = start - now;
       ring[index + column.gesture] = now - lastEvent < 140 ? kind : gesture.idle;
-      if (timer) poll();
+      if (timer || card) poll();
     },
     mark(field) {
       const time = performance.now();
@@ -124,6 +136,7 @@ export function frameMonitor(renderer) {
       stamp = time;
     },
     gpu() {
+      if (card) encoding = n;
       if (timer && pending.length < 6 && !gl.isContextLost()) {
         measuring = free.pop() || { q: gl.createQuery() };
         measuring.frame = n;
@@ -131,6 +144,7 @@ export function frameMonitor(renderer) {
       }
     },
     finish(regional, distance, x, z, rideFrame = 0) {
+      encoding = undefined;
       ring[index + column.rideFrame] = rideFrame;
       ring[index + column.focusX] = x;
       ring[index + column.focusZ] = z;

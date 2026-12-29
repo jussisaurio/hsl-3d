@@ -330,6 +330,20 @@ try {
     // Include samples below the top-16 cutoff. Splitting a hot function can
     // redistribute attributed bytes without reducing total allocation.
     const allocations = flatten(heap.head);
+    if (process.argv.includes("--callers")) {
+      // Attribute engine and Three.js allocations to the application call site.
+      const byCaller = new Map();
+      function attribute({ callFrame: f, selfSize, children }, owner) {
+        const path = f.url.split("?")[0];
+        if (path && !path.includes("/node_modules/") && !path.includes("/deps/"))
+          owner = path.split("/").pop() + ":" + (f.lineNumber + 1) + " " + f.functionName;
+        if (selfSize) byCaller.set(owner, (byCaller.get(owner) ?? 0) + selfSize);
+        for (const child of children) attribute(child, owner);
+      }
+      attribute(heap.head, "unattributed");
+      console.table([...byCaller].sort((a, b) => b[1] - a[1]).slice(0, 30)
+        .map(([caller, bytes]) => ({ caller, bytesPerTick: Math.round(bytes / 1200) })));
+    }
     const sampledBytes = allocations.reduce(
       (sum, node) => sum + node.selfSize,
       0,

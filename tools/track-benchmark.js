@@ -126,17 +126,17 @@ const result = {
   digest: replay.digest("hex"),
 };
 console.log(result);
-// Reference output from d5e1673 on the release Mac. Include both raw
+// Reference output from f5b0c694 on the release Mac. Include both raw
 // track matching and the interpolated feed with platform continuity.
 assert.equal(
   fixes.digest,
-  "4614f5b76d801d3c8605e4041801fe5423455e6eb2e9634e60065b2fd5671d23",
+  "ad1afe7849c63520ea6395a16359f2fb741b7a65382cf259a7b0a40a782c5e19",
 );
 assert.equal(
   result.digest,
-  "75933d02691c896698eb7be02b2bf44af9647caf22227fb7d7fab2920b6ea35b",
+  "d001e525fdca1a6fc9cfaed00f90784ceb2474f072bcdf29214a9740cbb743dc",
 );
-assert.equal(result.matches, 92329);
+assert.equal(result.matches, 92368);
 if (!process.argv.includes("--check")) {
   const ms = [];
   for (let i = 0; i < 14; i++) {

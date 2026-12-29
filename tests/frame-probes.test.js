@@ -219,6 +219,29 @@ test("frame lab reads by name through wrap and resolves delayed GPU samples to t
     assert.throws(() => sampleFrame(0));
     assert.equal(sampleFrame(capacity).timestamp, 100 + capacity * 32);
     assert.throws(() => sampleFrame(capacity + 1));
+
+    let tag;
+    const times = [];
+    const webgpu = frameMonitor({
+      getContext: () => ({
+        getExtension: () => null,
+        clock: (_, frame) => { tag = frame; return true; },
+        cardTimes: () => times.splice(0),
+      }),
+      info: { memory: {} }, domElement: { width: 720 },
+    });
+    webgpu.begin(100);
+    webgpu.gpu();
+    const frame = tag();
+    webgpu.finish(false, 80, 0, 0);
+    assert.equal(tag(), undefined);
+    webgpu.begin(117);
+    webgpu.finish(true, 4000, 0, 0);
+    times.push({ frame, ms: 1.25 }, { frame, ms: 3 }, { ms: 10 });
+    webgpu.begin(134);
+    webgpu.finish(false, 80, 0, 0);
+    assert.equal(window.lab().sampleFrame(0).gpu, 4.25);
+    assert(Number.isNaN(window.lab().sampleFrame(1).gpu));
   } finally {
     delete globalThis.window;
     delete globalThis.document;
