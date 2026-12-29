@@ -137,3 +137,25 @@ test("light on the ground in large cells keeps its strength with far fewer trian
   assert(wide.index.length < 0.6 * fine.index.length);
   assert(Math.abs(sum(wide, 49) / sum(fine, 12.25) - 1) < 0.01);
 });
+
+test("growing a batch preserves all vertex streams, detail ranges and local indices", () => {
+  const b = batch(), shape = {
+    points: Float32Array.from([1, 2, 3, 0, 1, 0, .5, .25, 2, 4, .25, .75]),
+    corners: [0, 0, 0],
+  };
+  for (let i = 0; i < 250; i++) {
+    if (i === 50) b.small();
+    if (i === 100) b.detail();
+    b.stamp(shape, i, 0, 0, { glow: .5, spin: 1, bob: -1 });
+  }
+  const made = b.done();
+  assert.equal(made.large, 150);
+  assert.equal(made.coarse, 300);
+  assert.equal(made.index.length, 750);
+  for (let i = 0; i < 250; i++) {
+    for (const [field, values] of Object.entries({
+      position: [1 + i, 2, 3], facing: [0, 126, 0, 63], pigment: [127, 63, 255, 4],
+      st: [.25, .75], motion: [127, -127], index: [i, i, i],
+    })) assert.deepEqual([...made[field].subarray(i * values.length, (i + 1) * values.length)], values);
+  }
+});

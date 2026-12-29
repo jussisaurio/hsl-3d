@@ -1,3 +1,4 @@
+import { geometryStream } from "./geometry-stream.js";
 import { sketch } from "./street-kit-models.js";
 import { skeleton, trunkAt } from "../branchwork.js";
 import { hut, goods } from "../domain/christmas-square.js";
@@ -15,7 +16,8 @@ export function random(seed) {
 
 // Everything of one site ends up in one mesh and one cloud of bulbs.
 export function batch() {
-  const position = [], facing = [], pigment = [], st = [], motion = [], index = [];
+  const position = geometryStream(Float32Array), facing = geometryStream(Int8Array), pigment = geometryStream(Uint8Array);
+  const st = geometryStream(Float32Array), motion = geometryStream(Int8Array), index = geometryStream(Uint32Array);
   const at = [], glass = [];
   let fine = 0, large;
   return {
@@ -23,16 +25,27 @@ export function batch() {
     // with the carousel and `bob` is the phase of a rising horse.
     stamp({ points, corners }, x, y, z, { yaw = 0, scale = 1, glow = 0, spin = 0, bob = 0 } = {}) {
       const c = cos(yaw), s = sin(yaw), first = position.length / 3;
-      for (let k = 0; k < points.length; k += 12) {
+      const count = points.length / 12, xyz = position.append(count * 3);
+      const normals = facing.append(count * 4), rgba = pigment.append(count * 4);
+      const uv = st.append(count * 2), moving = motion.append(count * 2);
+      for (let k = 0, i = first; k < points.length; k += 12, i++) {
         const a = points[k] * scale, b = points[k + 2] * scale, nx = points[k + 3], nz = points[k + 5];
-        position.push(x + a * c - b * s, y + points[k + 1] * scale, z + a * s + b * c);
-        facing.push(126 * (nx * c - nz * s), 126 * points[k + 4], 126 * (nx * s + nz * c), 126 * glow);
-        for (let e = 6; e < 9; e++) pigment.push(max(0, min(255, 255 * points[k + e])));
-        pigment.push(points[k + 9]);
-        st.push(points[k + 10], points[k + 11]);
-        motion.push(127 * spin, 127 * bob);
+        xyz[3 * i] = x + a * c - b * s;
+        xyz[3 * i + 1] = y + points[k + 1] * scale;
+        xyz[3 * i + 2] = z + a * s + b * c;
+        normals[4 * i] = 126 * (nx * c - nz * s);
+        normals[4 * i + 1] = 126 * points[k + 4];
+        normals[4 * i + 2] = 126 * (nx * s + nz * c);
+        normals[4 * i + 3] = 126 * glow;
+        for (let e = 0; e < 3; e++) rgba[4 * i + e] = max(0, min(255, 255 * points[k + 6 + e]));
+        rgba[4 * i + 3] = points[k + 9];
+        uv[2 * i] = points[k + 10];
+        uv[2 * i + 1] = points[k + 11];
+        moving[2 * i] = 127 * spin;
+        moving[2 * i + 1] = 127 * bob;
       }
-      for (const i of corners) index.push(first + i);
+      const offset = index.length, into = index.append(corners.length);
+      for (let i = 0; i < corners.length; i++) into[offset + i] = first + corners[i];
     },
     // Position, diameter in metres, colour, and how it flickers.
     bulb(x, y, z, size = 0.045, tint = warm, spin = 0, flame = 0, haze = 0) {
@@ -45,8 +58,8 @@ export function batch() {
     // What is stamped before this is large enough to be seen from high above.
     small() { large = index.length; },
     done: () => ({
-      position: new Float32Array(position), facing: new Int8Array(facing), pigment: new Uint8Array(pigment),
-      st: new Float32Array(st), motion: new Int8Array(motion), index: new Uint32Array(index), coarse: fine || index.length, large: large ?? index.length,
+      position: position.finish(), facing: facing.finish(), pigment: pigment.finish(),
+      st: st.finish(), motion: motion.finish(), index: index.finish(), coarse: fine || index.length, large: large ?? index.length,
       bulbs: new Float32Array(at), glass: new Uint8Array(glass),
     }),
   };

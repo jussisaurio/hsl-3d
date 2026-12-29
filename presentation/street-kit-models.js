@@ -1,3 +1,4 @@
+import { geometryStream } from "./geometry-stream.js";
 import { kit } from "../domain/street-kit.js";
 import { surface } from "./kit-surfaces.js";
 import { yardMakers } from "./yard-models.js";
@@ -6,7 +7,7 @@ export { surface };
 // Templates in local metres: +X follows the kerb, +Z points away from it.
 // Rows hold position, normal, colour, role and texture coordinates.
 export function sketch() {
-  const points = [], corners = [];
+  const points = geometryStream(Float32Array), corners = [];
   const m = {
     tint: [0.2, 0.2, 0.2],
     role: surface.paint,
@@ -16,9 +17,16 @@ export function sketch() {
       return m;
     },
     vertex(p, n, u = 0, v = 0, shade = 1) {
-      const [r, g, b] = m.tint;
-      points.push(p[0], p[1], p[2], n[0], n[1], n[2], r * shade, g * shade, b * shade, m.role, u, v);
-      return points.length / 12 - 1;
+      const at = points.length, data = points.append(12);
+      for (let i = 0; i < 3; i++) {
+        data[at + i] = p[i];
+        data[at + 3 + i] = n[i];
+        data[at + 6 + i] = m.tint[i] * shade;
+      }
+      data[at + 9] = m.role;
+      data[at + 10] = u;
+      data[at + 11] = v;
+      return at / 12;
     },
     quad(a, b, c, d, n, shade = 1) {
       const i = m.vertex(a, n, 0, 0, shade);
@@ -99,7 +107,7 @@ export function sketch() {
       });
     },
     done() {
-      return { points: new Float32Array(points), corners: new Uint16Array(corners), count: points.length / 12 };
+      return { points: points.finish(), corners: new Uint16Array(corners), count: points.length / 12 };
     },
   };
   return m;
