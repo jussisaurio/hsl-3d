@@ -84,7 +84,7 @@ async function look(name) {
   const heap = await cdp.send("HeapProfiler.stopSampling");
   const allocated = byFile([heap.profile.head], (n) => n.selfSize / 1024 / frames);
   const hot = [];
-  const walk = (n, owner) => { const own = n.callFrame.url && !/deps\/|node_modules|scene-probe/.test(n.callFrame.url) ? path(n.callFrame.url) + " " + n.callFrame.functionName : owner;
+  const walk = (n, owner) => { const own = n.callFrame.url && !/deps\/|node_modules|scene-probe/.test(n.callFrame.url) ? path(n.callFrame.url) + ":" + (n.callFrame.lineNumber + 1) + " " + n.callFrame.functionName : owner;
     if (n.selfSize) hot.push([own + (own?.endsWith(n.callFrame.functionName) ? "" : " > " + n.callFrame.functionName), n.selfSize / 1024 / frames]); n.children.forEach((c) => walk(c, own)); };
   walk(heap.profile.head);
   const scene = await page.evaluate(() => __cost.measure(__cost.app));
@@ -130,6 +130,8 @@ console.log("unseen: triangles of draws that changed no pixel. same: uploads tha
 for (const name of chosen) {
   const view = results[name];
   if (view.failed) { console.log("\n" + name, "FAILED", view.failed); process.exitCode = 1; continue; }
+  if (!view.occlusion) console.log("Occlusion queries unavailable. The unseen column is unmeasured.");
+  if (view.errors.length) process.exitCode = 1;
   const sums = table(view);
   console.log("\n" + line([name, ...columns]));
   for (const [system, r] of Object.entries(sums)) if (columns.some((c) => r[c] >= 0.05)) console.log(line([system, ...columns.map((c) => show(r[c]))]));

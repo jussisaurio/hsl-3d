@@ -155,14 +155,16 @@ export async function measure({ renderer, scene, camera, sun, frames = 24 }) {
   };
   const reset = () => { for (const r of rows.values()) for (const key in r) if (typeof r[key] === "number") r[key] = 0; passes = {}; };
   // One whole frame, with the sun's view redrawn and the main pass queried.
+  // The WebGPU adapter reports draws but has no WebGL occlusion queries.
+  const occlusion = typeof context.createQuery === "function";
   let whole;
   for (let i = 0; i < 12; i++) {
-    stir(); await frame(); reset(); queries = []; sun?.(); await frame();
+    stir(); await frame(); reset(); queries = occlusion ? [] : null; sun?.(); await frame();
     const total = [...rows.values()].reduce((sum, r) => sum + r.main, 0);
     if (!whole || total > whole.total) {
       whole?.queries.forEach(([q]) => context.deleteQuery(q));
-      whole = { total, queries, passes, rows: new Map([...rows].map(([k, v]) => [k, { ...v }])), map: rows };
-    } else queries.forEach(([q]) => context.deleteQuery(q));
+      whole = { total, queries: queries ?? [], passes, rows: new Map([...rows].map(([k, v]) => [k, { ...v }])), map: rows };
+    } else queries?.forEach(([q]) => context.deleteQuery(q));
     queries = null;
   }
   queries = null;
@@ -227,7 +229,7 @@ export async function measure({ renderer, scene, camera, sun, frames = 24 }) {
   const names = new Map();
   scene.traverse((o) => { for (const m of [o.material].flat().filter(Boolean)) { const p = renderer.properties.get(m).currentProgram; if (p) names.set(p.id, sources.get(o)?.[0]); } });
   for (const p of programs) if (!used.has(p.id)) idle.push(names.get(p.id) ?? "?");
-  return { objects, memory, total, passes: whole.passes, programs: { count: programs.length, idle },
+  return { objects, memory, total, occlusion, passes: whole.passes, programs: { count: programs.length, idle },
     uploads: [...sent].map(([array, u]) => ({ ...u, bytes: u.bytes / frames, same: u.same / frames, times: u.times / frames, owners: [...(owners.get(array) ?? [])].slice(0, 8).map(ref) })) };
 }
 // Give the CPU and allocation profiles a known number of frames.
