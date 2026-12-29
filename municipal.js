@@ -160,7 +160,7 @@ function wallsAbove(mesh, { index, boxes }) {
   geometry.setDrawRange(0, index.length);
   for (const name in attributes) geometry.setAttribute(name, attributes[name]);
   Object.assign(geometry, { boundingBox, boundingSphere });
-  claimSurvey(geometry);
+  claimSurvey(geometry, undefined, boxes);
   mesh.geometry.addEventListener("dispose", () => geometry.dispose());
   const few = new T.Mesh(geometry, mesh.material);
   few.name = "walls from above";
@@ -199,7 +199,7 @@ export function mountMunicipal(entry, data, map) {
         new T.Vector3(...max),
       );
       geo.boundingSphere = new T.Sphere(new T.Vector3(...center), radius);
-      claimSurvey(geo, entry.key);
+      claimSurvey(geo, entry.key, boxes);
       const mat = surveyMaterial({
         daylight,
         ...lampUniforms, ...sunUniforms,

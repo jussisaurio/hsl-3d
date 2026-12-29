@@ -1,6 +1,7 @@
 import { localHour } from "./helsinki-time.js";
 import { invalidateSun } from "./sunlight.js";
 import * as T from "three";
+import { surveyClusterIndices } from "./survey-bounds.js";
 import { clearings } from "./domain/monuments.js";
 import { cardOnly } from "./presentation/card-only.js";
 
@@ -52,32 +53,44 @@ function reachOver({ boundingBox: { min, max } }, { survey, clearing }) {
 }
 function give(geometry, site) {
   const state = surveys.get(geometry);
-  clear(geometry, site);
+  clear(geometry, site, state.boxes);
   state.coming.delete(placeOf(site));
   if (state.coming.size) return;
   surveys.delete(geometry);
   state.release();
 }
-function clear(geometry, { survey, clearing }) {
+function clear(geometry, { survey, clearing }, boxes) {
   const reach = reachOver(geometry, { survey, clearing });
   if (!reach) return;
   const { array } = geometry.index, points = geometry.attributes.position.array;
   const c = Math.cos(survey.yaw), s = Math.sin(survey.yaw), p = new Float64Array(9);
   let cut = false;
-  for (let i = 0; i < array.length; i += 3) {
-    const first = array[i] * 3;
-    if (Math.hypot(points[first] - survey.x, points[first + 2] - survey.z) > reach) continue;
-    for (let k = 0; k < 3; k++) {
-      const o = array[i + k] * 3, x = points[o] - survey.x, z = points[o + 2] - survey.z;
-      p[k * 3] = c * x - s * z;
-      p[k * 3 + 1] = points[o + 1];
-      p[k * 3 + 2] = s * x + c * z;
-    }
-    if (clearing.some(([west, east, north, south, roof]) =>
-      Math.min(p[0], p[3], p[6]) > west && Math.max(p[0], p[3], p[6]) < east &&
-      Math.min(p[2], p[5], p[8]) > north && Math.max(p[2], p[5], p[8]) < south && !(roof && !upright(p)))) {
-      array[i + 1] = array[i + 2] = array[i];
-      cut = true;
+  // The drawing already has padded bounds for groups of 32 triangles. A
+  // clearing only collapses triangles onto one of their own corners, so those
+  // bounds stay conservative when the next landmark arrives on the same sheet.
+  const west = survey.x - reach, east = survey.x + reach, north = survey.z - reach, south = survey.z + reach;
+  for (let start = 0, box = 0; start < array.length; start += surveyClusterIndices, box += 6) {
+    if (boxes && (boxes[box] > east || boxes[box + 3] < west || boxes[box + 2] > south || boxes[box + 5] < north)) continue;
+    const end = Math.min(start + surveyClusterIndices, array.length);
+    for (let i = start; i < end; i += 3) {
+      const first = array[i] * 3;
+      if (points[first] < west || points[first] > east || points[first + 2] < north || points[first + 2] > south) continue;
+      for (let k = 0; k < 3; k++) {
+        const o = array[i + k] * 3, x = points[o] - survey.x, z = points[o + 2] - survey.z;
+        p[k * 3] = c * x - s * z;
+        p[k * 3 + 1] = points[o + 1];
+        p[k * 3 + 2] = s * x + c * z;
+      }
+      const left = Math.min(p[0], p[3], p[6]), right = Math.max(p[0], p[3], p[6]);
+      const top = Math.min(p[2], p[5], p[8]), bottom = Math.max(p[2], p[5], p[8]);
+      for (let j = 0; j < clearing.length; j++) {
+        const r = clearing[j];
+        if (left > r[0] && right < r[1] && top > r[2] && bottom < r[3] && (!r[4] || upright(p))) {
+          array[i + 1] = array[i + 2] = array[i];
+          cut = true;
+          break;
+        }
+      }
     }
   }
   if (cut) geometry.index.needsUpdate = true;
@@ -87,10 +100,10 @@ function upright(p) {
   const x = uy * vz - uz * vy, y = uz * vx - ux * vz, z = ux * vy - uy * vx;
   return Math.abs(y) < 0.3 * Math.hypot(x, y, z);
 }
-export function claimSurvey(geometry, key) {
+export function claimSurvey(geometry, key, boxes) {
   const coming = new Set(clearings.filter((site) => reachOver(geometry, site)).map(placeOf));
   const release = cardOnly(geometry, true);
-  if (coming.size) surveys.set(geometry, { coming, release });
+  if (coming.size) surveys.set(geometry, { coming, release, boxes });
   else release();
   if (key) wanted.set(key, (wanted.get(key) ?? 0) + 1);
   geometry.addEventListener("dispose", () => {

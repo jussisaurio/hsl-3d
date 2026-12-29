@@ -309,3 +309,30 @@ test("a landmark whose file did not arrive is asked for again, and holds up noth
     }
   }, (path) => broken && path === "/monuments/9326-4742-1.bin" ? new Response("", { status: 503 }) : new Response(readFileSync("public" + path)));
 });
+
+test("landmark clearing skips remote clusters and keeps the partial last one, in either loading order", async () => {
+  const { BufferGeometry, BufferAttribute } = await import("three");
+  const { claimSurvey, stand, leave } = await import("../landmarks.js");
+  const { surveyBounds, surveyClusterIndices } = await import("../survey-bounds.js");
+  const site = monuments.find(({ clearing }) => clearing.length === 1 && !clearing[0][4]);
+  const { x, z, yaw } = site.survey, [west, east, north, south] = site.clearing[0];
+  const u = (west + east) / 2, v = (north + south) / 2;
+  const cx = x + Math.cos(yaw) * u + Math.sin(yaw) * v, cz = z - Math.sin(yaw) * u + Math.cos(yaw) * v;
+  const points = [];
+  for (let i = 0; i < surveyClusterIndices; i += 3) points.push(cx + 500, 0, cz, cx + 501, 0, cz, cx + 500, 1, cz);
+  points.push(cx, 0, cz, cx + .01, 0, cz, cx, 1, cz);
+  for (const early of [false, true]) {
+    const geometry = new BufferGeometry();
+    const xyz = Float32Array.from(points), index = Uint16Array.from({ length: xyz.length / 3 }, (_, i) => i);
+    geometry.setAttribute("position", new BufferAttribute(xyz, 3));
+    geometry.setIndex(new BufferAttribute(index, 1));
+    geometry.computeBoundingBox();
+    geometry.computeBoundingSphere();
+    try {
+      if (early) stand([site]);
+      claimSurvey(geometry, undefined, surveyBounds(xyz, 3, index));
+      if (!early) stand([site]);
+      assert.deepEqual([...index], Array.from(index, (_, i) => Math.min(i, surveyClusterIndices)));
+    } finally { geometry.dispose(); leave([site]); }
+  }
+});
