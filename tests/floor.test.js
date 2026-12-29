@@ -84,6 +84,14 @@ test("a slope ends at the edge of a quay", () => {
   }
 });
 
+test("coincident decks and colliding horizontal keys still share only identical corners", () => {
+  const xyz = Float32Array.of(0, 2, 1, 1 / 65536, 2, 0, 2, 2, 0, 0, 3, 1);
+  const part = { xyz, index: Uint16Array.of(0, 1, 2, 3, 1, 2, 0, 1, 2), treads: [0, 9] };
+  const floor = packFloor([part], () => 0);
+  assert.deepEqual(floor.xyz, xyz);
+  assert.deepEqual(floor.corners, part.index);
+});
+
 test("a floor can be laid again and taken away", () => {
   const xyz = Float32Array.of(5e4, 3, 5e4, 5e4 + 4, 3, 5e4, 5e4, 3, 5e4 + 4), part = { xyz, index: Uint16Array.of(0, 1, 2), treads: [0, 3] };
   const high = { ...part, xyz: xyz.map((v, i) => (i % 3 === 1 ? 4 : v)) }, low = () => 0;

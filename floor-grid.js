@@ -12,34 +12,51 @@ export const floorsLaid = () => laid;
 // the same to the last bit, which saves a third to a half.
 export function packFloor(parts, heightAt) {
   const xyz = [], corners = [], known = new Map(), cells = new Map();
-  const corner = ([x, y, z]) => {
-    let row = known.get(x);
-    if (!row) known.set(x, row = new Map());
-    let column = row.get(z);
-    if (!column) row.set(z, column = new Map());
-    if (!column.has(y)) column.set(y, xyz.push(x, y, z) / 3 - 1);
-    return column.get(y);
-  };
+  // A number is enough to find candidates. Compare all three coordinates
+  // exactly, including stacked decks and any collisions of the horizontal key.
+  const next = [];
+  function corner(x, y, z) {
+    const key = x * 65536 + z, first = known.get(key);
+    for (let i = first; i !== undefined; i = next[i]) {
+      const a = i * 3;
+      if (xyz[a] === x && xyz[a + 1] === y && xyz[a + 2] === z) return i;
+    }
+    const i = xyz.length / 3;
+    xyz.push(x, y, z);
+    next.push(first);
+    known.set(key, i);
+    return i;
+  }
   for (const part of parts) if (part?.treads) for (let r = 0; r < part.treads.length; r += 2)
     for (let i = part.treads[r]; i < part.treads[r + 1]; i += 3) {
-      const [a, b, c] = [0, 1, 2].map((k) => { const v = 3 * part.index[i + k]; return part.xyz.subarray(v, v + 3); });
-      if ([a, b, c].every(([x, y, z]) => y < Math.max(0, heightAt(x, z)))) continue;
-      const ux = b[0] - a[0], uz = b[2] - a[2], vx = c[0] - a[0], vz = c[2] - a[2], flat = Math.abs(ux * vz - uz * vx);
-      const uy = b[1] - a[1], vy = c[1] - a[1], area = Math.hypot(uy * vz - uz * vy, flat, ux * vy - uy * vx);
+      // Read the three vertices in place. The shoreline alone has over 100,000 corners.
+      const { xyz: v, index } = part, a = 3 * index[i], b = 3 * index[i + 1], c = 3 * index[i + 2];
+      const ax = v[a], ay = v[a + 1], az = v[a + 2], bx = v[b], by = v[b + 1], bz = v[b + 2], cx = v[c], cy = v[c + 1], cz = v[c + 2];
+      if (ay < Math.max(0, heightAt(ax, az)) && by < Math.max(0, heightAt(bx, bz)) && cy < Math.max(0, heightAt(cx, cz))) continue;
+      const ux = bx - ax, uz = bz - az, vx = cx - ax, vz = cz - az, flat = Math.abs(ux * vz - uz * vx);
+      const uy = by - ay, vy = cy - ay, area = Math.hypot(uy * vz - uz * vy, flat, ux * vy - uy * vx);
       // Nobody stands on a face steeper than 60 degrees, or on a sliver.
       if (flat < 1e-4 || flat < 0.5 * area) continue;
       const n = corners.length / 3;
-      corners.push(corner(a), corner(b), corner(c));
-      const [w, e, s, t] = [Math.min(a[0], b[0], c[0]), Math.max(a[0], b[0], c[0]), Math.min(a[2], b[2], c[2]), Math.max(a[2], b[2], c[2])].map((v) => Math.floor(v / cell));
+      corners.push(corner(ax, ay, az), corner(bx, by, bz), corner(cx, cy, cz));
+      const w = Math.floor(Math.min(ax, bx, cx) / cell), e = Math.floor(Math.max(ax, bx, cx) / cell);
+      const s = Math.floor(Math.min(az, bz, cz) / cell), t = Math.floor(Math.max(az, bz, cz) / cell);
       for (let p = w; p <= e; p++) for (let q = s; q <= t; q++) {
         const list = cells.get(key(p, q));
         if (list) list.push(n); else cells.set(key(p, q), [n]);
       }
     }
   const keys = Float64Array.from(cells.keys()), starts = new Uint32Array(keys.length + 1);
-  [...cells.values()].forEach((list, i) => { starts[i + 1] = starts[i] + list.length; });
+  let i = 0;
+  for (const rows of cells.values()) {
+    starts[i + 1] = starts[i] + rows.length;
+    i++;
+  }
   const smallest = (most) => (most <= 65536 ? Uint16Array : Uint32Array);
-  return { xyz: Float32Array.from(xyz), corners: smallest(xyz.length / 3).from(corners), keys, starts, list: smallest(corners.length / 3).from([...cells.values()].flat()) };
+  const list = new (smallest(corners.length / 3))(starts[i]);
+  i = 0;
+  for (const rows of cells.values()) list.set(rows, starts[i++]);
+  return { xyz: Float32Array.from(xyz), corners: smallest(xyz.length / 3).from(corners), keys, starts, list };
 }
 
 // `name` replaces an earlier floor of the same owner, and no floor takes it away.

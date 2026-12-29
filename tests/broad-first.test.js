@@ -13,6 +13,17 @@ for (const [i, w] of strips.entries()) {
 }
 const sorted = Uint16Array.from(index), ends = broadFirst(Float32Array.from(position), sorted);
 
+test("the band includes its exact lower edge and rejects the next narrower strip", () => {
+  for (const [k, width] of widths.entries()) for (const step of [-Number.EPSILON, 0, Number.EPSILON]) {
+    const height = .9 * width + step;
+    // The base is exactly two units long and the apex stands above its middle.
+    const points = [0, 0, 0, 2, 0, 0, 1, height, 0];
+    const ends = broadFirst(points, Uint32Array.of(0, 1, 2, 0, 0, 0));
+    assert.equal(ends[k], step < 0 ? 0 : 3);
+    assert.equal(ends.at(-1), 6);
+  }
+});
+
 test("wide surfaces come first and nothing is lost or turned round", () => {
   const list = (from) => Array.from({ length: from.length / 3 }, (_, i) => [...from.slice(3 * i, 3 * i + 3)].join());
   assert.deepEqual(list(sorted).sort(), list(index).sort());
