@@ -14,25 +14,34 @@ export function createRide() {
 }
 
 // The way ahead as reported: where it is now, then the next fixes.
-const ahead = [];
-function outlook(v, x, z, angle) {
+// Shared scratch for one synchronous ride() call. Most frames just follow
+// an established track. Read future fixes only at a fork or a new match.
+const ahead = Array.from({ length: 8 }, () => [0, 0]);
+let aheadCount = 0, aheadDistance = 0;
+function outlook(v, raw) {
+  if (aheadCount) return;
+  const { x, z, angle } = raw;
   let n = 0;
-  const put = (a, b) => { (ahead[n] ??= [0, 0])[0] = a; ahead[n++][1] = b; };
+  aheadDistance = 0;
+  const put = (a, b) => { ahead[n][0] = a; ahead[n++][1] = b; };
   put(x, z);
   const { points = [], cursor = 0 } = v;
   for (let i = cursor + 1; i < points.length && n < 7 && points[i].time - points[cursor].time < 25; i++) {
     const [a, b] = ahead[n - 1], d = Math.hypot(points[i].x - a, points[i].z - b);
     if (points[i].line !== points[cursor].line || d > 250) break;
-    if (d > 4) put(points[i].x, points[i].z);
+    if (d > 4) {
+      put(points[i].x, points[i].z);
+      aheadDistance += d;
+    }
   }
   // Beyond the last fix it is thought to go straight on.
   const [a, b] = ahead[n - 1], [c, e] = n > 1 ? ahead[n - 2] : [a - Math.sin(angle * degrees), b + Math.cos(angle * degrees)], d = Math.hypot(a - c, b - e) || 1;
   put(a + (a - c) / d * 40, b + (b - e) / d * 40);
-  ahead.length = n;
+  aheadCount = n;
 }
 function toOutlook(x, z) {
   let best = Infinity;
-  for (let i = 1; i < ahead.length; i++) {
+  for (let i = 1; i < aheadCount; i++) {
     const [a, b] = ahead[i - 1], [c, d] = ahead[i], u = c - a, w = d - b;
     const t = Math.max(0, Math.min(1, ((x - a) * u + (z - b) * w) / (u * u + w * w || 1)));
     best = Math.min(best, (a + u * t - x) ** 2 + (b + w * t - z) ** 2);
@@ -41,10 +50,13 @@ function toOutlook(x, z) {
 }
 
 // The branch after an edge: where tracks part, the one along the reports.
-function onward(rails, e) {
+function onward(rails, e, v, raw) {
   const { outs } = e;
   if (!outs?.length) return rails.across?.(e);
-  if (outs.length === 1 || !ahead.length) return outs[0];
+  if (outs.length === 1) return outs[0];
+  // find() already built the outlook when matching candidate paths.
+  // Only an extension of the existing path may need to build it here.
+  if (!aheadCount) outlook(v, raw);
   let best = Infinity, chosen;
   for (let k = 0; k < outs.length; k++) {
     let cost = k * 0.3, edge = outs[k], from = 0;
@@ -58,14 +70,14 @@ function onward(rails, e) {
   return chosen;
 }
 // `at` counts metres from the start of the first edge of the path.
-function lay(rails, path, at, before, after) {
+function lay(rails, path, at, before, after, v, raw) {
   while (path[0].from > at - before) {
     const back = path[0].edge.reverse, e = back.outs?.[0] ?? rails.across?.(back);
     if (!e) break;
     path.unshift({ edge: e.reverse, from: path[0].from - e.length });
   }
   for (let last = path.at(-1); last.from + last.edge.length < at + after; last = path.at(-1)) {
-    const e = path.length < 200 && onward(rails, last.edge);
+    const e = path.length < 200 && onward(rails, last.edge, v, raw);
     if (!e) break;
     path.push({ edge: e, from: last.from + last.edge.length });
   }
@@ -105,7 +117,7 @@ function closest(path, x, z, at, span, out) {
 const fit = {};
 function misfit(path, at) {
   let sum = 0, weight = 0, way = at;
-  for (let i = 0; i < ahead.length - 1; i++) {
+  for (let i = 0; i < aheadCount - 1; i++) {
     const [x, z] = ahead[i];
     if (i) way += Math.hypot(x - ahead[i - 1][0], z - ahead[i - 1][1]);
     closest(path, x, z, way, 30, fit);
@@ -115,7 +127,7 @@ function misfit(path, at) {
   }
   return sum / weight + (path[0].edge.drawn ? 0 : kind.againstDrawing);
 }
-const long = () => { let d = 0; for (let i = 1; i < ahead.length - 1; i++) d += Math.hypot(ahead[i][0] - ahead[i - 1][0], ahead[i][1] - ahead[i - 1][1]); return Math.min(260, d) + 20; };
+const long = () => Math.min(260, aheadDistance) + 20;
 function choose(rails, x, z, angle, any = 0.64) {
   const { reach } = kind, fx = Math.sin(angle * degrees), fz = -Math.cos(angle * degrees), tried = [];
   let best = Infinity, chosen;
@@ -141,7 +153,8 @@ function choose(rails, x, z, angle, any = 0.64) {
 }
 // The compass of a train at rest can point anywhere for minutes. Where all
 // tracks around it agree, it stands along them.
-function find(rails, raw, prior) {
+function find(rails, v, raw, prior) {
+  outlook(v, raw);
   const found = choose(rails, raw.x, raw.z, raw.angle);
   if (found || !kind.reverses || !(Number.isFinite(raw.speed) && raw.speed >= 0 && raw.speed < 0.6)) return found;
   let axis;
@@ -163,13 +176,13 @@ const now = {}, was = {};
 export function ride(state, rails, v, raw, dt, body, dock) {
   kind = body;
   const { shown } = state, steady = dt >= 0 && dt < 4 && state.live;
-  outlook(v, raw.x, raw.z, raw.angle);
+  aheadCount = 0;
   if (!steady) Object.assign(state, { path: [], gain: 0, look: -Infinity }, Object.assign(shown, offset));
   let changed = false, replaced = false;
   state.look += steady ? dt : Infinity;
   if (state.path.length) {
     const pace = steady && dt ? raw.pace : 0;
-    lay(rails, state.path, state.at, body.behind + 4, body.before + 30);
+    lay(rails, state.path, state.at, body.behind + 4, body.before + 30, v, raw);
     closest(state.path, raw.x, raw.z, state.at, 30, now);
     // The reports are at the end of this step already. Go there from its start.
     if (steady) now.at -= pace * dt;
@@ -185,7 +198,7 @@ export function ride(state, rails, v, raw, dt, body, dock) {
     const strays = crosses || now.d > 2.4 || Math.abs(state.at - now.at) > 25 || state.revision !== rails.revision;
     if (strays && (state.look > 0.5 || agrees < 0) && (raw.pace > 1 || crosses || state.revision !== rails.revision)) {
       state.look = 0;
-      const other = find(rails, raw, shown.angle);
+      const other = find(rails, v, raw, shown.angle);
       lay(rails, state.path, state.at, body.behind + 4, long() + 30);
       const cost = misfit(state.path, now.at);
       const gone = state.revision !== rails.revision && !rails.holds(state.path, state.at);
@@ -200,7 +213,7 @@ export function ride(state, rails, v, raw, dt, body, dock) {
     }
   } else if (state.look > 0.25 || !steady) {
     state.look = 0;
-    const found = find(rails, raw, steady ? shown.angle : undefined);
+    const found = find(rails, v, raw, steady ? shown.angle : undefined);
     if (found) {
       state.path = found.path;
       state.at = found.at;
@@ -212,7 +225,7 @@ export function ride(state, rails, v, raw, dt, body, dock) {
   carried(shown, steady ? dt : 0, was);
   const bends = shown.bends?.slice();
   if (on) {
-    lay(rails, state.path, state.at, body.behind + 4, body.before + 6);
+    lay(rails, state.path, state.at, body.behind + 4, body.before + 6, v, raw);
     body.pose(state.path, state.at, shown);
   } else {
     Object.assign(shown, { x: raw.x, z: raw.z, angle: raw.angle });

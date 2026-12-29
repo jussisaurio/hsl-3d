@@ -14,7 +14,24 @@ import {
 } from "three";
 import { readFileSync, readdirSync } from "node:fs";
 import assert from "node:assert/strict";
-import { surveyBounds, clipSurvey, veil } from "../survey-view.js";
+import { surveyBounds, clipSurvey, veil, nearestSquared, farthestSquared } from "../survey-view.js";
+
+// Interior, face, exterior and degenerate boxes at a nonzero packed offset.
+for (const size of [0, 8]) {
+  const box = new Box3(new Vector3(-2, 1, -6), new Vector3(size, 1 + size, 4));
+  const packed = new Float32Array(12);
+  box.min.toArray(packed, 6);
+  box.max.toArray(packed, 9);
+  for (const eye of [new Vector3(-1, 1, 0), new Vector3(0, 3, 2), new Vector3(20, -8, -9)]) {
+    const corners = [];
+    for (const x of [box.min.x, box.max.x])
+      for (const y of [box.min.y, box.max.y])
+        for (const z of [box.min.z, box.max.z])
+          corners.push(eye.distanceToSquared(new Vector3(x, y, z)));
+    assert.equal(nearestSquared(packed, 6, eye), eye.distanceToSquared(box.clampPoint(eye, new Vector3())));
+    assert.equal(farthestSquared(packed, 6, eye), Math.max(...corners));
+  }
+}
 import { prepareMesh } from "../survey-sheet.js";
 import { fitWalls } from "../wall-height.js";
 import { openWestHall } from "../west-hall.js";

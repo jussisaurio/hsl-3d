@@ -8,7 +8,7 @@ import {reflectGrove} from "./reflected-bank.js";
 import { crownsAfar, pointsFrom, pointsTo } from "./crowns-afar.js";
 import { crownShade } from "./crown-shade.js";
 import { byPlace } from "./presentation/crown-groups.js";
-import { clipCopies, veil } from "./survey-view.js";
+import { clipCopies, farthestSquared, nearestSquared, veil } from "./survey-view.js";
 import * as T from "three";
 import { daylight, season } from "./lighting.js";
 import { sunUniforms, sunlightGLSL } from "./sunlight.js";
@@ -749,14 +749,9 @@ export function vegetation(
   const isBush = (i) => tint[3 * i + 2] >= shrub && tint[3 * i + 2] < shrub + 1;
   // Bushes end at half the distance of trees.
   clipCopies(far, cardGroup, checkSamples, cardRange + 1, false, (k, eye) => {
-    let close = 0, wide = 0;
-    for (const [a, v] of [[0, eye.x], [1, eye.y], [2, eye.z]]) {
-      const low = boxes.cards[6 * k + a] - v, high = v - boxes.cards[6 * k + 3 + a];
-      close += Math.max(low, high, 0) ** 2;
-      wide += Math.max(Math.abs(low), Math.abs(high)) ** 2;
-    }
     const share = boxes.kinds[k] & 1 ? .5 : 1, most = boxes.kinds[k] & 2 ? 1 : .5;
-    return wide > (share * (branchRange - 48)) ** 2 && close < (most * cardRange) ** 2;
+    return nearestSquared(boxes.cards, 6 * k, eye) < (most * cardRange) ** 2 &&
+      farthestSquared(boxes.cards, 6 * k, eye) > (share * (branchRange - 48)) ** 2;
   })(boxes.cards);
   prime?.(far);
   // Vertex rejection still costs every branch vertex on every tree. Use

@@ -49,6 +49,12 @@ test("nothing is written while the view rests, and a small move keeps the step",
   assert.equal(all[0].transforms.version, version);
   place(lamps, 1, all, lens(0, 2, 3, [0, 2, -10]), false);
   assert.deepEqual(counts(all), [1, 0, 0, 0, 0, 0]);
+  assert.equal(all[0].transforms.version, version);
+  assert.deepEqual(all[0].transforms.updateRanges, [{ start: 0, count: lanes }]);
+  lamps[4] = 0.75;
+  place(lamps, 1, all, lens(0, 2, 0, [0, 2, -10]), true);
+  assert.equal(all[0].transforms.version, version + 1);
+  assert.equal(all[0].transforms.array[4], 0.75);
   place(lamps, 1, all, lens(0, 2, 8, [0, 2, -10]), false);
   assert.deepEqual(counts(all), [0, 0, 1, 0, 0, 0]);
 });

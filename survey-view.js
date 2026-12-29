@@ -16,10 +16,19 @@ let covered = null, cover = 0, hatch = null;
 // How far from the eye each cluster still shows, for meshes with thin parts.
 let reaches = null;
 const eye = new Vector3(), pose = new Matrix4();
-const away = (boxes, i, reach) => {
+// Squared distances to the nearest point and farthest corner of a packed
+// cluster box. Keep these scalar: the view can visit thousands per frame.
+export function nearestSquared(boxes, i, eye) {
   const x = Math.max(boxes[i] - eye.x, eye.x - boxes[i + 3], 0), y = Math.max(boxes[i + 1] - eye.y, eye.y - boxes[i + 4], 0), z = Math.max(boxes[i + 2] - eye.z, eye.z - boxes[i + 5], 0);
-  return x * x + y * y + z * z > reach * reach;
-};
+  return x * x + y * y + z * z;
+}
+export function farthestSquared(boxes, i, eye) {
+  const x = Math.max(eye.x - boxes[i], boxes[i + 3] - eye.x);
+  const y = Math.max(eye.y - boxes[i + 1], boxes[i + 4] - eye.y);
+  const z = Math.max(eye.z - boxes[i + 2], boxes[i + 5] - eye.z);
+  return x * x + y * y + z * z;
+}
+const away = (boxes, i, reach) => nearestSquared(boxes, i, eye) > reach * reach;
 const open = (boxes, i) => !(covered && covered[cover + i / 6]) && !(hatch && outside(hatch, boxes, i)) && inView(boxes, i) && !(reaches && away(boxes, i, reaches[i / 6]));
 // Consecutive municipal sheets share a world transform. Compare the
 // values, since reflections and successive frames reuse camera objects.
