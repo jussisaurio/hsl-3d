@@ -1,4 +1,4 @@
-import { kitRow, kitTexels, reachOf } from "./roof-kinds.js";
+import { kitRow, kitTexels, reachOf } from "../roof-kinds.js";
 
 const side = 76;
 

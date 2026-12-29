@@ -45,7 +45,7 @@ import { packGround } from "./domain/ground-runs.js";
 import { sortBlocks } from "./domain/footprints.js";
 import { gardens, pathHalf } from "./garden.js";
 import { catenaryData } from "./catenary.worker.js";
-import { roofLayout } from "./roof-layout.js";
+import { roofLayout } from "./presentation/roof-layout.js";
 import { municipal } from "./municipal.worker.js";
 import { prepareTerrain } from "./terrain-blocks.js";
 import { localHeight } from "./surface.js";

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import * as T from "three";
 import { mountRoofs, trimRoofs, disposeRoofs, kaivokatu } from "../roofs.js";
-import { roofLayout } from "../roof-layout.js";
+import { roofLayout } from "../presentation/roof-layout.js";
 import { readSheet } from "../survey-sheet.js";
 import { wallFrames } from "../wall-frames.js";
 import { roofFrames } from "../roof-frames.js";
