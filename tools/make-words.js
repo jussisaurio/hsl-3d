@@ -5,7 +5,7 @@
 // Otherwise every view of tools/program-tour.js is visited, several at a time, and those
 // that fail once more alone. The records stay in a folder for these shaders, so a second
 // start goes on where the first one stopped. It ends with dist-pages and a new
-// gpu/words-table.json, which belongs into the repository. A failure leaves the old table.
+// gpu/words-table.json and gpu/opening-words.json. A failure leaves both old files.
 import "./in-turn.js";
 import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
@@ -17,6 +17,7 @@ import { buildVersion, versionOf } from "./stage.js";
 
 const { values: { lanes } } = parseArgs({ options: { lanes: { type: "string", default: "4" } } });
 const start = Date.now(), table = "gpu/words-table.json", before = readFileSync(table);
+const opening = "gpu/opening-words.json", previousOpening = readFileSync(opening);
 const say = (text) => console.log(`${((Date.now() - start) / 1000).toFixed(0).padStart(4)} s  ${text}`);
 
 function run(args, limit = 0) {
@@ -49,6 +50,7 @@ try {
   await make();
 } catch (error) {
   writeFileSync(table, before);
+  writeFileSync(opening, previousOpening);
   console.error(`FAILED after ${((Date.now() - start) / 1000).toFixed(0)} s, the old table stays. ${error.message}`);
   process.exit(1);
 }
@@ -86,7 +88,11 @@ async function make() {
     await pages();
     const text = await must("release visited", tour("--built", "dist-pages", "--compile", "--ship"));
     const lacks = text.split("\n").filter((line) => /the table lacks (?!nothing)/.test(line));
-    if (!lacks.length) return say(text.trim().split("\n").slice(-2).join(". "));
+    if (!lacks.length) {
+      say(text.trim().split("\n").slice(-2).join(". "));
+      await must("opening recorded", ["tools/record-opening.js"]);
+      return pages();
+    }
     if (turn === 2) throw Error("The release still lacks programs:\n" + lacks.join("\n"));
   }
 }

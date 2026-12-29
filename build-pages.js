@@ -269,7 +269,10 @@ console.log("The heaviest of them:", weights.slice(0, 10).map(({name, bytes}) =>
 const mark = markOf(await readFile(out + "/index.html", "utf8")), { bytes: words, current, usable } = shippedWords(".", mark);
 if (!usable) throw Error("gpu/wgsl.js has changed since the table was made: node tools/make-words.js");
 // What only dusk needs is a file of its own, which a visit by day does not fetch.
-const [wordsFile, duskFile] = await Promise.all(compressWords(splitWords(JSON.parse(words))).map(async (part, i) => {
+const deliveries = compressWords(splitWords(JSON.parse(words)));
+const openingPrograms = JSON.parse(await readFile("gpu/opening-words.json", "utf8"));
+if (current && openingPrograms.mark === mark) deliveries[0].opening = openingPrograms;
+const [wordsFile, duskFile] = await Promise.all(deliveries.map(async (part, i) => {
   const text = JSON.stringify(part), file = `assets/${i ? "dusk" : "words"}-${hash(text)}.json`;
   await writeFile(out + "/" + file, text);
   console.log(i ? "Shaders of dusk" : "Shaders", gzipSync(text, { level: 9 }).length, "gzip bytes");

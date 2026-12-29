@@ -162,3 +162,16 @@ test("without the file of dusk the worker translates", async () => {
     assert.equal(worker.jobs.length, 1);
   } finally { console.warn = quiet; }
 });
+
+test("the flight goes first, and a phone still queues the full first minute", async () => {
+  const pipelines = { states: [{}], list: [0, 0, 1, 2, 2].map((group, i) => ["k" + i, [], "", 0, group, 3]) };
+  const table = { parts: [], table: {}, pipelines, opening: { phone: ["k1", "k4"], desktop: ["k1", "k3"] } };
+  const plan = async (options) => (await createWords({ table, ...options }).recipes()).map(({ key, group }) => [key, group]);
+  const first = [["k1", 0], ["k4", 0], ["k0", 1]];
+  assert.deepEqual(await plan({ flyover: true, few: true }), first);
+  assert.deepEqual(await plan({ flyover: true }), [["k1", 0], ["k3", 0], ["k0", 1], ["k2", 1], ["k4", 2]]);
+  const normal = [["k0", 0], ["k1", 0]];
+  assert.deepEqual(await plan({ few: true }), normal);
+  assert.deepEqual(await plan({ few: true, flyover: true, plain: true }), normal);
+  assert.deepEqual(await plan({ few: true, flyover: true, table: { ...table, opening: undefined } }), normal);
+});

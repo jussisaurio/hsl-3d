@@ -5,10 +5,16 @@ import { keyOf, readRecipes, readWords } from "./word-table.js";
 // is not in it from a worker. `missing` has the GLSL of those. A page without a table so
 // lists all of its programs, which is how tools/program-tour.js finds them. `rest` fetches
 // what only dusk needs, once somebody asks for a program of dusk. By day nobody does.
-export function createWords({ table, rest, spawn, onMissing = () => {}, plain = false, few = false } = {}) {
+export function createWords({ table, rest, spawn, onMissing = () => {}, plain = false, few = false, flyover = false } = {}) {
   const made = new Map(), waiting = new Map(), missing = new Map();
-  let listed, recipes = [], worker;
-  const reading = Promise.resolve(table).then((data) => { if (data) { listed = readWords(data); recipes = readRecipes(data); } }).catch((error) => console.warn("No table of shaders", error));
+  let listed, recipes = [], worker, opening;
+  const reading = Promise.resolve(table).then((data) => {
+    if (!data) return;
+    listed = readWords(data);
+    recipes = readRecipes(data);
+    const keys = few ? data.opening?.phone : data.opening?.desktop;
+    if (flyover && !plain && keys?.length) opening = new Set(keys);
+  }).catch((error) => console.warn("No table of shaders", error));
   let there, more;
   const second = new Promise((done) => { there = done; });
   const late = (key) => !made.has(key) && !listed?.get(key) && !!listed?.late.has(key);
@@ -64,7 +70,21 @@ export function createWords({ table, rest, spawn, onMissing = () => {}, plain = 
     missing,
     // What context.prepare() takes: every pipeline that the tour has seen drawn in a visit
     // like this one. A slow phone draws with one sample and needs others.
-    recipes: () => reading.then(() => recipes.filter(({ key, use, group }) => use & (plain ? 2 : 1) && !(few && group) && !late(key))),
+    recipes: () => reading.then(() => {
+      const first = [], soon = [], rest = [];
+      for (const row of recipes) {
+        const { key, group, use } = row;
+        if (!(use & (plain ? 2 : 1)) || late(key)) continue;
+        // The title waits for the flight to the station. Queue the rest of the
+        // first minute before optional work, even on a phone. A program first
+        // seen in another view may also be needed by a landmark on approach.
+        if (opening?.has(key)) first.push(group ? { ...row, group: 0 } : row);
+        else if (!group && opening) soon.push({ ...row, group: 1 });
+        else if (!group) first.push(row);
+        else if (!few) rest.push(row);
+      }
+      return first.concat(soon, rest);
+    }),
     // Those of dusk, when somebody has asked for the first of them. A phone builds none ahead.
     lateRecipes: () => second.then(() => few ? [] : recipes.filter(({ key, use }) => use & (plain ? 2 : 1) && listed.late.has(key))),
     // For whoever cannot wait.
@@ -115,7 +135,9 @@ export function slowPhone(page = globalThis) {
 }
 // The release page fetches the table of its own build early, see build-pages.js. Without
 // one, as in development, every program goes through the worker.
+const title = globalThis.document?.body?.classList;
 const city = createWords({
+  flyover: title?.contains("first") && !title.contains("linked") && !title.contains("still"),
   table: globalThis.__hslWords, rest: globalThis.__hslDusk, plain: slowPhone(), few: onPhone(),
   // For the tools: which programs the tour did not find.
   onMissing: ({ key }) => performance.mark("hsl-words-missing", { detail: key }),

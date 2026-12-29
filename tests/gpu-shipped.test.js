@@ -60,3 +60,23 @@ test("the two shipped downloads reproduce every program, with daylight usable on
   decoded.add(dusk);
   for (const key of words.keys) assert.deepEqual(decoded.get(key), words.get(key), key);
 });
+
+test("the measured flyover and street programs come first without dropping the rest of the minute", async () => {
+  const { createWords } = await import("../gpu/words.js");
+  const { default: opening } = await import("../gpu/opening-words.json", { with: { type: "json" } });
+  assert.equal(opening.mark, table.mark);
+  const [day] = splitWords(table);
+  for (const few of [true, false]) {
+    const keys = new Set(few ? opening.phone : opening.desktop);
+    assert.ok(keys.size);
+    for (const key of keys) assert.ok(words.get(key), key);
+    const plan = await createWords({ table: { ...day, opening }, few, flyover: true }).recipes();
+    const priority = plan.filter(({ group }) => !group);
+    assert.ok(priority.length && priority.length < plan.length);
+    assert.deepEqual(plan.slice(0, priority.length), priority);
+    assert.ok(priority.every(({ key }) => keys.has(key)));
+    const offered = new Set(plan.map(({ key, ints, kinds, recipe }) => JSON.stringify([key, ints, kinds, recipe])));
+    for (const { key, group, use, ints, kinds, recipe } of recipes)
+      if (!group && (use & 1) && day.table[key]) assert.ok(offered.has(JSON.stringify([key, ints, kinds, recipe])), key);
+  }
+});
