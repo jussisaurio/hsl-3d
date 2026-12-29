@@ -173,7 +173,14 @@ const surface = new T.ShaderMaterial({
     }`,
 });
 
-const view = new T.Matrix4(), frustum = new T.Frustum(), ball = new T.Sphere();
+const view = new T.Matrix4(), frustum = new T.Frustum();
+function outsideShore(planes, x, y, z, radius) {
+  for (let i = 0; i < 6; i++) {
+    const { normal, constant } = planes[i];
+    if (normal.x * x + normal.y * y + normal.z * z + constant < -radius) return true;
+  }
+  return false;
+}
 // Many parts in one mesh. Each still changes to its lighter copy and ends at
 // its own distance, a little later on the way out than on the way back.
 export function mountHarbor(scene, { xyz, uv, finish, index, ranges, bounds: [x, y, z, radius] }) {
@@ -212,13 +219,13 @@ export function mountHarbor(scene, { xyz, uv, finish, index, ranges, bounds: [x,
     // The sun also takes what is too thin to be seen: its map stays when the eye comes nearer.
     const focal = camera.isOrthographicCamera ? Infinity : .5 * sceneSize(renderer).height * camera.projectionMatrix.elements[5], e = camera.matrixWorld.elements;
     for (let i = 0, k = 0; i < parts; i++, k += record) {
-      ball.center.set(ranges[k], ranges[k + 1], ranges[k + 2]);
-      ball.radius = ranges[k + 3];
-      if (level[i] === 2 || !frustum.intersectsSphere(ball)) continue;
+      if (level[i] === 2) continue;
+      const radius = ranges[k + 3];
+      if (outsideShore(frustum.planes, ranges[k], ranges[k + 1], ranges[k + 2], radius)) continue;
       const from = ranges[k + 6 + 2 * level[i]];
       // A part is up to a kilometre long but flat, so count the height of the eye in full.
       const horizontal = Math.sqrt((e[12] - ranges[k]) ** 2 + (e[14] - ranges[k + 2]) ** 2);
-      const away = Math.sqrt(Math.max(0, horizontal - ball.radius) ** 2 + (e[13] - ranges[k + 1]) ** 2);
+      const away = Math.sqrt(Math.max(0, horizontal - radius) ** 2 + (e[13] - ranges[k + 1]) ** 2);
       const count = shownFrom(ranges, away, focal, k + 10 + level[i] * (widths.length + 1));
       // It lies along a whole shore, and only its clusters in the view are drawn.
       open.add(from, count);

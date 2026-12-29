@@ -30,7 +30,7 @@ const fineReach = 0.036, plainReach = 0.13;
 // The scenery of a moving map is drawn a little wider than the view and stays
 // for two more pictures, so the edge of the view is taken generously.
 export function lampView() {
-  const planes = new Float64Array(24), eye = new Vector3(Infinity, 0, 0), center = new Vector3();
+  const planes = new Float64Array(24), eye = new Vector3(Infinity, 0, 0);
   const counts = [], dirty = [];
   let steps = new Uint8Array(0), lens = 0, was;
   // Whether anything moved since the last call. Remembers this view.
@@ -53,17 +53,18 @@ export function lampView() {
     if (!moved(view, batches) && !fresh) return;
     if (steps.length < count) steps = new Uint8Array(standing.length / lanes);
     if (fresh) steps.fill(0);
-    const { frustum: { planes: sides } } = view;
     for (let i = 0; i < batches.length; i++) {
       counts[i] = 0;
       dirty[i] = false;
     }
     for (let n = 0, i = 0; n < count; n++, i += lanes) {
-      center.set(standing[i], standing[i + 1] + 3.6, standing[i + 2]);
-      const away = center.distanceTo(eye), radius = 6 + 0.05 * away;
+      const x = standing[i], y = standing[i + 1] + 3.6, z = standing[i + 2];
+      const dx = x - eye.x, dy = y - eye.y, dz = z - eye.z;
+      const away = Math.sqrt(dx * dx + dy * dy + dz * dz), radius = 6 + 0.05 * away;
       let seen = true;
       // The last two planes are the far and the near one.
-      for (let k = 0; k < 4 && seen; k++) seen = sides[k].distanceToPoint(center) > -radius;
+      for (let k = 0; k < 16 && seen; k += 4)
+        seen = planes[k] * x + planes[k + 1] * y + planes[k + 2] * z + planes[k + 3] > -radius;
       if (!seen) continue;
       const before = steps[n];
       const step = withinDetail(away, fineReach * lens, before === 1, 4) ? 1 : withinDetail(away, plainReach * lens, before === 2 || before === 1, 12) ? 2 : 3;
