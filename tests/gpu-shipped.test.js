@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { readRecipes, readWords } from "../gpu/word-table.js";
-import { shippedWords } from "../gpu/shipped-words.js";
+import { readRecipes, readWords, splitWords } from "../gpu/word-table.js";
+import { gzipSync } from "node:zlib";
+import { shippedWords, compressWords } from "../gpu/shipped-words.js";
 
 const { bytes, usable } = shippedWords(".", "");
 const table = JSON.parse(bytes), words = readWords(table), recipes = readRecipes(table);
@@ -44,4 +45,18 @@ test("the title waits for the first minute alone, and everything is asked for at
   assert.equal(all, false);
   ends[1]();
   await gl.prepared;
+});
+
+test("the two shipped downloads reproduce every program, with daylight usable on its own", () => {
+  const plain = splitWords(table);
+  const [day, dusk] = JSON.parse(JSON.stringify(compressWords(plain)));
+  const size = (data) => gzipSync(JSON.stringify(data), { level: 9 }).length;
+  assert.ok(size(day) < size(plain[0]) * .9);
+  assert.ok(size(dusk) < size(plain[1]) * .55);
+  const decoded = readWords(day);
+  assert.deepEqual(readRecipes(day), recipes);
+  for (const key of decoded.keys) assert.deepEqual(decoded.get(key), words.get(key), key);
+  for (const key of decoded.late) assert.equal(decoded.get(key), undefined);
+  decoded.add(dusk);
+  for (const key of words.keys) assert.deepEqual(decoded.get(key), words.get(key), key);
 });

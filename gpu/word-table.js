@@ -50,12 +50,30 @@ export function splitWords({ parts, table, ...more }) {
   const [first, second] = order.map((list) => list.map((n) => parts[n]));
   return [{ ...more, late: [...late], parts: first, table: those(false) }, { parts: second, table: those(true) }];
 }
-export function readWords({ parts, table, late = [] }) {
+// Literal strings alternate freely with triples of part number, offset and length.
+function append(parts, delivery) {
+  for (const part of delivery) {
+    if (typeof part === "string") { parts.push(part); continue; }
+    let text = "";
+    for (let i = 0; i < part.length;) {
+      const token = part[i++];
+      if (typeof token === "string") text += token;
+      else {
+        const start = part[i++];
+        text += parts[token].slice(start, start + part[i++]);
+      }
+    }
+    parts.push(text);
+  }
+}
+export function readWords({ parts: first, table, late = [] }) {
+  const parts = [];
+  append(parts, first);
   const read = new Map(), same = new Map(), facts = (list) => list.map((n) => JSON.parse(parts[n]));
   return {
     keys: Object.keys(table),
     late: new Set(late),
-    add(second) { parts = parts.concat(second.parts); table = { ...table, ...second.table }; },
+    add(second) { append(parts, second.parts); table = { ...table, ...second.table }; },
     get(key) {
       if (read.has(key) || !Object.hasOwn(table, key)) return read.get(key);
       const [vertex, fragment, fields, slots, attributes, outputs, byDay] = table[key];
