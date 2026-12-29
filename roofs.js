@@ -5,9 +5,9 @@ import { daylight } from "./lighting.js";
 import { atmosphereGLSL } from "./look.js";
 import { skipInWater } from "./mirror-cull.js";
 import { compactDevice } from "./device.js";
-import { farthest, kitRow, kitTexels, parts, reachGLSL, reachOf } from "./roof-kinds.js";
+import { farthest, kitRow, kitTexels, parts, reachGLSL } from "./roof-kinds.js";
 import { sunUniforms, sunlightGLSL, invalidateSun } from "./sunlight.js";
-import { clipCopies } from "./survey-view.js";
+import { clipCopies, nearestSquared } from "./survey-view.js";
 
 // Every piece of rooftop equipment is a box standing on its anchor. Its
 // kind chooses what is drawn on the faces. A camera sees three faces of a
@@ -173,52 +173,32 @@ const shader = {
 const fixed = new T.ShaderMaterial({ ...shader, defines: { FIXED: 1 } });
 export const kaivokatu = () => roofStructure(fixed);
 
-const side = 76;
 const depthOnly = new T.MeshBasicMaterial({ colorWrite: false });
 
 // All pieces of a tile lie in one texture, plot by plot, and in a plot in the order
 // of how far they are seen. The list never changes: of every plot in the view
 // a picture draws the first few, up to those that have folded away. See clipCopies.
 export function mountRoofs(entry) {
-  if (!entry.kits || entry.fittings) return;
-  const kits = entry.kits, stride = kitTexels * 4, total = kits.reduce((sum, kit) => sum + kit.length, 0) / stride;
-  entry.kits = null;
-  if (!total) return;
+  if (!entry.roofLayout || entry.fittings) return;
+  const { data, reaches, shadowSlots, boxes: all, starts, wideStarts } = entry.roofLayout;
+  entry.roofLayout = null;
   const bounds = entry.city.reduce((all, { geometry: g }) => all.union(g.boundingBox), new T.Box3());
-  const { min, max } = bounds, across = Math.max(1, Math.ceil((max.x - min.x) / side)), down = Math.max(1, Math.ceil((max.z - min.z) / side));
-  const cell = (v, size) => Math.max(0, Math.min(size - 1, Math.floor(v / side)));
-  const kit = new Float32Array(total * stride), plot = new Uint16Array(total), reach = new Float32Array(total);
-  let i = 0;
-  for (const one of kits) { kit.set(one, i); i += one.length; }
-  const sizes = (o) => [0, 4, 8].map((n) => Math.hypot(kit[o + n], kit[o + n + 1], kit[o + n + 2]));
-  for (let o = i = 0; i < total; i++, o += stride) {
-    reach[i] = reachOf(...sizes(o), kit[o + 15]);
-    plot[i] = cell(kit[o + 14] - min.z, down) * across + cell(kit[o + 12] - min.x, across);
-  }
-  const order = Uint32Array.from(plot.keys()).sort((a, b) => plot[a] - plot[b] || reach[b] - reach[a]);
-  const rows = Math.ceil((total * kitTexels) / kitRow), data = new Float32Array(kitRow * rows * 4), reaches = new Float32Array(total);
-  // Where a plot begins, what it holds, and the same for those that throw a shadow.
-  const starts = [], boxes = [], wide = [], wideStarts = [], frame = [];
-  let now = -1;
-  for (let to = 0; to < total; to++) {
-    const from = order[to], o = from * stride, size = sizes(o), half = Math.hypot(...size) / 2;
-    if (plot[from] !== now) {
-      now = plot[from];
-      starts.push(to);
-      wideStarts.push(frame.length / 16);
-      boxes.push(Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity);
+  const total = reaches.length, rows = data.length / (kitRow * 4);
+  const slots = new Float32Array(total);
+  for (let i = 0; i < total; i++) slots[i] = i;
+  // Only the slots travel with the tile, not a second copy of the transforms.
+  const casters = new T.InstancedMesh(shell, depthOnly, shadowSlots.length);
+  const frame = casters.instanceMatrix.array;
+  for (let i = 0; i < shadowSlots.length; i++) {
+    // The matrix starts as identity. Leave its last row intact.
+    const o = shadowSlots[i] * kitTexels * 4;
+    for (let n = 0; n < 16; n += 4) {
+      const at = i * 16 + n;
+      frame[at] = data[o + n];
+      frame[at + 1] = data[o + n + 1];
+      frame[at + 2] = data[o + n + 2];
     }
-    data.set(kit.subarray(o, o + stride), to * stride);
-    reaches[to] = reach[from];
-    const b = boxes.length - 6, [x, y, z] = kit.subarray(o + 12, o + 15);
-    [x - half, y - half, z - half].forEach((v, e) => { boxes[b + e] = Math.min(boxes[b + e], v); });
-    [x + half, y + 2 * half, z + half].forEach((v, e) => { boxes[b + 3 + e] = Math.max(boxes[b + 3 + e], v); });
-    if (Math.min(...size) >= 0.5) for (let n = 0; n < 16; n++) frame.push(n % 4 < 3 ? kit[o + n] : n === 15 ? 1 : 0);
   }
-  starts.push(total);
-  wideStarts.push(frame.length / 16);
-  const casters = new T.InstancedMesh(shell, depthOnly, frame.length / 16);
-  casters.instanceMatrix.array.set(frame);
   const texture = pictureOnly(new T.DataTexture(data, kitRow, rows, T.RGBAFormat, T.FloatType));
   texture.needsUpdate = true;
   shader.uniforms.keen.value = compactDevice() ? 0.7 : 1;
@@ -226,17 +206,17 @@ export function mountRoofs(entry) {
   const geometry = new T.InstancedBufferGeometry();
   geometry.setIndex(faces(...corner));
   for (const name of ["position", "normal"]) geometry.setAttribute(name, whole.attributes[name]);
-  geometry.setAttribute("slot", new T.InstancedBufferAttribute(Float32Array.from(reaches.keys()), 1));
+  geometry.setAttribute("slot", new T.InstancedBufferAttribute(slots, 1));
   geometry.instanceCount = total;
   // Equipment stands a few metres above the surveyed roofs.
   geometry.boundingBox = bounds.clone().expandByVector(new T.Vector3(1, 6, 1));
   geometry.boundingSphere = geometry.boundingBox.getBoundingSphere(new T.Sphere());
-  const mesh = new T.Mesh(geometry, material), all = new Float32Array(boxes);
+  const mesh = new T.Mesh(geometry, material);
   mesh.name = "roofs";
   mesh.visible = false;
   // How many of a plot stand open for an eye: its box is nearer than they reach.
   clipCopies(mesh, starts, null, (k, eye) => {
-    const b = k * 6, away = Math.hypot(Math.max(all[b] - eye.x, eye.x - all[b + 3], 0), Math.max(all[b + 1] - eye.y, eye.y - all[b + 4], 0), Math.max(all[b + 2] - eye.z, eye.z - all[b + 5], 0));
+    const away = Math.sqrt(nearestSquared(all, k * 6, eye));
     let from = starts[k], to = starts[k + 1];
     while (from < to) {
       const middle = from + to >> 1;

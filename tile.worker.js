@@ -45,6 +45,7 @@ import { packGround } from "./domain/ground-runs.js";
 import { sortBlocks } from "./domain/footprints.js";
 import { gardens, pathHalf } from "./garden.js";
 import { catenaryData } from "./catenary.worker.js";
+import { roofLayout } from "./roof-layout.js";
 import { municipal } from "./municipal.worker.js";
 import { prepareTerrain } from "./terrain-blocks.js";
 import { localHeight } from "./surface.js";
@@ -492,9 +493,13 @@ self.onmessage = async ({ data: { early, keep, key, local, url, grid, compact, o
     transfer.push(lawn.buffer, cover.buffer, wet.buffer, shops.buffer);
     if (signs) transfer.push(signs.data.buffer);
     if (yard) transfer.push(yard.pieces.buffer);
-    for (const part of parts)
+    const layout = roofLayout(parts);
+    if (layout) for (const array of Object.values(layout)) transfer.push(array.buffer);
+    for (const part of parts) {
+      delete part.kit;
       transfer.push(part.indices.buffer, part.vertices.buffer, part.normals.buffer, part.boxes.buffer,
-        part.wall.buffer, part.records.buffer, part.roofs.buffer, part.kit.buffer, ...part.above ? [part.above.index.buffer, part.above.boxes.buffer] : []);
+        part.wall.buffer, part.records.buffer, part.roofs.buffer, ...part.above ? [part.above.index.buffer, part.above.boxes.buffer] : []);
+    }
     // Transfer the lamp coordinates without cloning JS arrays. Camera
     // clearance only needs the footprints of upright posts.
     const lampPoints = new Float64Array(curb);
@@ -536,7 +541,7 @@ self.onmessage = async ({ data: { early, keep, key, local, url, grid, compact, o
       rails,
       bitmap,
       sun,
-      parts,
+      parts, roofLayout: layout,
       shops, signs,
       landmarks,
     };

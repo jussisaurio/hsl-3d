@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import * as T from "three";
 import { mountRoofs, trimRoofs, disposeRoofs, kaivokatu } from "../roofs.js";
+import { roofLayout } from "../roof-layout.js";
 import { readSheet } from "../survey-sheet.js";
 import { wallFrames } from "../wall-frames.js";
 import { roofFrames } from "../roof-frames.js";
@@ -24,7 +25,13 @@ for (const [key, tile] of Object.entries(JSON.parse(await readFile("public/city/
     entry.city.push({ geometry });
   }
   const total = entry.kits.reduce((sum, kit) => sum + kit.length / 16, 0);
+  const layout = roofLayout(entry.kits.map((kit, i) => {
+    const { min, max } = entry.city[i].geometry.boundingBox;
+    return { kit, min: min.toArray(), max: max.toArray() };
+  }));
+  entry.roofLayout = structuredClone(layout, { transfer: Object.values(layout).map((a) => a.buffer) });
   mountRoofs(entry);
+  assert.equal(entry.roofLayout, null);
   assert.equal(entry.group.children.length, 2, "one draw for the view and one for the sun");
   const [mesh, casters] = entry.group.children;
   assert(!mesh.layers.isEnabled(1) && !casters.layers.isEnabled(0));

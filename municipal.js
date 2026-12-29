@@ -185,7 +185,7 @@ export function mountMunicipal(entry, data, map) {
   entry.tables = mergeRecords(data);
   if (!cut("shops")) shops.walls.set(entry.key, entry.tables.walls.userData.walls);
   shops.stale = true;
-  entry.kits = parts.map((part) => part.kit);
+  entry.roofLayout = data.roofLayout;
   for (const { vertices, indices, boxes, normals, min, max, center, radius, wall, above } of parts) {
       openFronts(entry.key, { vertices, wall });
       const geo = new T.BufferGeometry();
@@ -229,7 +229,7 @@ export function disposeMunicipal(entry) {
   if (shops.walls.get(entry.key) === entry.tables?.walls.userData.walls) shops.walls.delete(entry.key);
   entry.tables?.walls.dispose();
   entry.tables?.roofs.dispose();
-  entry.tables = entry.kits = null;
+  entry.tables = entry.roofLayout = null;
   for (const mesh of entry.city || []) {
     mesh.geometry.dispose();
     mesh.material.dispose();
