@@ -487,7 +487,11 @@ try {
     distance: q("distance", 0.5),
     width: q("width", 0.01),
     gaps: rows.filter((r) => +r.gap > 25).length,
+    longestGap: q("gap", 1),
+    cpu50: q("cpu", 0.5),
     cpu95: q("cpu", 0.95),
+    gpuSamples: rows.filter((r) => +r.gpu > 0).length,
+    gpu50: q("gpu", 0.5),
     gpu95: q("gpu", 0.95),
     feed: mean("feed"),
     street: mean("street"),
@@ -509,7 +513,7 @@ try {
       "Reduced render target",
     );
     assert(
-      rows.filter((r) => +r.gpu > 0).length > 1150,
+      stats.gpuSamples > 1150,
       "Insufficient GPU coverage",
     );
     assert(
@@ -517,7 +521,7 @@ try {
         stats.feed <= (desktop ? 0.35 : 0.6),
       "Street or feed CPU regression",
     );
-    assert(stats.gaps <= 4 && q("gap", 1) <= 51, "Sustained frame stalls");
+    assert(stats.gaps <= 4 && stats.longestGap <= 51, "Sustained frame stalls");
     timing("street.cpu95", stats.cpu95, desktop ? 5 : 10);
     timing("street.gpu95", stats.gpu95, desktop ? 7 : 4.5);
     assert(
