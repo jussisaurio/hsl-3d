@@ -21,6 +21,24 @@ function layer(...rows) {
   return { length: features.length, feature: (i) => features[i] };
 }
 const road = (x) => [{ x, y: 0 }, { x, y: tileSize }];
+test("the plan and final paint share decoded roads within one tile only", () => {
+  let reads = 0;
+  const transportation = {
+    length: 1,
+    feature: () => ({
+      type: 2, extent: tileSize, properties: { class: "secondary" },
+      loadGeometry() { reads++; return [road(300)]; },
+    }),
+  };
+  const plots = new Uint8Array(coverSide ** 2);
+  for (let tile = 1; tile <= 2; tile++) {
+    const { ground } = paintCover({ transportation }, undefined, plots);
+    assert.equal(reads, tile);
+    assert.equal(ground.kindAt(300, 500), cover.yard);
+    assert.equal(ground.kindAt(900, 500), cover.grass);
+  }
+});
+
 // Four wings round a yard, on a street with a pavement and a setback.
 const layers = {
   building: layer(

@@ -84,11 +84,15 @@ function distances(plan, bits) {
 // pixel, so the kind with the most weight around a pixel wins, which draws
 // rounded edges.
 function shownKind(cells) {
-  const scale = soilSide / (n - 1), votes = [0, 0, 0, 0];
+  const scale = soilSide / (n - 1), votes = new Float64Array(4);
+  // Both axes use the same grid. Adjacent pixels usually see four equal votes.
+  const grid = Float64Array.from({ length: n }, (_, i) => Math.min(soilSide - 1.001, Math.max(0, i * scale - 0.5)));
   return (i) => {
-    const x = Math.min(soilSide - 1.001, Math.max(0, (i % n) * scale - 0.5)), y = Math.min(soilSide - 1.001, Math.max(0, ((i / n) | 0) * scale - 0.5));
+    const x = grid[i % n], y = grid[(i / n) | 0];
     const u = x | 0, v = y | 0, a = x - u, b = y - v, at = v * soilSide + u;
-    votes.fill(0);
+    const first = cells[at];
+    if (first === cells[at + 1] && first === cells[at + soilSide] && first === cells[at + soilSide + 1]) return first;
+    votes[0] = votes[1] = votes[2] = votes[3] = 0;
     votes[cells[at]] += (1 - a) * (1 - b); votes[cells[at + 1]] += a * (1 - b);
     votes[cells[at + soilSide]] += (1 - a) * b; votes[cells[at + soilSide + 1]] += a * b;
     let best = 0;
@@ -125,36 +129,50 @@ function yardsBehind(hard) {
   return yard;
 }
 const surveyed = { [plot.green]: cover.grass, [plot.hard]: cover.yard, [plot.gravel]: cover.gravel, [plot.rock]: cover.rock, [plot.parking]: cover.yard };
-function fillGaps(plan, shown, plots) {
+const freeAt = (plan, i) => !(plan[i] & (mapped | street | built));
+
+// On surveyed plots only distance to a street matters. No lawn estimates,
+// distances to walls or searches for unmapped courtyards are needed.
+function surveyedGaps(plan, plots) {
+  const kinds = new Uint8Array(n * n), toStreet = distances(plan, street);
+  const yard = yardsBehind((i) => freeAt(plan, i) && (plots[i] === plot.hard || plots[i] === plot.parking) && toStreet(i) >= sliver);
+  for (let i = 0; i < kinds.length; i++) {
+    if (plan[i] & mapped) continue;
+    if (plan[i] & street) kinds[i] = cover.slabs;
+    else if (!(plan[i] & built))
+      kinds[i] = plots[i] === plot.hard && yard[i] !== 1 && toStreet(i) < 2 * sliver ? cover.slabs : surveyed[plots[i]];
+  }
+  return kinds;
+}
+
+function estimatedGaps(plan, shown) {
   const kinds = new Uint8Array(n * n), seen = new Uint8Array(n * n);
   const toWall = distances(plan, built), toStreet = distances(plan, street);
   // A photographed strip of hard ground a few metres wide beside a pavement is a
   // parked car, a crown or the raster. The pavement keeps its straight edge there.
-  const free = (i) => !(plan[i] & (mapped | street | built)), lawn = new Uint32Array(n * n);
-  for (let i = 0; i < lawn.length; i++) if (free(i) ? shown(i) === soils.lawn : plan[i] & street) lawn[i] = 1;
-  const toEdge = distances(lawn, 1), core = new Uint32Array(n * n);
+  const surface = new Uint8Array(n * n), lawn = new Uint8Array(n * n);
+  for (let i = 0; i < lawn.length; i++) {
+    if (!(plan[i] & (mapped | street))) surface[i] = shown(i);
+    if (freeAt(plan, i) ? surface[i] === soils.lawn : plan[i] & street) lawn[i] = 1;
+  }
+  const toEdge = distances(lawn, 1), core = new Uint8Array(n * n);
   for (let i = 0; i < core.length; i++) if (toEdge(i) > sliver) core[i] = 1;
   const toCore = distances(core, 1);
-  for (let i = 0; i < lawn.length; i++) lawn[i] = free(i) && lawn[i] ? 1 : 0;
+  for (let i = 0; i < lawn.length; i++) lawn[i] = freeAt(plan, i) && lawn[i] ? 1 : 0;
   const toLawn = distances(lawn, 1);
   const green = (i) => lawn[i] || toCore(i) > sliver + 0.8 && toLawn(i) < 2 * sliver;
   const stack = new Int32Array(n * n), region = new Int32Array(n * n);
-  const yard = plots && yardsBehind((i) => free(i) && (plots[i] === plot.hard || plots[i] === plot.parking) && toStreet(i) >= sliver);
   for (let i = 0; i < kinds.length; i++)
     if (plan[i] & (mapped | street)) {
       seen[i] = 1;
       // Under the soft outer edge of a pavement.
       if (!(plan[i] & mapped)) kinds[i] = cover.slabs;
     }
-    else if (plots) {
-      seen[i] = 1;
-      if (free(i)) kinds[i] = plots[i] === plot.hard && yard[i] !== 1 && toStreet(i) < 2 * sliver ? cover.slabs : surveyed[plots[i]];
-    }
-    else if (free(i) && green(i) || shown(i) === soils.lawn) seen[i] = 1, kinds[i] = cover.grass;
+    else if (freeAt(plan, i) && green(i) || surface[i] === soils.lawn) seen[i] = 1, kinds[i] = cover.grass;
     else if (toWall(i) + toStreet(i) < 14) seen[i] = 1, kinds[i] = cover.slabs;
     // Pale paving in the sun looks like sand, so a pavement comes first.
-    else if (shown(i) === soils.sand) seen[i] = 1, kinds[i] = cover.gravel;
-    else if (shown(i) === soils.setts) seen[i] = 1, kinds[i] = cover.rows;
+    else if (surface[i] === soils.sand) seen[i] = 1, kinds[i] = cover.gravel;
+    else if (surface[i] === soils.setts) seen[i] = 1, kinds[i] = cover.rows;
     else if (plan[i] & built) seen[i] = 1;
   for (let i = 0; i < seen.length; i++) {
     if (seen[i]) continue;
@@ -186,31 +204,37 @@ function fillGaps(plan, shown, plots) {
     if (open || metres2 > 5200 || walls < 1.2 * Math.sqrt(size)) continue;
     const pick = Math.abs(Math.sin(i * 12.9898) * 43758.5453) % 1;
     const kind = pick < 0.34 ? cover.yard : pick < 0.62 ? cover.slabs : pick < 0.82 ? cover.gravel : cover.rows;
-    const lawn = metres2 > 420 && (pick * 7) % 1 < 0.62 && shown(i) === soils.unseen;
+    const lawn = metres2 > 420 && (pick * 7) % 1 < 0.62 && surface[i] === soils.unseen;
     for (let j = 0; j < size; j++) kinds[region[j]] = lawn && toWall(region[j]) > 4.6 ? cover.grass : kind;
   }
+  return kinds;
+}
+
+function extendEdges(plan, kinds) {
   // Under the soft edge of whatever is drawn on top, the ground beside it goes
   // on. The line then cuts a pixel as it should, and not in steps.
-  let edge = [];
+  // Mark the pass that reached a pixel. Its neighbours can borrow its
+  // surface on the next pass, independent of the order of the scan.
   const laid = new Uint8Array(n * n);
-  for (let i = 0; i < laid.length; i++) if (free(i)) laid[i] = 1;
-  for (let i = 0; i < laid.length; i++) if (!laid[i] && plan[i] & (mapped | street)) edge.push(i);
-  for (let pass = 0; pass < 2; pass++) {
-    const found = [];
-    edge = edge.filter((i) => {
+  for (let i = 0; i < laid.length; i++) if (freeAt(plan, i)) laid[i] = 1;
+  for (let pass = 1; pass <= 2; pass++) {
+    pixels: for (let i = 0; i < laid.length; i++) {
+      if (laid[i] || !(plan[i] & (mapped | street))) continue;
       const x = i % n;
       for (let y = Math.max(0, i - n - x); y <= Math.min(n * (n - 1), i + n - x); y += n)
-        for (let u = Math.max(0, x - 1); u <= Math.min(n - 1, x + 1); u++)
-          if (laid[y + u]) { kinds[i] = kinds[y + u]; found.push(i); return false; }
-      return true;
-    });
-    for (const i of found) laid[i] = 1;
+        for (let u = Math.max(0, x - 1); u <= Math.min(n - 1, x + 1); u++) {
+          const at = y + u;
+          if (!laid[at] || laid[at] > pass) continue;
+          kinds[i] = kinds[at];
+          laid[i] = pass + 1;
+          continue pixels;
+        }
+    }
   }
   // Carry the surface under the walls, which rarely stand on a pixel edge.
   for (let pass = 0; pass < 2; pass++)
     for (let i = n; i < kinds.length - n; i++)
       if (!kinds[i] && plan[i] & built) kinds[i] = kinds[i - 1] || kinds[i - n] || kinds[i + 1] || kinds[i + n];
-  return kinds;
 }
 
 // Between the tracks of a yard, and between their ends, lies ballast. Closes the
@@ -218,7 +242,7 @@ function fillGaps(plan, shown, plots) {
 // metres of tracks that run on under a deck.
 function bedTracks(classes, plan, decks) {
   const out = classes.slice();
-  const bed = new Uint32Array(n * n), wide = Math.ceil(2.3 * metre);
+  const bed = new Uint8Array(n * n), wide = Math.ceil(2.3 * metre);
   for (let i = 0; i < bed.length; i++) if (classes[i] === cover.ballast) bed[i] = 1;
   for (const [x, y] of decks)
     for (let v = -wide; v <= wide; v++)
@@ -226,7 +250,7 @@ function bedTracks(classes, plan, decks) {
         const a = Math.round(x * metre) + u, b = Math.round(y * metre) + v;
         if (a >= 0 && b >= 0 && a < n && b < n && u * u + v * v <= (2.3 * metre) ** 2) bed[b * n + a] = 1;
       }
-  const near = distances(bed, 1), outside = new Uint32Array(n * n);
+  const near = distances(bed, 1), outside = new Uint8Array(n * n);
   for (let i = 0; i < bed.length; i++) if (near(i) > trackGap) outside[i] = 1;
   const inner = distances(outside, 1);
   for (let i = 0; i < bed.length; i++)
@@ -345,15 +369,27 @@ function sweep(kinds, lanes) {
 export function paintCover(layers, soil, plots) {
   const c = sheet(), outline = sheet();
   outline.globalCompositeOperation = "lighter";
+  // The plan, road junctions and final paint use the same paths. Decode a
+  // line only once even when it plays a part in repeated transport passes.
+  const paths = new Map();
   function each(name, draw) {
     const layer = layers[name];
+    const saved = paths.get(name);
+    if (saved) {
+      for (const row of saved) draw(...row);
+      return;
+    }
+    const rows = [];
+    if (name === "transportation" || name === "landuse" || name === "landcover") paths.set(name, rows);
     for (let i = 0; i < layer?.length; i++) {
       const f = layer.feature(i), k = tileSize / f.extent, path = new Path2D();
       const rings = f.loadGeometry();
       for (const ring of rings)
         for (let j = 0; j < ring.length; j++)
           path[j ? "lineTo" : "moveTo"](ring[j].x * k, ring[j].y * k);
-      draw(path, f.properties, f.type, () => area(rings) * k * k, rings, k, i);
+      const row = [path, f.properties, f.type, () => area(rings) * k * k, rings, k, i];
+      if (paths.has(name)) rows.push(row);
+      draw(...row);
     }
   }
   let planning = true;
@@ -527,7 +563,9 @@ export function paintCover(layers, soil, plots) {
   // Once for the plan of all that is mapped, then over the filled gaps.
   paint();
   planning = false;
-  const plan = new Uint32Array(outline.getImageData(0, 0, n, n).data.buffer), kinds = fillGaps(plan, soil ? shownKind(unpackSoil(soil)) : homes(), plots);
+  const plan = new Uint32Array(outline.getImageData(0, 0, n, n).data.buffer);
+  const kinds = plots ? surveyedGaps(plan, plots) : estimatedGaps(plan, soil ? shownKind(unpackSoil(soil)) : homes());
+  extendEdges(plan, kinds);
   const image = new ImageData(n, n), fills = new Uint32Array(image.data.buffer);
   for (let i = 0; i < fills.length; i++) {
     const k = kinds[i];
@@ -549,6 +587,7 @@ export function paintCover(layers, soil, plots) {
   each("transportation", (path, p, type) => {
     if (type === 3 && p.class === "path" && !p.brunnel && p.subclass !== "steps") ink(path, "#0f0");
   });
+  paths.clear();
   const lanes = new Uint32Array(outline.getImageData(0, 0, n, n).data.buffer);
   const painted = new Uint32Array(c.getImageData(0, 0, n, n).data.buffer), classes = new Uint8Array(n * n);
   for (let i = 0; i < classes.length; i++)
@@ -562,7 +601,6 @@ export function paintCover(layers, soil, plots) {
     const k = settled[i];
     fills[i] = k === classes[i] ? painted[i] : 0xff000000 | (k & 1 ? 0xff : 0) | (k & 2 ? 0xff00 : 0) | (k & 4 ? 0xff0000 : 0);
   }
-  c.putImageData(image, 0, 0);
   const raised = (x, z) => {
     const u = Math.round(x * metre), v = Math.round(z * metre);
     if (u < 0 || v < 0 || u >= n || v >= n) return;
@@ -585,8 +623,9 @@ export function paintCover(layers, soil, plots) {
     const at = plan[Math.round(z * metre) * n + Math.round(x * metre)];
     return at & built ? "house" : at & (mapped | street) ? "ground" : "";
   };
-  // Soften over a pixel so that slanted edges come out straight.
-  const picture = soften(c.getImageData(0, 0, n, n)), rgba = new Uint32Array(picture.data.buffer);
+  // The settled pixels are already in image. Soften them in place, without
+  // writing the canvas and reading it back again.
+  const picture = soften(image), rgba = fills;
   const packed = new Uint16Array(rgba.length);
   for (let i = 0; i < rgba.length; i++) {
     const v = rgba[i];
