@@ -5,6 +5,24 @@ const counted = { 0x1400: "sint8", 0x1401: "uint8", 0x1402: "sint16", 0x1403: "u
 const real = (a) => a.type === 0x1406 || a.type === 0x140b;
 export const bytesOf = (type) => kinds[type][1];
 
+// Draws are queued until the pass ends, and a recorded draw can survive
+// several frames. Never patch a list that a previous draw can still read.
+// The layout fixes offsets, but an upload can replace a source's GPU buffer.
+export function vertexBindings(plan) {
+  const { bind, buffers } = plan;
+  if (buffers) {
+    let i = 0;
+    while (i < bind.length && buffers[2 * i] === bind[i].source.gpu) i++;
+    if (i === bind.length) return buffers;
+  }
+  const next = new Array(2 * bind.length);
+  for (let i = 0; i < bind.length; i++) {
+    next[2 * i] = bind[i].source.gpu;
+    next[2 * i + 1] = bind[i].offset;
+  }
+  return plan.buffers = next;
+}
+
 // Safari 26.0 has no format of a single part. A wider one gives the same first part, as
 // long as it stays within the stride. The recipes keep what the city said.
 const single = /^([us](?:int|norm))(8|16)$/;

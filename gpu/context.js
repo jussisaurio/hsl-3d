@@ -2,7 +2,7 @@
 import { openAhead } from "./ahead.js";
 import { backlog } from "./backlog.js";
 import { compare, formatOf, makeTextures } from "./textures.js";
-import { bytesOf, makeVertices, widen } from "./vertices.js";
+import { bytesOf, makeVertices, vertexBindings, widen } from "./vertices.js";
 import { makeSmall } from "./small.js";
 import { makeClock } from "./clock.js";
 import { lasting } from "./ranges.js";
@@ -700,7 +700,7 @@ function build(gl, surface, { adapter, device }, alpha) {
       return null;
     }
     const kit = kitOf(keyOf(p.vertex, p.fragment, points), ints, words);
-    v = { words, kit, targets: kit.targets, pipelines: new Map(), groups: new Map(), last: [], group: null, chunk: null, port: points ? words.layout.find((u) => u.name === "viewport").offset / 4 : -1 };
+    v = { words, kit, raw: p.raw.subarray(0, words.size), targets: kit.targets, pipelines: new Map(), groups: new Map(), last: [], group: null, chunk: null, port: points ? words.layout.find((u) => u.name === "viewport").offset / 4 : -1 };
     p.variants.set(name, v);
     return v;
   }
@@ -792,7 +792,7 @@ function build(gl, surface, { adapter, device }, alpha) {
     }
     // Uniforms.
     if (points && (p.f[v.port] !== vw || p.f[v.port + 1] !== vh)) { p.f[v.port] = vw; p.f[v.port + 1] = vh; p.dirty = true; }
-    if (p.dirty || p.stamp !== gl.epoch || p.length < size) { const { c, at } = room(size); c.bytes.set(p.raw.subarray(0, size), at); p.c = c; p.at = at; p.length = size; p.dirty = false; p.stamp = gl.epoch; }
+    if (p.dirty || p.stamp !== gl.epoch || p.length < size) { const { c, at } = room(size); c.bytes.set(v.raw, at); p.c = c; p.at = at; p.length = size; p.dirty = false; p.stamp = gl.epoch; }
     if (fresh || v.chunk !== p.c) { v.group = groupOf(p, v, list); v.chunk = p.c; }
     const { group } = v, wide = type && (bytesOf(type) === 4 ? "uint32" : "uint16");
     // The pipeline, or nothing until it is there.
@@ -805,13 +805,11 @@ function build(gl, surface, { adapter, device }, alpha) {
     }
     if (nothing) return;
     if (!pipeline.gpu) { if (!pipeline.failed) { pipeline.seen = gl.epoch + 1; pipeline.skips++; pipeline.missed ||= performance.now(); pipeline.program ??= p; gl.missing++; gl.skipped++; } return; }
-    const buffers = [];
     let copies = instances, corners = Infinity;
     for (let i = 0; i < bind.length; i++) {
       const { source, offset } = bind[i], { arrayStride, stepMode } = plan.layout[i];
       if (!source.gpu && !vertices.whole(source).gpu) return;
       source.used = gl.epoch;
-      buffers.push(source.gpu, offset);
       if (!arrayStride) continue;
       // One draw past the end of a buffer would lose the whole picture.
       const fit = Math.floor((source.gpu.size - offset - plan.last[i]) / arrayStride) + 1;
@@ -842,7 +840,7 @@ function build(gl, surface, { adapter, device }, alpha) {
     counts.draws++;
     if (gl.without.draws && counts.draws % gl.without.draws === 0) return;
     if (type && mode === 4 && gl.lasting && !some) ranges = lasting(ranges);
-    const made = { pipeline: pipeline.gpu, group: group.gpu, offset: p.at, view: state.view, cut, buffers, index, wide, ranges, instances: copies, some, points, blend: state.blending && state.factors.some((f) => f > 0x8000) ? state.constant : null };
+    const made = { pipeline: pipeline.gpu, group: group.gpu, offset: p.at, view: state.view, cut, buffers: vertexBindings(plan), index, wide, ranges, instances: copies, some, points, blend: state.blending && state.factors.some((f) => f > 0x8000) ? state.constant : null };
     target.draws.push(made);
     if (gl.tape) note(gl.tape, made, p, size, plan, vao, type);
   }
