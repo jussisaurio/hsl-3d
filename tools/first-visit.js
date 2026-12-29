@@ -2,7 +2,7 @@ import { chromium } from "./browser.js";
 import { execFileSync } from "node:child_process";
 import { createHash, X509Certificate } from "node:crypto";
 import { createSecureServer } from "node:http2";
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { extname, join, resolve } from "node:path";
 import { gzipSync } from "node:zlib";
@@ -10,6 +10,8 @@ import { gzipSync } from "node:zlib";
 // Where the time of a first visit goes, for one or more Pages builds in turn:
 //   node tools/first-visit.js dist-pages [another/dist-pages]
 //     [--runs=3] [--mbit=9] [--rtt=85] [--cpu=4] [--phone] [--again] [--light=night] [--wait=16] [--list] [--timeline] [--trace=file] [--json=file] [--query=]
+//     [--zoom] dive immediately after reveal and count all pauses for ten seconds
+//     [--concurrency=3,6] sets in-flight pipelines for the respective builds
 // The server speaks HTTP/2 as GitHub Pages does, sends at --mbit in all and
 // starts each answer one round trip late. Requests take turns by the urgency
 // the browser gives them. It leaves out the slow start of a connection.
@@ -26,6 +28,7 @@ const value = (name, fallback) => flags.find((s) => s.startsWith("--" + name + "
 const has = (name) => flags.includes("--" + name);
 const builds = flags.filter((s) => !s.startsWith("--")).map((dir) => resolve(dir));
 if (!builds.length) throw Error("Name a Pages build");
+const concurrency = value("concurrency", "").split(",").map(Number);
 const runs = +value("runs", 3), mbit = +value("mbit", 9), rtt = +value("rtt", 85), cpu = +value("cpu", 4), wait = +value("wait", 16);
 const size = has("phone") ? { width: 390, height: 844 } : { width: 1440, height: 900 };
 const base = "/hsl-3d/";
@@ -94,7 +97,8 @@ await new Promise((done) => server.listen(0, "localhost", done));
 const origin = "https://localhost:" + server.address().port;
 
 // Runs in the page.
-function watch([salt, timeline, light]) {
+function watch([salt, timeline, light, pipelines, zoom]) {
+  if (pipelines > 0) globalThis.HSL_AT_ONCE = pipelines;
   globalThis.__HSL_REPLAY__ = true;
   localStorage.setItem("hsl3d-light", light);
   const seen = (window.visit = { late: [], frames: 0 });
@@ -103,7 +107,7 @@ function watch([salt, timeline, light]) {
     seen.first ??= document.body?.classList.contains("first") ? undefined : now;
     if (document.body?.classList.contains("open")) {
       seen.open ??= now;
-      if (last !== undefined && now - last > 33.4 && !seen.over) seen.late.push([Math.round(last), Math.round(now - last)]);
+      if (last !== undefined && now - last > 33.4 && (zoom ? now - seen.open <= 10000 : !seen.over)) seen.late.push([Math.round(last), Math.round(now - last)]);
     }
     if (seen.open && !document.body.classList.contains("first")) seen.over ??= now;
     last = now;
@@ -114,27 +118,24 @@ function watch([salt, timeline, light]) {
     for (const e of list.getEntries()) tasks.push([Math.round(e.startTime), Math.round(e.duration), (e.scripts ?? [])
       .filter((s) => s.duration > 15).map((s) => `${s.sourceFunctionName || s.invoker} ${s.sourceURL.split("/").pop()} ${Math.round(s.duration)}`).join(", ")]);
   }).observe({ type: "long-animation-frame", buffered: true });
-  const gl = WebGL2RenderingContext.prototype, { createShader, shaderSource, linkProgram } = gl;
-  const vertex = new WeakSet();
-  gl.createShader = function (type) {
-    const shader = createShader.call(this, type);
-    if (type === this.VERTEX_SHADER) vertex.add(shader);
-    return shader;
-  };
-  gl.shaderSource = function (shader, text) {
-    const open = text.indexOf("{", text.lastIndexOf("void main")) + 1;
-    shaderSource.call(this, shader, open ? text.slice(0, open) +
-      (vertex.has(shader) ? `if(gl_VertexID==-${salt})return;` : `if(gl_FragCoord.x<-${salt}.)return;`) + text.slice(open) : text);
-  };
-  // The same in the words of gpu/wgsl.js.
+  const gl = WebGL2RenderingContext.prototype, { linkProgram } = gl;
+  // browser.js sends even the WebGPU renderer through this WebGL prototype.
+  // Salting its GLSL invalidates every shipped key. Salt only the final WGSL,
+  // after the normal table lookup, as in long-frames.js.
   if (globalThis.GPUDevice) {
     const { createShaderModule, createRenderPipelineAsync } = GPUDevice.prototype;
     GPUDevice.prototype.createShaderModule = function ({ code, ...rest }) {
-      return createShaderModule.call(this, { ...rest, code: code
-        .replace("let p=gl_Position_;", `let p=gl_Position_;if(p.x==-${salt}.5){return Out();}`)
-        .replace("@fragment fn main(i:In)->Result{", `$&if(i.at.x< -${salt}.0){return Result();}`) });
+      code = code.replace(/@fragment fn main\(i:In\)(->Result)?\{/, (head, result) => `${head}if(i.at.x< -${salt}f){return ${result ? "Result()" : ""};}`);
+      code = code.replace(/@vertex fn main\(([^]*?)\)->Out\{/, (head, given) => /\bvid:u32/.test(given) ? `${head}if(vid==${salt}u){return Out();}` : `@vertex fn main(${given}${given ? "," : ""}@builtin(vertex_index)vid:u32)->Out{if(vid==${salt}u){return Out();}`);
+      return createShaderModule.call(this, { ...rest, code });
     };
     seen.pipelines = [];
+    // Count canvas acquisitions while the title covers the city.
+    const { getCurrentTexture } = GPUCanvasContext.prototype;
+    GPUCanvasContext.prototype.getCurrentTexture = function () {
+      if (!seen.open) seen.frames++;
+      return getCurrentTexture.call(this);
+    };
     GPUDevice.prototype.createRenderPipelineAsync = async function (what) {
       const row = [Math.round(performance.now())];
       seen.pipelines.push(row);
@@ -193,7 +194,7 @@ function watch([salt, timeline, light]) {
 
 // What the hashed files hold.
 const names = builds.map((dir) => {
-  const table = readdirSync(join(dir, "assets")).find((f) => /^data-\w+\.js$/.test(f));
+  const table = readFileSync(join(dir, "index.html"), "utf8").match(/assets\/(data-\w+\.js)/)[1];
   const files = JSON.parse(readFileSync(join(dir, "assets", table), "utf8").slice("export default ".length, -1));
   return new Map(Object.entries(files).map(([name, file]) => [file, name]));
 });
@@ -212,7 +213,7 @@ try {
       const page = await context.newPage(), errors = [];
       page.on("pageerror", (e) => errors.push(e.message));
       page.on("console", (m) => { if (/error|warn/.test(m.type())) errors.push(m.text()); });
-      await page.addInitScript(watch, [1e6 + Math.floor(Math.random() * 1e8), has("timeline"), value("light", "day")]);
+      await page.addInitScript(watch, [1e6 + Math.floor(Math.random() * 1e8), has("timeline"), value("light", "day"), concurrency[b], has("zoom")]);
       const cdp = await context.newCDPSession(page);
       const trace = [];
       if (value("trace")) {
@@ -225,7 +226,31 @@ try {
       sending = [];
       visitStart = performance.now();
       await page.goto(origin + base + value("query", ""), { waitUntil: "commit" });
-      await page.waitForFunction(() => window.visit?.over, null, { timeout: 90000 }).catch(() => {});
+      if (has("zoom")) {
+        await page.waitForFunction(() => window.visit?.open, null, { timeout: 90000 });
+        if (has("phone")) {
+          for (let turn = 0; turn < 4; turn++) {
+            for (let step = 0; step <= 14; step++) {
+              await cdp.send("Input.dispatchTouchEvent", {
+                type: step ? "touchMove" : "touchStart",
+                touchPoints: [-1, 1].map((sign, i) => ({ id: i + 1, x: size.width / 2 + sign * (40 + 8 * step), y: size.height / 2 })),
+              });
+              await page.waitForTimeout(15);
+            }
+            await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+            await page.waitForTimeout(160);
+          }
+        } else {
+          await page.mouse.move(size.width / 2, size.height / 2);
+          await page.keyboard.down("Control");
+          for (let i = 0; i < 100; i++) {
+            await page.mouse.wheel(0, -10);
+            await page.waitForTimeout(15);
+          }
+          await page.keyboard.up("Control");
+        }
+        await page.waitForFunction(() => performance.now() - window.visit.open >= 10000);
+      } else await page.waitForFunction(() => window.visit?.over, null, { timeout: 90000 });
       await page.waitForTimeout(wait * 1000);
       if (has("again")) {
         log = [];
@@ -234,9 +259,20 @@ try {
         await page.waitForFunction(() => performance.getEntriesByName("hsl-station").length, null, { timeout: 60000 });
         await page.waitForTimeout(wait * 1000);
       }
-      const seen = await page.evaluate(() => ({ ...window.visit, origin: performance.timeOrigin, stood: performance.getEntriesByName("hsl-monuments").map((m) => Math.round(m.startTime)),
+      const seen = await page.evaluate(() => ({ ...window.visit, missingWords: globalThis.HSL_WORDS?.size, pose: globalThis.hslStart?.pose?.(), origin: performance.timeOrigin, stood: performance.getEntriesByName("hsl-monuments").map((m) => Math.round(m.startTime)),
         paint: performance.getEntriesByName("first-contentful-paint")[0]?.startTime,
         marks: Object.fromEntries(performance.getEntriesByType("mark").filter((m) => m.name.startsWith("hsl-")).map((m) => [m.name.slice(4), Math.round(m.startTime)])) }));
+      if (has("timeline")) {
+        const gpu = await page.evaluate(() => {
+          const gl = globalThis.HSL_GL;
+          return gl && {
+            built: gl.built,
+            drawn: gl.recipes().map(({ key }) => key),
+            missed: gl.gaps().map(({ key, skips, listed, missed, there }) => ({ key, skips, listed, missed, there })),
+          };
+        });
+        if (gpu) seen.gpu = gpu;
+      }
       if (value("trace")) {
         const over = new Promise((done) => cdp.once("Tracing.tracingComplete", done));
         await cdp.send("Tracing.end");
@@ -246,14 +282,19 @@ try {
       if (value("shot")) await page.screenshot({ path: value("shot") + "-" + b + "-" + run + ".png" });
       const open = seen.open ?? Infinity, shift = performance.timeOrigin + visitStart - seen.origin;
       for (const r of log) { r.start = Math.round(r.start + shift); r.end = Math.round((r.end ?? Infinity) + shift); }
-      const row = { build: b, title: Math.round(seen.paint), skyline: seen.marks.skyline, station: seen.marks.station,
+      if (has("zoom") && !(seen.pose?.distance < 100)) throw Error("The zoom missed street level: " + JSON.stringify(seen.pose));
+      const before = seen.pipelines?.filter(([asked]) => asked < open) ?? [];
+      const row = { build: b, distance: Math.round(seen.pose?.distance), title: Math.round(seen.paint), skyline: seen.marks.skyline, station: seen.marks.station,
         arrived: seen.marks.arrived, linked: seen.marks.linked, outlines: seen.marks.outlines, landmarks: seen.marks.landmarks, monuments: seen.marks.monuments, picture: Math.round(open), home: Math.round(seen.over),
         requests: log.filter((r) => r.start < open).length, KB: Math.round(log.reduce((sum, r) => sum + (r.end < open ? r.bytes : 0), 0) / 1024),
-        whole: seen.marks.whole, links: seen.links.filter((t) => t < open).length, ...(seen.pipelines?.length && { pipelines: seen.pipelines.filter(([, there]) => there < open).length, "pipelines later": seen.pipelines.filter(([, there]) => !(there < open)).length }), // Pauses of the ten seconds after the title, as far as they exceed 50 ms.
+        whole: seen.marks.whole, surfaces: seen.frames, missingWords: seen.missingWords, firstPipeline: before[0]?.[0],
+        lastPipeline: Math.max(0, ...before.map(([, end]) => end < open ? end : 0)), links: seen.links.filter((t) => t < open).length, ...(seen.pipelines?.length && { pipelines: seen.pipelines.filter(([, there]) => there < open).length, "pipelines later": seen.pipelines.filter(([, there]) => !(there < open)).length }), // Pauses of the ten seconds after the title, as far as they exceed 50 ms.
         "over 50": seen.late.reduce((sum, [at, long]) => sum + (at < open + 10000 ? Math.max(0, long - 50) : 0), 0), "late frames": seen.late.length, longest: Math.max(0, ...seen.late.map((l) => l[1])) };
       console.log(JSON.stringify(row));
       if (seen.stood.length) console.log("   landmarks stood at", seen.stood.join(", "));
       rows[b].push({ ...row, seen, log, errors });
+      // Keep completed visits if a long matrix reaches the shared machine's timeout.
+      if (value("json")) writeFileSync(value("json"), JSON.stringify(rows));
       if (errors.length) console.log("  ", [...new Set(errors)].slice(0, 6).join("\n   "));
     } finally { await context.close(); }
   }
@@ -274,10 +315,15 @@ if (has("list")) for (const [b, list] of rows.entries()) {
 if (has("timeline")) for (const [b, list] of rows.entries()) {
   const { seen, picture } = list.at(-1);
   console.log("build", b, "marks", JSON.stringify(seen.marks), "title lifts", picture);
+  if (seen.gpu) {
+    const { built, drawn, missed } = seen.gpu;
+    const early = built.filter(([start, time]) => start + time < picture);
+    console.log("WebGPU", early.length, "built before reveal,", drawn.length, "used on visit,",
+      missed.filter(({ missed }) => missed >= picture).length, "first missed after reveal");
+  }
   for (const p of seen.programs.toSorted((x, y) => x.asked - y.asked)) if (p.asked < picture)
     console.log("program", String(p.asked).padStart(6), String(p.there ?? "-").padStart(6), String(p.KB).padStart(4) + " KB", p.name, p.own);
   for (const w of seen.workers) console.log("worker", String(w.made).padStart(6), w.url, w.answers.join(", "));
   console.log("uploads", Object.entries(seen.uploads).map(([k, v]) => k + ": " + Object.entries(v).map(([n, x]) => n + " " + (x / 1048576).toFixed(1)).join(" ")).join("\n        "));
 }
-if (value("json")) writeFileSync(value("json"), JSON.stringify(rows));
 process.exit(0);
