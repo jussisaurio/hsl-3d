@@ -11,32 +11,32 @@ function random(seed) {
 const smooth = (t) => t * t * t * (t * (t * 6 - 15) + 10);
 
 // Distance to the nearest of the points strewn over a grid of cells, one each.
-function heaps(size, cells, next) {
-  const out = new Float32Array(size ** 3);
+function heaps(size, cells, next, nearest) {
   const points = new Float32Array(cells ** 3 * 3);
   for (let i = 0; i < points.length; i++) points[i] = next();
   const scale = cells / size, wrap = (i) => (i + cells) % cells;
-  const near = new Float32Array(27 * 3);
-  for (let cz = 0; cz < cells; cz++) for (let cy = 0; cy < cells; cy++) for (let cx = 0; cx < cells; cx++) {
-    let n = 0;
-    for (let k = -1; k < 2; k++) for (let j = -1; j < 2; j++) for (let i = -1; i < 2; i++) {
-      const at = 3 * ((wrap(cz + k) * cells + wrap(cy + j)) * cells + wrap(cx + i));
-      near[n++] = cx + i + points[at];
-      near[n++] = cy + j + points[at + 1];
-      near[n++] = cz + k + points[at + 2];
-    }
-    const from = (c) => Math.ceil(c / scale), to = (c) => Math.ceil((c + 1) / scale);
-    for (let z = from(cz); z < to(cz); z++) for (let y = from(cy); y < to(cy); y++) for (let x = from(cx); x < to(cx); x++) {
-      const px = x * scale, py = y * scale, pz = z * scale;
-      let least = 9;
-      for (let i = 0; i < 81; i += 3) {
-        const dx = near[i] - px, dy = near[i + 1] - py, dz = near[i + 2] - pz, d = dx * dx + dy * dy + dz * dz;
-        if (d < least) least = d;
+  // A point contributes only within a radius of one. Visit its box, including
+  // periodic copies at the seams, instead of testing 27 neighbours per voxel.
+  nearest.fill(1);
+  const from = v => Math.max(0, Math.ceil((v - 1) / scale));
+  const until = v => Math.min(size, Math.ceil((v + 1) / scale));
+  for (let cz = -1; cz <= cells; cz++) for (let cy = -1; cy <= cells; cy++) for (let cx = -1; cx <= cells; cx++) {
+    const at = 3 * ((wrap(cz) * cells + wrap(cy)) * cells + wrap(cx));
+    const px = Math.fround(cx + points[at]), py = Math.fround(cy + points[at + 1]), pz = Math.fround(cz + points[at + 2]);
+    const x0 = from(px), x1 = until(px), y0 = from(py), y1 = until(py), z1 = until(pz);
+    for (let z = from(pz); z < z1; z++) {
+      const dz = pz - z * scale;
+      for (let y = y0; y < y1; y++) {
+        const dy = py - y * scale;
+        if (dy * dy + dz * dz >= 1) continue;
+        const row = (z * size + y) * size;
+        for (let x = x0; x < x1; x++) {
+          const dx = px - x * scale, d = dx * dx + dy * dy + dz * dz;
+          if (d < nearest[row + x]) nearest[row + x] = d;
+        }
       }
-      out[(z * size + y) * size + x] = Math.max(0, 1 - Math.sqrt(least));
     }
   }
-  return out;
 }
 
 // Smooth random hills.
@@ -81,9 +81,14 @@ function even(field) {
 export function cloudNoise(size = noiseSize) {
   const next = random(20611), shape = new Float32Array(size ** 3), fine = new Float32Array(size ** 3);
   for (const [cells, weight] of [[4, .9], [8, .42], [16, .2]]) hills(size, cells, next, shape, weight);
+  const nearest = new Float64Array(size ** 3);
   for (const [cells, whole, edge] of [[4, .55, 0], [8, .34, .55], [16, .16, .3], [32, 0, .15]]) {
-    const heap = heaps(size, cells, next);
-    for (let i = 0; i < heap.length; i++) { shape[i] += whole * heap[i]; fine[i] += edge * heap[i]; }
+    heaps(size, cells, next, nearest);
+    for (let i = 0; i < nearest.length; i++) {
+      const heap = Math.fround(1 - Math.sqrt(nearest[i]));
+      shape[i] += whole * heap;
+      fine[i] += edge * heap;
+    }
   }
   const result = new Uint8Array(2 * size ** 3), rank = even(shape), rankFine = even(fine);
   for (let i = 0; i < shape.length; i++) {
