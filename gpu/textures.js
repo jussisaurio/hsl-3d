@@ -48,6 +48,7 @@ export function formatOf(internal) {
 const wrap = { 0x2901: "repeat", 0x812f: "clamp-to-edge", 0x8370: "mirror-repeat" };
 export const compare = { 0x0200: "never", 0x0201: "less", 0x0202: "equal", 0x0203: "less-equal", 0x0204: "greater", 0x0205: "not-equal", 0x0206: "greater-equal", 0x0207: "always" };
 const views = { 0x0de1: "2d", 0x8c1a: "2d-array", 0x806f: "3d", 0x8513: "cube" };
+const littleEndian = new Uint8Array(new Uint16Array([1]).buffer)[0] === 1;
 const unrenderable = /snorm|rgb9e5/;
 
 export function makeTextures(gl) {
@@ -91,6 +92,20 @@ export function makeTextures(gl) {
   const bytesOf = (data) => data instanceof Uint8Array ? data : new Uint8Array(data.buffer ?? data, data.byteOffset ?? 0, data.byteLength);
   function write(t, level, x, y, z, w, h, d, format, type, data, unpack) {
     if (!w || !h || !d) return;
+    // Whole ground maps only. The copy goes before the pending city pass.
+    // Mark the destination in use so a later queue write cannot overtake it.
+    if (type === 0x8034 && format === 0x1908 && t.format === "rgba8unorm" && t.target === 0x0de1 &&
+        !level && !x && !y && !z && w === t.w && h === t.h && d === 1 &&
+        !unpack.flip && !unpack.premultiply && !unpack.row && !unpack.pixels && !unpack.rows && !unpack.images &&
+        littleEndian && data instanceof Uint16Array && data.length === w * h && data.byteLength >= 65536) {
+      const size = [w, h], source = device.createTexture({ size, format: "r16uint", usage: COPY_DST | TEXTURE_BINDING });
+      gl.later(source);
+      device.queue.writeTexture({ texture: source }, data, { bytesPerRow: w * 2 }, size);
+      gl.counts.bytes += data.byteLength;
+      gl.small.unpack5551(source.createView(), part(t));
+      t.used = gl.epoch;
+      return;
+    }
     if (type === 0x8033 || type === 0x8034) return write(t, level, x, y, z, w, h, d, 0x1908, 0x1401, spread16(bytesOf(data), type === 0x8033), { ...unpack, align: 1 });
     if (type === 0x1406 && t.bytes === 2) data = halves(data);
     const unit = t.bytes, given = format === 0x1907 || format === 0x8d98 ? t.channels === 1 ? 1 : 3 : format === 0x1908 ? t.stored : t.channels, texel = given * unit;

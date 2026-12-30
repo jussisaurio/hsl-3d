@@ -38,6 +38,22 @@ export function makeSmall(device, encoder) {
     const e = encoder().beginRenderPass({ colorAttachments: [], depthStencilAttachment: { view: to, depthLoadOp: "clear", depthStoreOp: "store", depthClearValue: 1 } });
     e.setPipeline(p); e.setBindGroup(0, device.createBindGroup({ layout: p.getBindGroupLayout(0), entries: [{ binding: 0, resource: from }] })); e.draw(3); e.end();
   }
+  // The ground arrives as 5/5/5/1. Match spread16's truncation to bytes
+  // before converting to the filtered RGBA picture. Never sample between words.
+  const unpacker = module("5551", `@group(0)@binding(0)var t:texture_2d<u32>;
+    @fragment fn f(i:Out)->@location(0)vec4f{
+      let word=textureLoad(t,vec2i(i.at.xy),0).r;
+      let rgb=(vec3u(word)>>vec3u(11u,6u,1u))&vec3u(31u);
+      return vec4f(vec3f(rgb*255u/vec3u(31u))/255f,f32(word&1u));
+    }`);
+  const packed = device.createRenderPipeline({ layout: "auto", vertex: { module: unpacker }, fragment: { module: unpacker, targets: [{ format: "rgba8unorm" }] } });
+  function unpack5551(from, to) {
+    const e = encoder().beginRenderPass({ colorAttachments: [{ view: to, loadOp: "clear", storeOp: "store" }] });
+    e.setPipeline(packed);
+    e.setBindGroup(0, device.createBindGroup({ layout: packed.getBindGroupLayout(0), entries: [{ binding: 0, resource: from }] }));
+    e.draw(3);
+    e.end();
+  }
   // Clears a part, or some channels, inside a pass. Colour and depth come as uniforms.
   const wipeLayout = device.createBindGroupLayout({ entries: [{ binding: 0, visibility: 3, buffer: { hasDynamicOffset: true, minBindingSize: 32 } }] });
   const wipe = ({ formats, depthFormat, samples, mask, colour, depth }) => once(`wipe ${formats} ${depthFormat} ${samples} ${mask} ${colour} ${depth}`, () => {
@@ -57,5 +73,5 @@ export function makeSmall(device, encoder) {
   copier(globalThis.navigator?.gpu?.getPreferredCanvasFormat() ?? "bgra8unorm", true, false);
   for (const format of ["rgba8unorm", "rgba8unorm-srgb", "r8unorm", "rg8unorm"]) copier(format, false, false);
   deepener("depth32float", 4);
-  return { copy, depth, wipe, wipeLayout };
+  return { copy, depth, unpack5551, wipe, wipeLayout };
 }

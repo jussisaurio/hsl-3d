@@ -14,6 +14,7 @@ test("The copies of every visit are asked for at the start, before a picture nee
   assert(start > 0);
   small.copy({ from: {}, to: {}, format: navigator.gpu?.getPreferredCanvasFormat() ?? "bgra8unorm", flip: true });
   for (const format of ["rgba8unorm", "rgba8unorm-srgb", "r8unorm", "rg8unorm"]) small.copy({ from: {}, to: {}, format, linear: true });
+  small.unpack5551({}, {});
   small.depth({ from: {}, to: {}, format: "depth32float", samples: 4 });
   smaller({ gpu: { createView: thing }, format: "rg8unorm", d: 4, levels: 2 });
   assert.equal(asked.length, start);
@@ -70,4 +71,35 @@ test("only the layers of an array that were written get new smaller levels", () 
   textures.touch(t, 1);
   gl.encoder = () => ({ copyTextureToTexture() {} });
   assert.deepEqual(made(), [0, 1]);
+});
+
+test("a whole 5551 map sends one packed view, with a temporary source until submission", () => {
+  const thing = () => ({}), writes = [], later = [], copies = [];
+  const device = {
+    createSampler: thing, createShaderModule: thing, createRenderPipeline: thing,
+    createTexture: (spec) => ({ ...spec, createView() { return this; } }),
+    queue: { writeTexture: (...args) => writes.push(args) },
+  };
+  const gl = { device, epoch: 4, later: (source) => later.push(source), counts: { bytes: 0 },
+    small: { unpack5551: (from, to) => copies.push([from, to]) } };
+  const textures = makeTextures(gl), t = textures.create(), side = 256;
+  textures.allocate(t, 0x0de1, 0x8057, side, side, 1, 1);
+  const pixels = new Uint16Array(side * side + 1).subarray(1);
+  const put = (w, data, flip = false) => textures.write(t, 0, 0, 0, 0, w, side, 1, 0x1908, 0x8034, data,
+    { align: 1, pixels: 0, rows: 0, images: 0, flip });
+  put(side, pixels);
+  const [source] = later;
+  assert.equal(source.format, "r16uint");
+  assert.deepEqual(copies, [[source, t.gpu]]);
+  assert.equal(gl.counts.bytes, pixels.byteLength);
+  assert.equal(t.used, gl.epoch);
+  assert.equal(writes[0][1], pixels);
+  assert.deepEqual(writes, [[{ texture: source }, pixels, { bytesPerRow: side * 2 }, [side, side]]]);
+  // Neither a partial picture nor a transformed upload may clear the destination.
+  put(side / 2, pixels.subarray(0, pixels.length / 2));
+  put(side, pixels, true);
+  assert.equal(copies.length, 1);
+  assert.equal(writes.length, 3);
+  assert.equal(writes[1][0].texture, t.gpu);
+  assert.equal(writes[2][0].texture, t.gpu);
 });
