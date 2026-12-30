@@ -12,10 +12,12 @@ import { atmosphereGLSL } from "./look.js";
 import { daylight } from "./lighting.js";
 import { alsoHidden } from "./presentation/behind-houses.js";
 import { clipSurvey, surveyBounds } from "./survey-view.js";
+import { unpackSphere } from "./presentation/tile-vertex.js";
 
-export function signalGeometry({ vertices, index }) {
+export function signalGeometry({ vertices, index, sphere }) {
   const geo = new T.BufferGeometry(),
     buf = new T.InterleavedBuffer(vertices, signalStride);
+  if (sphere) geo.boundingSphere = unpackSphere(sphere);
   geo.setIndex(new T.BufferAttribute(index, 1));
   for (const [name, n, i] of [
     ["position", 3, 0],

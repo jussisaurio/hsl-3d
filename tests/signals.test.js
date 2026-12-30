@@ -47,7 +47,8 @@ const source = signalVertices(
   (x, z) => 0.02 * x + 0.001 * z,
   transfer,
 );
-const poles = signalGeometry(structuredClone(source, { transfer }));
+const packet = structuredClone(source, { transfer });
+const poles = signalGeometry(packet);
 assert.equal(source.vertices.byteLength + source.index.byteLength, 0);
 const { array: indices } = poles.index;
 const { array: data, stride } = poles.attributes.position.data;
@@ -68,6 +69,13 @@ assert.equal(
   "bd9b4fda0e03d5deddd7aa4e76b8dbecef8c4e2e46da92d2a7376f2fdde6bf75",
 );
 console.log("Signal mesh bytes", bytes, "vertices", data.length / stride);
+test("the transferred signal sphere matches Three's first draw of an older packet", () => {
+  const { vertices, index } = packet;
+  const legacy = signalGeometry({ vertices, index });
+  assert.equal(legacy.boundingSphere, null);
+  legacy.computeBoundingSphere();
+  assert.deepEqual(poles.boundingSphere, legacy.boundingSphere);
+});
 assert.equal(new Set(sites.map((p) => p[0])).size, 40);
 const f = poles.attributes.fixture;
 assert(f.data.array.every(Number.isFinite));

@@ -3,6 +3,7 @@ import * as T from "three";
 import { signalTiles } from "./signal-sites.js";
 import { localTile, tileSize } from "./domain/grid.js";
 import { fixture, heads, signalStride } from "./domain/signal-plan.js";
+import { meshSphere } from "./mesh-sphere.js";
 
 export function signalVertices(
   key,
@@ -100,7 +101,9 @@ export function signalVertices(
     },
   );
   transfer.push(vertices.buffer, index.buffer);
-  return { vertices, index, bounds };
+  // The sites' XZ bounds decide when signals appear. Give Three the full
+  // fixture sphere too, so the first pinch need not walk the vertices.
+  return { vertices, index, bounds, sphere: meshSphere(vertices, signalStride) };
 
   function place(sample, emit) {
     for (const { x, z, offset, motor, pedestrian: walk, tram } of sites) {
