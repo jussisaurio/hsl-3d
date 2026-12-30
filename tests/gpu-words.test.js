@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { translate } from "../gpu/wgsl.js";
 import { keyOf, packRecipes, packWords, readWords, splitWords } from "../gpu/word-table.js";
-import { createWords, slowPhone } from "../gpu/words.js";
+import { createWords, onPhone, slowPhone } from "../gpu/words.js";
 
 const head = "#version 300 es\nprecision highp float;\n";
 const vertex = head + "in vec4 kind;in vec3 position;uniform mat4 view;uniform vec2 far[3];uniform bool on;out float n;void main(){n=on?kind.x:far[1].y;gl_Position=view*vec4(position,1.);gl_PointSize=2.;}";
@@ -97,14 +97,16 @@ test("the table brings the pipelines along, each state once", async () => {
   assert.deepEqual(await createWords({ spawn: forbidden }).recipes(), []);
 });
 
-test("the table and the app agree on what a slow phone is", async () => {
+test("the table and the app agree on touch screens and slow phones", async () => {
   const kept = Object.getOwnPropertyDescriptor(globalThis, "navigator");
   let n = 0;
   for (const matches of [true, false]) for (const pace of ["", "0.5", "0.6", "0.9"]) for (const deviceMemory of [undefined, 2, 8]) {
-    globalThis.matchMedia = () => ({ matches });
+    globalThis.matchMedia = (query) => ({ matches: matches && query === "(pointer: coarse) and (hover: none)" });
     globalThis.localStorage = { "hsl3d-pace": pace };
     Object.defineProperty(globalThis, "navigator", { value: { deviceMemory }, configurable: true });
-    const { plainTouch } = await import("../device.js?" + n++);
+    const { plainTouch, touchScreen } = await import("../device.js?" + n++);
+    assert.equal(onPhone(), touchScreen);
+    assert.equal(touchScreen, matches);
     assert.equal(slowPhone(), plainTouch, `${matches} ${pace} ${deviceMemory}`);
   }
   delete globalThis.matchMedia;

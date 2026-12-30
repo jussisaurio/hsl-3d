@@ -1,6 +1,7 @@
 import { stopRadius, stopPreparationRange } from "../domain/street.js";
 import { linkCity } from "../optics.js";
 import { primeHiddenMesh } from "../prime-mesh.js";
+import { sendAhead } from "./tile-binding.js";
 
 // Each overview owns its speculative work. A camera cut, input or suspension
 // retires the whole queue, including continuations of outstanding GL links.
@@ -123,7 +124,10 @@ export function navigationWarmup({
     }
   }
 
-  function crowd(batches) {
+  function crowd(batches, underTitle = false) {
+    // On the first dive the distant figures appear before the navigation
+    // idle queue can run. Upload their buffers without showing the actors.
+    if (underTitle && sendAhead(renderer, camera, batches)) return;
     if (!host.requestIdleCallback || !allowed()) return;
     for (const mesh of batches) materials.set(mesh.material, mesh);
     if (materials.size) offer(linkNext);

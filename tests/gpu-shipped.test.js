@@ -61,7 +61,13 @@ test("the two shipped downloads reproduce every program, with daylight usable on
   for (const key of words.keys) assert.deepEqual(decoded.get(key), words.get(key), key);
 });
 
-test("the measured flyover and street programs come first without dropping the rest of the minute", async () => {
+// Check the actual WGSL independently of the sampler stage flags in the queue.
+function fitsScreen(key, few) {
+  const { vertex, fragment } = words.get(key);
+  return !fragment.includes("wallRecords_t") || vertex.includes("wallRecords_t") === !few;
+}
+
+test("the measured flyover and street programs come first without dropping other applicable recipes", async () => {
   const { createWords } = await import("../gpu/words.js");
   const { default: opening } = await import("../gpu/opening-words.json", { with: { type: "json" } });
   assert.equal(opening.mark, table.mark);
@@ -77,6 +83,23 @@ test("the measured flyover and street programs come first without dropping the r
     assert.ok(priority.every(({ key }) => keys.has(key)));
     const offered = new Set(plan.map(({ key, ints, kinds, recipe }) => JSON.stringify([key, ints, kinds, recipe])));
     for (const { key, group, use, ints, kinds, recipe } of recipes)
-      if (!group && (use & 1) && day.table[key]) assert.ok(offered.has(JSON.stringify([key, ints, kinds, recipe])), key);
+      if (!group && (use & 1) && day.table[key])
+        assert.equal(offered.has(JSON.stringify([key, ints, kinds, recipe])), fitsScreen(key, few), key);
+  }
+});
+
+test("links, single-sample phones and dusk prepare only compatible walls but retain both for lookup", async () => {
+  const { createWords } = await import("../gpu/words.js");
+  const [day, dusk] = splitWords(table);
+  for (const [few, plain] of [[false, false], [true, false], [true, true]]) {
+    const city = createWords({ table: day, rest: () => dusk, few, plain });
+    const early = await city.recipes();
+    const walls = words.keys.filter(key => words.get(key).fragment.includes("wallRecords_t"));
+    assert.ok(walls.some(key => day.late.includes(key)));
+    for (const key of walls) assert.equal((await city.at(key)).vertex, words.get(key).vertex);
+    const plan = early.concat(await city.lateRecipes());
+    const expected = recipes.filter(({ key, group, use }) => (use & (plain ? 2 : 1)) &&
+      (!few || (!group && !day.late.includes(key))) && fitsScreen(key, few));
+    assert.deepEqual(plan, expected.filter(r => day.table[r.key]).concat(expected.filter(r => dusk.table[r.key])));
   }
 });

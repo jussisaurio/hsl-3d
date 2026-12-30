@@ -1287,7 +1287,7 @@ export function detail(x, z, quality, dist, camera, renderer, ahead, underTitle 
     // While the title covers the view, prepare the streets around the
     // point a pinch would approach. Visibility still follows the actual eye.
     if (s.street && !s.stripsSent && !sending &&
-        (eyeRange < 650 || (underTitle && warmup.ready && tileDistance(view, s, size) < 650)))
+        (eyeRange < 650 || (underTitle && warmup.preparingScenery && tileDistance(view, s, size) < 650)))
       s.stripsSent = sending = sendAhead(renderer, camera, [s.street, ...s.trims]);
     if (s.street) s.street.visible = !!s.stripsSent && withinDetail(eyeRange, 520, s.street.visible, 90);
     for (const trim of s.trims ?? []) trim.visible = s.street.visible;

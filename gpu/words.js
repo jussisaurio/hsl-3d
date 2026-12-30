@@ -21,6 +21,10 @@ export function createWords({ table, rest, spawn, onMissing = () => {}, plain = 
   const fetchRest = () => more ??= Promise.resolve(rest?.()).then((data) => { if (data) { listed.add(data); there(); } }).catch((error) => console.warn("No shaders of dusk", error));
   // What was handed out once stays, also when the table arrives later.
   const known = (key) => made.get(key) ?? listed?.get(key);
+  // facade-engine.js selects this once with the same media query as `few`.
+  // A phone reads wall records in the fragment stage (2), a desktop in both
+  // stages (3). Skip only the other layout in the queue. A draw can ask for either.
+  const otherWalls = (key) => known(key)?.slots.find((s) => s.uniform === "wallRecords")?.stages === (few ? 3 : 2);
   function miss(key, points, vertex, fragment) {
     if (missing.has(key)) return;
     missing.set(key, { key, points, vertex, fragment });
@@ -74,7 +78,7 @@ export function createWords({ table, rest, spawn, onMissing = () => {}, plain = 
       const first = [], soon = [], rest = [];
       for (const row of recipes) {
         const { key, group, use } = row;
-        if (!(use & (plain ? 2 : 1)) || late(key)) continue;
+        if (!(use & (plain ? 2 : 1)) || late(key) || otherWalls(key)) continue;
         // The title waits for the flight to the station. Queue the rest of the
         // first minute before optional work, even on a phone. A program first
         // seen in another view may also be needed by a landmark on approach.
@@ -86,7 +90,7 @@ export function createWords({ table, rest, spawn, onMissing = () => {}, plain = 
       return first.concat(soon, rest);
     }),
     // Those of dusk, when somebody has asked for the first of them. A phone builds none ahead.
-    lateRecipes: () => second.then(() => few ? [] : recipes.filter(({ key, use }) => use & (plain ? 2 : 1) && listed.late.has(key))),
+    lateRecipes: () => second.then(() => few ? [] : recipes.filter(({ key, use }) => use & (plain ? 2 : 1) && listed.late.has(key) && !otherWalls(key))),
     // For whoever cannot wait.
     now(vertex, fragment, { ints, points = false } = {}) {
       const key = keyOf(vertex, fragment, points);

@@ -123,7 +123,7 @@ export function installCrowd(scene) {
   crowdScene = scene;
   return (near, far) => {
     if (!walker) createCrowd(near, far);
-    return [shadows, walker];
+    return [shadows, walker, plainWalker, afarWalker];
   };
 }
 // Riders share these figures. Their bicycles wait until somebody can sit on them.

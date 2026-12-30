@@ -4,18 +4,29 @@
 const state = { done: 0, total: 0, ready: false, complete: false };
 const listeners = new Set();
 const held = new WeakSet();
-let open, pending = 0, finished = -Infinity;
+let prepare, open, pending = 0, finished = -Infinity;
+const preparing = new Promise((resolve) => { prepare = resolve; });
 const opened = new Promise((resolve) => { open = resolve; });
+// Give the first blocks priority, then overlap scenery with the last part of
+// pipeline compilation. The title still waits for the full picture and uploads.
+export function prepareScenery(done, total, arrived) {
+  if (prepare && total > 0 && done >= total * .7 && arrived()) {
+    prepare();
+    prepare = null;
+  }
+}
 // Roofs, cars, landmarks and others wait for the same moment. They begin one a picture. A
 // page that is hidden draws none, so a timer goes on without it.
 const picture = () => globalThis.requestAnimationFrame && !globalThis.document?.hidden
   ? new Promise((resolve) => { requestAnimationFrame(resolve); setTimeout(resolve, 100); }) : undefined;
-let turn = opened;
+let turn = preparing;
 export const warmup = {
   // Keeps something new out of the picture until its pipeline is there.
   hold(material) { held.add(material); },
   release(material) { held.delete(material); },
   holds: (material) => held.has(material),
+  preparing,
+  get preparingScenery() { return !prepare; },
   // Resolves once the first picture is there.
   opened,
   // New objects whose programs are linked pass here before they appear. A film
@@ -25,8 +36,7 @@ export const warmup = {
     const waiting = this.rehearse?.(meshes);
     return waiting ? waiting.then(appear) : appear();
   },
-  // For what nobody can make out in the first view: it waits until that is
-  // there, and the camera waits for it in turn.
+  // Start one job per picture, keeping the title over any that are still busy.
   async follow(work) {
     pending++;
     try {
@@ -58,6 +68,11 @@ export const warmup = {
 };
 export function reportWarmup(done, total, ready, complete = ready, work) {
   Object.assign(state, { done, total, ready, complete, work });
-  if (ready) open();
+  if (ready) {
+    // A skipped title or a visit without a pipeline list can go straight here.
+    prepare?.();
+    prepare = null;
+    open();
+  }
   for (const listener of listeners) listener(state);
 }

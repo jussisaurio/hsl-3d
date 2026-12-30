@@ -215,10 +215,10 @@ const planGlazing = onDemand(async () => {
   glazing = await import("./glazing.js");
   return glazing.planGlazing;
 }, { needed: (eye, range) => range <= 155, ready: () => wake() });
-// What only somebody near the street or with a vehicle needs comes behind the title.
-// Nothing of it is asked for in the middle of a drag then.
+// Leave time to paint labels in slices before the title lifts.
+shaders.preparing.then(updateStops.prepare);
 shaders.opened.then(() => {
-  for (const late of [updateStops, planGlazing, updateVehiclePanel, platform]) late.prepare();
+  for (const late of [planGlazing, updateVehiclePanel, platform]) late.prepare();
 });
 shaders.opened.then(prepareDetailIndex);
 shaders.opened.then(warmRoutes);
@@ -226,7 +226,7 @@ const receiveCrowd = ({ near, far }) => shaders.follow(async () => {
   const { installCrowd, paintCrowd } = await peopleReady();
   const batches = installCrowd(scene)(near, far);
   await paintCrowd();
-  warmup.crowd(batches);
+  warmup.crowd(batches, covered());
 });
 const traffic = roadTraffic(scene, skyline, renderer, camera, () => mapView.quality);
 build(scene, renderer, camera);
@@ -306,6 +306,7 @@ let twilight, twilightSoon = false;
 // A film draws what it needs beforehand, when it does not show.
 const mapQuiet = () => !gpu.held && (twilightSoon || covered() || (!document.hidden && !mapFocus.film && !session.follow && !navigating() &&
   dist >= overviewRange && clockRate.rests(performance.now())));
+const afterOpening = () => !opening.playing && mapQuiet();
 const warm = (quiet, variant) => import("./variant-warmup.js")
   .then(({ warmVariant }) => warmVariant(renderer, scene, camera, quiet, variant))
   .catch(error => console.warn("Shader warmup failed", error));
@@ -348,8 +349,8 @@ async function otherSnow() {
   snowLeft = false;
   await loadSnow();
   const { dusk, snow } = variantNow();
-  await warm(mapQuiet, { dusk, snow: !snow });
-  await warm(mapQuiet, { dusk: !dusk, snow: !snow });
+  await warm(afterOpening, { dusk, snow: !snow });
+  await warm(afterOpening, { dusk: !dusk, snow: !snow });
 }
 const prepareTwilight = () => prepareTurn(true);
 function prepareTurn(soon, dusk = soon || !inTwilight()) {
@@ -1489,6 +1490,7 @@ function frame(now, elapsed, targetRate, rate) {
   if (city) {
     // @ride focus
     streetFocus(street, x, z, range, camera.position);
+    street.preparing = underTitle;
     // @frame stops
     updateStops(street.x, street.z, street.range, underTitle ? openingView : undefined);
   }
@@ -1714,17 +1716,17 @@ function startMap(restore) {
   // Submit static shader variants before generating meshes on the CPU.
   if (!covered()) compileCity(renderer, scene, camera, mapView.quality);
   warmup.start();
-  landmarks(terrainLayer, shaders.opened).catch((error) => console.warn("Landmarks unavailable", error));
+  landmarks(terrainLayer, shaders.preparing).catch((error) => console.warn("Landmarks unavailable", error));
   import("./harbor.js").then(({ waterside }) => waterside(terrainLayer))
     .catch(error => console.warn("Harbour unavailable", error));
   import("./presentation/first-whole.js").then(({ firstWhole }) => firstWhole({
     renderer, scene, camera, covered, quality: () => mapView.quality,
     arrived: () => regional || blocksHere.stands(), measure: measurePace || undefined,
-    quiet: mapQuiet, turns: workAhead, ways: otherWays,
+    quiet: afterOpening, turns: workAhead, ways: otherWays,
     passes: () => compact && !smoothTouch ? prepareAerial(renderer, scene, camera, null) : prepareMotion(renderer, scene, camera),
   }));
   shaders.opened.then(loadMovingLayer).then(({ prepareMovingLayer }) =>
-    prepareMovingLayer({ renderer, scene, scenery: terrainLayer, camera, quiet: mapQuiet, wanting: () => mapView.quality >= 0.8 && !compact }),
+    prepareMovingLayer({ renderer, scene, scenery: terrainLayer, camera, quiet: afterOpening, wanting: () => mapView.quality >= 0.8 && !compact }),
   ).catch(console.warn);
   mapLoop.start(() => {
     // Automation compares pictures and positions, so it gets no camera with a

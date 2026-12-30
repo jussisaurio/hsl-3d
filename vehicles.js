@@ -1183,7 +1183,7 @@ export function fleet({ scene, renderer, card, receiveCrowd, receiveCars, doors,
       else batches.offerShell(data);
     },
   });
-  warmup.opened.then(() => exteriorStream({
+  warmup.preparing.then(() => exteriorStream({
     spawn: lateWorker, parts: lateRequest,
     receive(data) {
       receiveCrowd(unpackParts(data));

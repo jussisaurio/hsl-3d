@@ -4,7 +4,7 @@ import { Group, WebGLRenderTarget } from "three";
 import { cityCompileTarget, compileCity } from "../optics.js";
 import { asVariant, litMaterials, markReady } from "../lit-shader.js";
 import { drawAhead, drawnKinds, layoutOf } from "./pipelines.js";
-import { reportWarmup, warmup } from "./warmup-state.js";
+import { prepareScenery, reportWarmup, warmup } from "./warmup-state.js";
 import { buildBeside, wholePicture } from "./whole-picture.js";
 import { lateRecipes, shippedRecipes } from "../gpu/words.js";
 
@@ -46,13 +46,13 @@ export async function firstWhole({ renderer, scene, camera, quality, covered, ar
   while (covered() && !(whole() && passed)) {
     // The total still grows while the city arrives.
     const { done, total } = progress({ asked: counts.pipelines, built: context.built.length, later });
+    prepareScenery(done, total, arrived);
     reportWarmup(done, total + 1, false, false, { name: "the city", done, total });
     await frame();
   }
   performance.mark("hsl-whole");
   // From here on somebody looks: what no picture asks for is built slowly.
-  context.calm = true;
-  if (quiet) context.quiet = quiet;
+  context.leaveOpening(quiet);
   // Nothing that follows can stop the picture, so nobody waits for it.
   reportWarmup(counts.pipelines, counts.pipelines, true, true);
   await warmup.opened;

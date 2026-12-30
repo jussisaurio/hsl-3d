@@ -32,8 +32,8 @@
 //   context.opening         -> Promise, those of the first minute are there (group 0). The title waits for it
 //   context.patient        true inside a draw of Three.js: a program without words throws
 //                          context.unready instead of being translated in the page
-//   context.calm = true     the title has lifted: from now on what no draw has asked for
-//                           is built one at a time, with pauses
+//   context.leaveOpening(quiet) switches to building optional pipelines one at
+//                           a time, with pauses. A draw can promote one at any time.
 //   context.quiet()         set by the page: whether the hand is off the map. Until then what
 //                           no draw has asked for is not built
 //   context.ahead()         { built, waiting, over }: pipelines built in workers, and still to be built

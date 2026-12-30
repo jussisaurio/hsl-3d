@@ -37,7 +37,14 @@ export async function openContext(canvas, { alpha = false } = {}) {
   Object.defineProperties(gl, { drawingBufferWidth: { get: () => canvas.width }, drawingBufferHeight: { get: () => canvas.height } });
   // Every pipeline that a tour of the city needed is asked for now, beside all else.
   const start = (card) => { build(gl, surface, card, alpha); prepareFirst(gl, shippedRecipes(), lateRecipes()); };
-  gl.adopt = (device) => start({ adapter: card.adapter, device });
+  gl.adopt = (device) => {
+    const { calm, quiet } = gl;
+    start({ adapter: card.adapter, device });
+    // A replacement card after the opening gets no second title handoff.
+    if (calm) gl.opening.then(() => {
+      if (gl.device === device) gl.leaveOpening(quiet);
+    });
+  };
   start(card);
   globalThis.HSL_GL = gl; // for the tools
   return gl;
@@ -46,10 +53,10 @@ export async function openContext(canvas, { alpha = false } = {}) {
 // All are asked for at once. The title waits for `opening`: what the first minute draws.
 // Those of dusk follow whenever somebody needs the first of them.
 export function prepareFirst(gl, list, late) {
-  const some = (wanted) => list.then((recipes) => gl.prepare(recipes.filter(({ group }) => !group === wanted))).catch((error) => gl.fault("Preparing: " + error.message));
+  const some = (wanted) => list.then((recipes) => gl.prepare(recipes.filter(({ group }) => !group === wanted), !wanted)).catch((error) => gl.fault("Preparing: " + error.message));
   gl.opening = some(true);
   gl.prepared = Promise.all([gl.opening, some(false)]);
-  late?.then((recipes) => gl.prepare(recipes)).catch((error) => gl.fault("Preparing dusk: " + error.message));
+  late?.then((recipes) => gl.prepare(recipes, true)).catch((error) => gl.fault("Preparing dusk: " + error.message));
 }
 
 // Gives gl all its methods, for one device. Again with the next one when it was lost.
@@ -561,6 +568,16 @@ function build(gl, surface, { adapter, device }, alpha) {
     if (!l) return;
     const { p, to, of } = l;
     if (l.sampler) { p.words.slots.forEach((s, i) => { if (s.uniform === l.sampler && s.index >= l.n && s.index - l.n < v.length) p.units[i] = v[s.index - l.n]; }); return; }
+    // Three sends the coach shadows (three arrays of nine vec4s) on every
+    // material. They and the camera matrices already have the card's layout.
+    // Once any value changes the next draw needs a new block anyway.
+    if (of >= 4 && l.step === of && v.length === l.most * of && to === p.f && v instanceof Float32Array) {
+      if (!p.dirty) {
+        for (let i = 0; i < v.length; i++) if (v[i] !== to[l.at + i]) { p.dirty = true; break; }
+      }
+      to.set(v, l.at);
+      return;
+    }
     let a = l.at, b = 0;
     for (let k = Math.min(l.most, Math.ceil(v.length / of)); k > 0; k--, a += l.step) for (let c = 0; c < of; c++, b++) {
       const place = l.three ? a + c + (c / 3 | 0) : a + c, old = to[place];
@@ -605,12 +622,17 @@ function build(gl, surface, { adapter, device }, alpha) {
     return l;
   }
   const forCard = ({ vertex, ...rest }) => ({ ...rest, vertex: { ...vertex, buffers: vertex.buffers?.map(widen) } });
-  function pipelineFor(kit, kinds, recipe, listed = false) {
+  function pipelineFor(kit, kinds, recipe, listed = false, later = false) {
     const name = kinds + JSON.stringify(recipe);
     let made = kit.made.get(name);
-    if (made) return made;
+    if (made) {
+      // Aliases share a pipeline. The first draw or opening recipe promotes it
+      // even when all other work has stopped waiting for a quiet moment.
+      if (made.later && !later) { made.later = false; queueMicrotask(buildNext); }
+      return made;
+    }
     counts.pipelines++;
-    kit.made.set(name, made = { gpu: null, failed: false, wanted: false, seen: 0, skips: 0, known: !ahead, asked: false, listed, at: performance.now(), missed: 0, there: 0, key: kit.key, ints: kit.ints, kinds, recipe, kit });
+    kit.made.set(name, made = { gpu: null, failed: false, wanted: false, seen: 0, skips: 0, known: !ahead, asked: false, listed, later, at: performance.now(), missed: 0, there: 0, key: kit.key, ints: kit.ints, kinds, recipe, kit });
     made.done = new Promise((done) => { made.finish = done; });
     queue.push(made);
     queueMicrotask(buildNext); // the draw says first that it waits
@@ -625,11 +647,12 @@ function build(gl, surface, { adapter, device }, alpha) {
   const ahead = lanes ? openAhead({ lanes, wish }) : null;
   gl.learn = (job) => ahead ? ahead.build(job) : Promise.resolve();
   device.lost.then(() => ahead?.close());
-  // What no draw has asked for waits once somebody looks, until the hand is off the map.
-  const mayStart = (made) => !gl.calm || made.seen > 0 || gl.quiet();
+  // Do not fill the last opening lanes with optional builds. They can still
+  // block presentation on the GPU long after the title lifts.
+  const mayStart = (made) => made.seen > 0 || (gl.calm ? gl.quiet() : !made.later);
   let asleep = false;
   function lookAgain() {
-    if (asleep || !gl.calm || !queue.length) return;
+    if (lost || asleep || !gl.calm || !queue.length) return;
     asleep = true;
     setTimeout(() => { asleep = false; buildNext(); }, 500);
   }
@@ -648,6 +671,11 @@ function build(gl, surface, { adapter, device }, alpha) {
     }
   }
   gl.calm = false;
+  gl.leaveOpening = (quiet) => {
+    if (quiet) gl.quiet = quiet;
+    gl.calm = true;
+    buildNext();
+  };
   function next() {
     if (oneLane && resting) return -1; // whole pictures between any two
     let best = -1;
@@ -656,6 +684,7 @@ function build(gl, surface, { adapter, device }, alpha) {
     return gl.calm && (building || resting) ? -1 : queue.findIndex((made) => made.known && mayStart(made));
   }
   function buildNext() {
+    if (lost) return;
     learnNext();
     lookAgain();
     for (let at; building < atOnce && (at = next()) >= 0;) {
@@ -681,8 +710,8 @@ function build(gl, surface, { adapter, device }, alpha) {
   gl.gaps = () => [...kits.values()].flatMap((kit) => [...kit.made.values()].filter((m) => m.skips).map(({ key, skips, program, recipe, listed, at, missed, there }) => ({ key, skips, listed, at, missed, there, name: nameOf(program), body: program.fragment.slice(program.fragment.lastIndexOf("void main")).replace(/\s+/g, " ").slice(0, 160), blend: !!recipe.fragment.targets[0]?.blend, targets: recipe.fragment.targets.map((t) => t?.format).join(), depth: recipe.depthStencil?.format, samples: recipe.multisample.count })));
   gl.recipes = () => [...kits.values()].flatMap((kit) => [...kit.made.values()].filter((m) => m.wanted && m.gpu).map(({ key, ints, kinds, recipe }) => ({ key, ints, kinds, recipe })));
   // In the order of the list. Resolves when all are there; `waiting` does not count them until a draw needs one.
-  gl.prepare = async (recipes) => {
-    await Promise.all(recipes.map(async ({ key, ints, kinds, recipe }) => { const words = await wordsAt(key, ints); if (words) await pipelineFor(kitOf(key, ints, words), filterable ? kinds : kinds.replaceAll("l", "p"), recipe, true).done; }));
+  gl.prepare = async (recipes, later = false) => {
+    await Promise.all(recipes.map(async ({ key, ints, kinds, recipe }) => { const words = await wordsAt(key, ints); if (words) await pipelineFor(kitOf(key, ints, words), filterable ? kinds : kinds.replaceAll("l", "p"), recipe, true, later).done; }));
   };
   // One program with one way of reading its attributes. Bytes that count need another word in the shader.
   function variant(p, ints, points) {

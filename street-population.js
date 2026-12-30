@@ -43,7 +43,7 @@ function invite(platform) {
 
 // Borrowed until the next sample. Rendering may skip the whole frame.
 export function sampleCrowd(
-  { x, z, range },
+  { x, z, range, preparing },
   time,
   platform,
   level = crowdLevel(),
@@ -61,7 +61,7 @@ export function sampleCrowd(
     trading,
     level,
     platform,
-    range < 1.6 * crowdRange ? 455 : 0,
+    preparing || range < 1.6 * crowdRange ? 455 : 0,
   );
   // They ride with the hull, so they swell with the same clock as it does. The
   // film on the ground only counts while a picture is drawn, the puddles stay.
