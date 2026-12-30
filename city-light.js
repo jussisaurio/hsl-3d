@@ -203,11 +203,11 @@ function survey(x, z) {
   above.updateMatrixWorld();
   u.metre.value = 1 / size;
 }
-function drawCity(renderer, scene, plot) {
+function drawCity(renderer, scene, plot, repeat) {
   const { column, row, left, right, bottom, top } = plotFrustum(plot), texels = fieldTexels / plots;
   Object.assign(above, { left, right, bottom, top });
   above.updateProjectionMatrix();
-  const { overrideMaterial, background } = scene, color = renderer.getClearColor(new T.Color()), alpha = renderer.getClearAlpha();
+  const { overrideMaterial, background, matrixWorldAutoUpdate } = scene, color = renderer.getClearColor(new T.Color()), alpha = renderer.getClearAlpha();
   scene.overrideMaterial = heights;
   scene.background = null;
   renderer.setClearColor(0x000000, 1);
@@ -215,9 +215,13 @@ function drawCity(renderer, scene, plot) {
   made.city.scissor.copy(made.city.viewport);
   made.city.scissorTest = true;
   renderer.setRenderTarget(made.city);
+  // Only the projection changes between plots of the same frame. The first
+  // render has already updated every world matrix, even outside its frustum.
+  if (repeat) scene.matrixWorldAutoUpdate = false;
   try {
     renderer.render(scene, above);
   } finally {
+    scene.matrixWorldAutoUpdate = matrixWorldAutoUpdate;
     renderer.setClearColor(color, alpha);
     Object.assign(scene, { overrideMaterial, background });
   }
@@ -316,7 +320,7 @@ export function updateCityLight(renderer, scene, x, z, range, busy, next, patien
   held = !!next;
   if (stage && fieldSizeFor(range) !== size) abandon();
   for (let i = 0; i < 3; i++) {
-    advance(renderer, scene, x, z, range, busy, patience);
+    advance(renderer, scene, x, z, range, busy, patience, i > 0);
     if (!stage || !lightField.cityFrame.value.w || lightField.cityFrame.value.w === 1 / size) return;
   }
 }
@@ -325,7 +329,7 @@ function groundKnown(x, z, across) {
   const reach = across / 2 / tileSize, column = x / tileSize, row = z / tileSize;
   return terrainReady(column - reach, row - reach) && terrainReady(column + reach, row + reach);
 }
-function advance(renderer, scene, x, z, range, busy, patience) {
+function advance(renderer, scene, x, z, range, busy, patience, repeat) {
   // At night only the houses count, for the light between them.
   const dark = !sky.dayMix.value && !ahead;
   if (dark && (!bounces || fieldSizeFor(range) !== fieldSizes[0] && !stage) || !stage && !groundKnown(x, z, fieldSizeFor(range))) return;
@@ -358,7 +362,7 @@ function advance(renderer, scene, x, z, range, busy, patience) {
   if (stage === 1) {
     if (!plot) { survey(centerX, centerZ); renderer.initTexture(ground); }
     while (!(drawing >> plot & 1)) plot++;
-    drawCity(renderer, scene, plot++);
+    drawCity(renderer, scene, plot++, repeat);
     if (!(drawing >> plot)) { plot = 0; openCity(renderer); stage = dark ? 0 : 2; if (dark) { solved = -1; lightField.cityGlow.value ??= made.glow[0] ??= made.atlas(); } }
   }
   else if (stage === 2) {

@@ -239,3 +239,28 @@ test("a night can solve the day that comes next, which then costs nothing", asyn
   setFixedLight(true);
   assert.equal(steps(300, 500), summer + fieldLevels);
 });
+
+test("the three height plots of one zoom frame share just that frame's world matrices", () => {
+  const view = new Scene(), updates = [], frames = [];
+  let tick;
+  const watching = { ...renderer, render(object, camera) {
+    if (object !== view || camera.layers.mask !== 2) return;
+    if (object.matrixWorldAutoUpdate) {
+      updates.push(tick);
+      object.updateMatrixWorld();
+    }
+    frames.push(object.matrixWorld.elements[12]);
+  } };
+  for (tick = 1; tick <= 6; tick++) {
+    view.position.x = tick;
+    updateCityLight(watching, view, 300, 500, 1200, true);
+    assert.equal(view.matrixWorldAutoUpdate, true);
+    assert.equal(view.overrideMaterial, null);
+  }
+  assert.deepEqual(frames, Array.from({ length: houses }, (_, i) => 1 + Math.floor(i / 3)));
+  assert.deepEqual(updates, [1, 2, 3, 4, 5, 6]);
+  view.matrixWorldAutoUpdate = false;
+  updateCityLight(watching, view, 300, 500, 3000, true);
+  assert.equal(view.matrixWorldAutoUpdate, false);
+  assert.equal(updates.length, 6);
+});
