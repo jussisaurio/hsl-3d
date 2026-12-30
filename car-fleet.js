@@ -1,4 +1,5 @@
 import * as T from "three";
+import { prefixStream } from "./gpu/stream-prefix.js";
 import { drawOrder } from "./domain/draw-order.js";
 import { carDesigns, carKind, isTaxi, roadCar } from "./domain/road-car.js";
 import { acrossRoad, tilts } from "./domain/road-tilt.js";
@@ -84,9 +85,11 @@ export function carFleet(group, models, compact) {
     mesh.count = 0;
     mesh.visible = mesh.frustumCulled = false;
     mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
+    prefixStream(mesh.instanceMatrix);
     for (const name of ["style", "motion"]) {
       const data = new T.InstancedBufferAttribute(new Float32Array(mesh.instanceMatrix.count * 4), 4);
       mesh.geometry.setAttribute(name, data.setUsage(T.DynamicDrawUsage));
+      prefixStream(data);
     }
     group.add(mesh);
   }

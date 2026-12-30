@@ -1,9 +1,11 @@
 import { lampBatch } from "./presentation/lamp-view.js";
+import { prefixStream } from "./gpu/stream-prefix.js";
 import { skipInMirrors } from "./mirror-cull.js";
 import * as T from "three";
 import { kit, openKit } from "./domain/street-kit.js";
 import { yardRows } from "./domain/yards.js";
-import { tileSize, localTile } from "./domain/grid.js";
+import { streetRegister } from "./street-register.js";
+import { tileSize, localTile, tileKey } from "./domain/grid.js";
 import { withinDetail } from "./domain/fleet-detail.js";
 import { workerJob } from "./infrastructure/worker-job.js";
 import { growthAt, leavesLie, lookOf, modelKey, standsOut, surface } from "./presentation/street-kit-models.js";
@@ -262,10 +264,24 @@ function lampMeshes({ position, facing, pigment, index, ranges }) {
   });
 }
 
+// The camera reads displays within 32 m. Start loading their code well
+// before then, without fetching stop pages or polling an empty street.
+export function boardApproach(register) {
+  let lastX, lastZ, revision;
+  return (x, z) => {
+    if (revision === register.revision && (x - lastX) ** 2 + (z - lastZ) ** 2 < 32 ** 2) return false;
+    lastX = x;
+    lastZ = z;
+    revision = register.revision;
+    return register.candidates(x, z, 96).some((row) =>
+      row.shelter?.display && (row.x - x) ** 2 + (row.z - z) ** 2 < 96 ** 2);
+  };
+}
+
 // `link` resolves once the programs of some meshes can draw without waiting.
 // `yardOf` gives the packed yard of a resident tile.
 // `treesNear` calls back for every tree within some metres of a place.
-export async function streetKit(scene, resident, link, yardOf, treesNear) {
+export async function streetKit(scene, resident, link, yardOf, treesNear, focus) {
   const response = await assetFetch("/street-kit.bin");
   if (!response.ok) throw Error("Street kit HTTP " + response.status);
   const bytes = await response.arrayBuffer();
@@ -296,6 +312,7 @@ export async function streetKit(scene, resident, link, yardOf, treesNear) {
     uv = stream("uv", new Uint16Array(2 * capacity), 2);
   const index = new T.BufferAttribute(new Uint32Array(2.4 * capacity), 1);
   index.setUsage(T.DynamicDrawUsage);
+  for (const attribute of [position, facing, pigment, uv, index]) prefixStream(attribute);
   geometry.setIndex(index);
   const mesh = new T.Mesh(geometry, material());
   mesh.name = "street-kit";
@@ -306,7 +323,22 @@ export async function streetKit(scene, resident, link, yardOf, treesNear) {
   skipInMirrors(mesh);
   mesh.visible = false;
   const standing = lampMeshes(lamps);
-  await link?.([mesh, standing[0].mesh]);
+  // The pavement and the first visible mesh use the same decoded rows.
+  // Read only immutable pieces while the programs link. The actual eye,
+  // tile residency, yards and ground are all checked again at selection.
+  const ticket = focus && globalThis.requestIdleCallback?.(() => {
+    const { x, z } = focus;
+    for (let j = Math.floor((z - tallRange) / tileSize); j <= Math.floor((z + tallRange) / tileSize); j++)
+      for (let i = Math.floor((x - tallRange) / tileSize); i <= Math.floor((x + tallRange) / tileSize); i++) {
+        const key = tileKey(i, j);
+        if (resident(key)) rows(key);
+      }
+  });
+  try {
+    await link?.([mesh, standing[0].mesh]);
+  } finally {
+    if (ticket !== undefined) globalThis.cancelIdleCallback?.(ticket);
+  }
   // Solid from the moment it can be seen.
   publishPavement(pieces, standingAt);
   scene.add(mesh);
@@ -352,7 +384,7 @@ export async function streetKit(scene, resident, link, yardOf, treesNear) {
   const reach = compactDevice() ? 0.62 : 1;
   let lastX = Infinity, lastZ = Infinity, seen = -1, growth = 0, snowy = false, littered = false;
   // Live minutes for the departure display closest to the eye.
-  const here = { x: 0, z: 0 };
+  const here = { x: 0, z: 0 }, approaching = boardApproach(streetRegister);
   let eye = null, looked = 0, boards;
   const near = [];
   // A yard comes and goes with its tile.
@@ -385,8 +417,10 @@ export async function streetKit(scene, resident, link, yardOf, treesNear) {
       const [col, row] = localTile(key), ox = col * tileSize, oz = row * tileSize;
       if (x < ox - tallRange || z < oz - tallRange || x > ox + tileSize + tallRange || z > oz + tileSize + tallRange || !resident(key)) continue;
       for (const piece of pieces.get(key)) {
-        const d = Math.hypot(piece.x + ox - x, piece.z + oz - z);
-        if (d > spans[piece.kind][1] * reach || !standsOut(piece.kind, growth, snowy)) continue;
+        const dx = piece.x + ox - x, dz = piece.z + oz - z, limit = spans[piece.kind][1] * reach;
+        if (Math.abs(dx) > limit || Math.abs(dz) > limit) continue;
+        const d = Math.hypot(dx, dz);
+        if (d > limit || !standsOut(piece.kind, growth, snowy)) continue;
         piece.y ??= raisedAt(piece.x + ox, piece.z + oz, piece.raise);
         near.push({ piece, d, x: piece.x + ox, z: piece.z + oz });
       }
@@ -419,7 +453,7 @@ export async function streetKit(scene, resident, link, yardOf, treesNear) {
       fit.push([Math.floor(Math.atan2(z - center.z, x - center.x) * 8 / Math.PI), model, x, y, z, yaw, tag]);
     }
     fit.sort((a, b) => a[0] - b[0]);
-    for (const [, ...one] of fit) add(...one);
+    for (const [, model, x, y, z, yaw, tag] of fit) add(model, x, y, z, yaw, tag);
     for (const attribute of [position, facing, pigment, uv, index]) {
       const size = attribute === index ? corners : vertices * attribute.itemSize;
       attribute.clearUpdateRanges();
@@ -438,7 +472,7 @@ export async function streetKit(scene, resident, link, yardOf, treesNear) {
       const visible = withinDetail(distance, 330, mesh.visible, 50);
       eye = visible && distance < 60 ? Object.assign(here, { x, z }) : null;
       looked = performance.now();
-      if (eye) boards ??= import("./departures.js").then(({ cameraBoards }) => cameraBoards(() => (performance.now() - looked < 5000 ? eye : null)))
+      if (eye && !boards && approaching(x, z)) boards = import("./departures.js").then(({ cameraBoards }) => cameraBoards(() => (performance.now() - looked < 5000 ? eye : null)))
         .catch((error) => console.warn("Live displays unavailable", error));
       const grown = growthAt(season.value), white = snowCover.value >= 0.1;
       const fallen = leavesLie(season.value) && !white;

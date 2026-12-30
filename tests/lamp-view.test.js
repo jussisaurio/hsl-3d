@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { initialBytes } from "../gpu/stream-prefix.js";
 import { Frustum, Matrix4, MeshBasicMaterial, PerspectiveCamera } from "three";
 import { classic, lampBatch, lampView, polesShow, lanes } from "../presentation/lamp-view.js";
 import { lampSheet, lampSteps } from "../presentation/street-kit-models.js";
@@ -45,6 +46,7 @@ test("nothing is written while the view rests, and a small move keeps the step",
   const lamps = standing([[0, -edge + 1]]);
   place(lamps, 1, all, lens(0, 2, 0, [0, 2, -10]), true);
   const { version } = all[0].transforms;
+  assert.equal(initialBytes(all[0].transforms.array), lanes * 4);
   place(lamps, 1, all, lens(0, 2, 0, [0, 2, -10]), false);
   assert.equal(all[0].transforms.version, version);
   place(lamps, 1, all, lens(0, 2, 3, [0, 2, -10]), false);

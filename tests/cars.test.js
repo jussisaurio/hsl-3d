@@ -5,6 +5,7 @@ import test from "node:test";
 import { carFinish, carLevels, carShape, packCorner } from "../car-model.js";
 import { carDesigns, carKind, isTaxi, roadCar } from "../domain/road-car.js";
 import { indexVehicle } from "../fleet-buffers.js";
+import { initialBytes } from "../gpu/stream-prefix.js";
 import { bay, baysOf, clearances } from "../domain/parking.js";
 import { carFleet, carLook, curve, indicator, rolling } from "../car-fleet.js";
 import { parkedAt } from "../parked-cars.js";
@@ -383,6 +384,11 @@ test("a parked car visible only in the mirror survives a camera cut", async (t) 
   assert.deepEqual(render(0), []);
   assert.deepEqual(render(1500, reflected), []);
   assert.deepEqual(render(0, reflected), ["Cars 1", "Car shadows and lamps"]);
+  for (const mesh of fleet.group.children.filter(mesh => mesh.visible)) {
+    const { style, motion } = mesh.geometry.attributes;
+    for (const a of [mesh.instanceMatrix, style, motion])
+      assert.equal(initialBytes(a.array), mesh.count * a.itemSize * 4);
+  }
   assert.deepEqual(render(0), []);
 });
 

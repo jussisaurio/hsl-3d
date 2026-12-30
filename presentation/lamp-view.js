@@ -1,5 +1,6 @@
 import { DynamicDrawUsage, InstancedBufferGeometry, InstancedInterleavedBuffer, InterleavedBufferAttribute, Mesh, Vector3 } from "three";
 import { touchScreen } from "../device.js";
+import { prefixStream } from "../gpu/stream-prefix.js";
 import { skipInMirrors } from "../mirror-cull.js";
 import { withinDetail } from "../domain/fleet-detail.js";
 
@@ -12,6 +13,7 @@ export const polesShow = (above, focal, touch = touchScreen) => !touch || .118 *
 export function lampBatch(material, capacity) {
   const geometry = new InstancedBufferGeometry();
   const transforms = new InstancedInterleavedBuffer(new Float32Array(capacity * lanes), lanes).setUsage(DynamicDrawUsage);
+  prefixStream(transforms);
   geometry.setAttribute("anchor", new InterleavedBufferAttribute(transforms, 3, 0));
   geometry.setAttribute("yaw", new InterleavedBufferAttribute(transforms, 3, 3));
   geometry.instanceCount = 0;

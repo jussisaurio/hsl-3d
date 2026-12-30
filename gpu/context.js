@@ -1,5 +1,6 @@
 // A WebGL2 context that draws with WebGPU. See interface.js for the plan.
 import { openAhead } from "./ahead.js";
+import { initialBytes } from "./stream-prefix.js";
 import { backlog } from "./backlog.js";
 import { compare, formatOf, makeTextures } from "./textures.js";
 import { bytesOf, makeVertices, vertexBindings, widen } from "./vertices.js";
@@ -150,10 +151,12 @@ function build(gl, surface, { adapter, device }, alpha) {
   gl.bufferData = (target, data, usage, from = 0, length = 0) => {
     const b = bufferAt(target), unit = data.BYTES_PER_ELEMENT ?? 1, size = typeof data === "number" ? data : length ? length * unit : data.byteLength - from * unit;
     if (target === 0x88eb) { b.size = size; return; }
+    const written = !b.gpu && usage === 0x88e8 && !from && !length && ArrayBuffer.isView(data)
+      ? initialBytes(data) : size;
     vertices.forget(b);
     if (!b.gpu || b.size !== size || b.used === gl.epoch) { if (b.gpu) gl.later(b.gpu); b.gpu = newBuffer(size); b.size = size; b.used = -1; }
     b.version++;
-    if (typeof data !== "number" && size) put(b.gpu, 0, bytes(data, from * unit, size));
+    if (typeof data !== "number" && written) put(b.gpu, 0, bytes(data, from * unit, written));
   };
   gl.bufferSubData = (target, at, data, from = 0, length = 0) => {
     const b = bufferAt(target), unit = data.BYTES_PER_ELEMENT ?? 1;

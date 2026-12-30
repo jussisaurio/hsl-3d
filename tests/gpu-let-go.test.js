@@ -1,6 +1,8 @@
 // One of the quick checks: npm run test:contracts
 import test from "node:test";
 import assert from "node:assert/strict";
+import { BufferAttribute, DynamicDrawUsage } from "three";
+import { prefixStream } from "../gpu/stream-prefix.js";
 
 // A card that only remembers what was destroyed. Whatever else is asked of it, it answers.
 const destroyed = [], sent = [];
@@ -24,6 +26,43 @@ await new Promise(setImmediate);
 
 const filled = (size) => { const b = gl.createBuffer(); gl.bindBuffer(0x8892, b); gl.bufferData(0x8892, new Uint8Array(size), 0x88e4); return b; };
 const wait = () => new Promise(setImmediate);
+
+test("a fresh stream uploads the live prefix and can grow into its full allocation", () => {
+  const target = 0x8892, data = new Uint16Array(1024);
+  const attr = new BufferAttribute(data, 2);
+  prefixStream(attr);
+  attr.addUpdateRange(0, 40);
+  const buffer = gl.createBuffer();
+  gl.bindBuffer(target, buffer);
+  const start = gl.counts.bytes;
+  gl.bufferData(target, data, DynamicDrawUsage);
+  assert.equal(buffer.gpu.size, 2048);
+  assert.equal(gl.counts.bytes - start, 80);
+  const allocation = buffer.gpu;
+  gl.bufferSubData(target, 0, data, 0, 960);
+  assert.equal(buffer.gpu, allocation);
+  assert.equal(gl.counts.bytes - start, 80 + 1920);
+  // Reuse, explicit views, unmarked streams and sparse edits remain ordinary writes.
+  const size = () => {
+    const bytes = gl.counts.bytes;
+    gl.bufferData(target, data, DynamicDrawUsage);
+    return gl.counts.bytes - bytes;
+  };
+  assert.equal(size(), 2048);
+  gl.bindBuffer(target, gl.createBuffer());
+  const before = gl.counts.bytes;
+  gl.bufferData(target, data, DynamicDrawUsage, 10, 100);
+  gl.bindBuffer(target, gl.createBuffer());
+  gl.bufferData(target, data.slice(), DynamicDrawUsage);
+  assert.equal(gl.counts.bytes - before, 200 + 2048);
+  attr.addUpdateRange(60, 4);
+  gl.bindBuffer(target, gl.createBuffer());
+  assert.equal(size(), 2048);
+  attr.clearUpdateRanges();
+  attr.addUpdateRange(12, 4);
+  gl.bindBuffer(target, gl.createBuffer());
+  assert.equal(size(), 2048);
+});
 
 test("no copy selection draws all, an explicit empty selection draws none", () => {
   const copies = gl.getExtension("HSL_copies");
