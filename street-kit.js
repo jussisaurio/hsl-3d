@@ -1,3 +1,4 @@
+import { kitWriter } from "./presentation/street-kit-stream.js";
 import { lampBatch } from "./presentation/lamp-view.js";
 import { prefixStream } from "./gpu/stream-prefix.js";
 import { skipInMirrors } from "./mirror-cull.js";
@@ -285,7 +286,7 @@ export async function streetKit(scene, resident, link, yardOf, treesNear, focus)
   const response = await assetFetch("/street-kit.bin");
   if (!response.ok) throw Error("Street kit HTTP " + response.status);
   const bytes = await response.arrayBuffer();
-  const { buffer, platforms, models, lamps } = await workerJob(
+  const { buffer, platforms, models, moving, up, lamps } = await workerJob(
     () => new Worker(new URL("./street-kit.worker.js", import.meta.url), { type: "module" }), bytes, [bytes]);
   const { names, keys, rows } = openKit(buffer);
   const kitKeys = new Set([...keys(), ...platforms.keys()]);
@@ -356,29 +357,7 @@ export async function streetKit(scene, resident, link, yardOf, treesNear, focus)
   };
 
   let vertices = 0, corners = 0;
-  function add({ points, corners: triangles, count }, x, y, z, yaw, tag) {
-    const c = Math.cos(yaw), s = Math.sin(yaw);
-    const p = position.array, n = facing.array, q = pigment.array, t = uv.array;
-    for (let i = 0, k = 0; i < count; i++, k += 12) {
-      const v = vertices + i, a = points[k], b = points[k + 2], nx = points[k + 3], nz = points[k + 5];
-      p[3 * v] = x + a * c - b * s;
-      p[3 * v + 1] = y + points[k + 1];
-      p[3 * v + 2] = z + a * s + b * c;
-      n[4 * v] = 126 * (nx * c - nz * s);
-      n[4 * v + 1] = 126 * points[k + 4];
-      n[4 * v + 2] = 126 * (nx * s + nz * c);
-      n[4 * v + 3] = tag;
-      q[4 * v] = Math.min(255, 255 * points[k + 6]);
-      q[4 * v + 1] = Math.min(255, 255 * points[k + 7]);
-      q[4 * v + 2] = Math.min(255, 255 * points[k + 8]);
-      q[4 * v + 3] = points[k + 9];
-      t[2 * v] = 65535 * points[k + 10];
-      t[2 * v + 1] = 65535 * points[k + 11];
-    }
-    for (let i = 0; i < triangles.length; i++) index.array[corners + i] = vertices + triangles[i];
-    vertices += count;
-    corners += triangles.length;
-  }
+  const add = kitWriter(moving, up, position.array, facing.array, pigment.array, uv.array, index.array);
 
   // A phone keeps the same street with a shorter reach.
   const reach = compactDevice() ? 0.62 : 1;
@@ -453,7 +432,11 @@ export async function streetKit(scene, resident, link, yardOf, treesNear, focus)
       fit.push([Math.floor(Math.atan2(z - center.z, x - center.x) * 8 / Math.PI), model, x, y, z, yaw, tag]);
     }
     fit.sort((a, b) => a[0] - b[0]);
-    for (const [, model, x, y, z, yaw, tag] of fit) add(model, x, y, z, yaw, tag);
+    for (const [, model, x, y, z, yaw, tag] of fit) {
+      add(model, x, y, z, yaw, tag, vertices, corners);
+      vertices += model.count;
+      corners += model.corners.length;
+    }
     for (const attribute of [position, facing, pigment, uv, index]) {
       const size = attribute === index ? corners : vertices * attribute.itemSize;
       attribute.clearUpdateRanges();

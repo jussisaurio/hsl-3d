@@ -1,3 +1,4 @@
+import { packKitModels } from "../presentation/street-kit-stream.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { streetKit, boardApproach } from "../street-kit.js";
@@ -25,12 +26,12 @@ test("reading a tile during linking never commits a selection for a past camera"
   const post = (x) => ({ kind: kit.bin, variant: 0, x, z: 100, yaw: 0 });
   const a = [post(100)], b = [post(100), post(102)];
   const bytes = packKit([], [[stationTile, a], [tileKey(1, 0), b]]);
-  const models = kitModels([a, b]), lamps = lampSheet();
+  const { models, moving, up } = packKitModels(kitModels([a, b])), lamps = lampSheet();
   const saved = { fetch, Worker: globalThis.Worker, requestIdleCallback: globalThis.requestIdleCallback, cancelIdleCallback: globalThis.cancelIdleCallback };
   t.after(() => Object.assign(globalThis, saved));
   globalThis.fetch = async () => new Response(bytes);
   globalThis.Worker = class extends EventTarget {
-    postMessage(buffer) { this.onmessage({ data: { buffer, models, platforms: new Map(), lamps } }); }
+    postMessage(buffer) { this.onmessage({ data: { buffer, models, moving, up, platforms: new Map(), lamps } }); }
     terminate() {}
   };
   let idle;
