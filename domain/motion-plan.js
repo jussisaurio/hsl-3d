@@ -164,6 +164,7 @@ function reach(mode, points, j, before, still) {
 }
 // The way and the speeds of a stretch follow from its first and last
 // acceleration. Hold both to what a driver does, and never go backwards.
+// at() returns metres travelled and writes speed into the pose being sampled.
 function drive(v, way, w, h, cap) {
   const m = way / h, hold = (a) => Math.max(-most.brake, Math.min(most.gain, a));
   let first = hold((6 * m - 4 * v - 2 * w) / h), final = hold((-6 * m + 2 * v + 4 * w) / h);
@@ -174,10 +175,16 @@ function drive(v, way, w, h, cap) {
   }
   if (v + h * (first + final) / 2 < 0) {
     // It stands before the time is up.
-    if (v < 1e-6) return { way: 0, end: 0, at: () => [0, 0] };
+    if (v < 1e-6) return { way: 0, end: 0, at(t, out) { out.pace = 0; return 0; } };
     const stop = Math.max(v / most.brake, Math.min(h, way > 0 ? 2 * way / Math.max(v, 1e-9) : 0));
     const time = Math.min(h, stop);
-    return { way: v * time / 2, end: v - v * h / time > 0 ? v - v * h / time : 0, at: (t) => t < time ? [v * t - v * t * t / time / 2, v - v * t / time] : [v * time / 2, 0] };
+    return {
+      way: v * time / 2, end: v - v * h / time > 0 ? v - v * h / time : 0,
+      at(t, out) {
+        out.pace = t < time ? v - v * t / time : 0;
+        return t < time ? v * t - v * t * t / time / 2 : v * time / 2;
+      },
+    };
   }
   // A dip below nothing on the way: brake less at first.
   if (first < 0 && final > 0) {
@@ -185,7 +192,13 @@ function drive(v, way, w, h, cap) {
     if (dip > v) first = -(v / h + Math.sqrt(v * v / h / h + 2 * v * final / h));
   }
   const rise = (final - first) / h;
-  return { way: v * h + h * h * (2 * first + final) / 6, end: Math.max(0, v + h * (first + final) / 2), at: (t) => [v * t + first * t * t / 2 + rise * t ** 3 / 6, Math.max(0, v + first * t + rise * t * t / 2)] };
+  return {
+    way: v * h + h * h * (2 * first + final) / 6, end: Math.max(0, v + h * (first + final) / 2),
+    at(t, out) {
+      out.pace = Math.max(0, v + first * t + rise * t * t / 2);
+      return v * t + first * t * t / 2 + rise * t ** 3 / 6;
+    },
+  };
 }
 // A curve that leaves one place along its heading and arrives along the other,
 // walked by its length. It also leaves as bent as the last one ended, or the
@@ -262,9 +275,8 @@ export function stretch(mode, points, i) {
         out.pace = 0;
         return out;
       }
-      const [gone, pace] = way.pace.at(Math.max(0, Math.min(way.h, time - from.time)));
+      const gone = way.pace.at(Math.max(0, Math.min(way.h, time - from.time)), out);
       way.curve.at(gone, out);
-      out.pace = pace;
       return out;
     },
   };
@@ -281,7 +293,14 @@ function arrive(from, { x, z, angle, speed }, time, out) {
 // Without a next report it does for some seconds what it did before: going on,
 // or braking for a stop. Then it waits.
 function coast(from, { x, z, angle, speed, way: last }) {
-  const trend = last ? last.pace.at(last.h)[1] - last.pace.at(Math.max(0, last.h - 1))[1] : 0;
+  let trend = 0;
+  if (last) {
+    const reading = { pace: -0 };
+    last.pace.at(last.h, reading);
+    const end = reading.pace;
+    last.pace.at(Math.max(0, last.h - 1), reading);
+    trend = end - reading.pace;
+  }
   const slows = trend < -0.3, onward = slows ? 0 : 5, brake = slows ? Math.min(2, -trend) : 1.1;
   const stop = speed / brake, s = Math.sin(angle * degrees), c = -Math.cos(angle * degrees);
   return {

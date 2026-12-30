@@ -73,6 +73,17 @@ test("no bus of the recording moves as a bus could not", () => {
 const report = (time, x, speed, more) => ({ time, x, z: 0, angle: 90, speed, line: "9", to: "Pasila", ...more });
 const stream = (...points) => ({ id: "v", mode: "tram", points, pose: {} });
 
+test("the last second of braking sets the pace beyond the final report", () => {
+  const v = stream(report(0, 0, 10), report(3, 21, 4));
+  const { pace: before } = interpolate(v, 2, false);
+  const { pace, x } = interpolate(v, 3, false);
+  const after = interpolate(v, 4, false);
+  assert(before > pace && pace > after.pace);
+  assert(Math.abs(after.pace - (2 * pace - before)) < 1e-9);
+  assert(Math.abs(after.x - x - (pace + after.pace) / 2) < 1e-9);
+  assert.equal(interpolate(v, 6, false).pace, 0);
+});
+
 test("a vehicle stands still at its stop although its fixes wander", () => {
   const v = stream(report(0, 0, 8), report(3, 18, 4), report(6, 24, 0), report(9, 24.8, 0), report(12, 23.6, 0), report(15, 24.4, 0));
   const { x, angle } = pose(v, 6.5).vehicle;
