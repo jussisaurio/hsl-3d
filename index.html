@@ -79,6 +79,11 @@
         stroke-linejoin: round;
       }
       .net .stops { stroke: #1d394c; stroke-width: 12 }
+      /* Let the desktop compositor paint both skies and the track sheet before
+         they fade independently. Release the hint once the title leaves. */
+      @media (hover: hover) and (pointer: fine) {
+        .first #title:before, .first #title:after, .first .net svg:first-child { will-change: opacity }
+      }
       .net .lamps { opacity: 0.004; will-change: opacity; --core: #ffdfae; --halo: #ffb454 }
       .day .lamps { --core: #fff; --halo: #dfe9f2 }
       .lamps path { stroke: var(--halo) }
