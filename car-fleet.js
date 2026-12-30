@@ -10,7 +10,7 @@ import { withinDetail } from "./domain/fleet-detail.js";
 import { trafficOpacity, trafficRadius } from "./application/street-traffic.js";
 import { trafficRange } from "./application/street-frame.js";
 import { outsideView } from "./visibility.js";
-import { roadAlong } from "./terrain.js";
+import { groundVersion, roadAlong } from "./terrain.js";
 import { laneHeights } from "./lane-heights.js";
 
 // New registrations in Finland are mostly grey, black and white, followed by
@@ -127,18 +127,19 @@ export function carFleet(group, models, compact) {
     }
     if (rgb) for (let i = 0; i < 3; i++) mesh.instanceColor.array[n * 3 + i] = rgb[i];
   }
+  // Beyond the last transition even a car keeping its finer mesh has switched.
+  const margin = 0.15, lastTier = tiers.length - 1, edge = tiers[lastTier - 1].range, distant = edge + edge * margin;
   // Returns the level drawn, so a car keeps its mesh across the threshold.
   function submit(distance, previous, rgb, transform) {
-    let level = 0;
-    const last = tiers.length - 1;
-    while (level < last && !withinDetail(distance, tiers[level].range, previous <= level, tiers[level].range * 0.15)) level++;
-    while (level < last && tiers[level].mesh.count >= tiers[level].capacity) level++;
+    let level = distance >= distant ? lastTier : 0;
+    while (level < lastTier && !withinDetail(distance, tiers[level].range, previous <= level, tiers[level].range * margin)) level++;
+    while (level < lastTier && tiers[level].mesh.count >= tiers[level].capacity) level++;
     const { mesh, capacity } = tiers[level];
     if (mesh.count >= capacity) return level;
     write(mesh, mesh.count++, transform, rgb);
     // Beyond a few blocks a contact shadow is smaller than a pixel. Lamps in
     // the dark carry further and draw the streets from the air.
-    if (distance < (style[3] > 0 && lampsLit() ? lampReach : cardReach)) write(base, base.count++, transform);
+    if (distance < cardReach || (distance < lampReach && style[3] > 0 && lampsLit())) write(base, base.count++, transform);
     return level;
   }
 
@@ -147,13 +148,17 @@ export function carFleet(group, models, compact) {
   let last = 0;
   function moving() {
     const pose = {};
-    let cursor = 0, started = false;
-    const appearance = (car) => car.drawn ??= { look: carLook(car), level: 0, pace: 0, dive: 0, glow: 0, seen: 0 };
+    let cursor = 0, version, started = false;
+    // Keep the spring and lamp state in doubles from the first draw.
+    const appearance = (car) => car.drawn ??= { look: carLook(car), level: 0, pace: -0, dive: -0, glow: -0, seen: -0 };
     // On the first approach the cars have not yet moved. Warm the samples
     // around their starting points without advancing the simulation.
     function prepare(cars, street, hour) {
       const radius = trafficRadius(street.range);
       if (started || street.range > trafficRange + radius) return;
+      // Terrain and bridge arrivals invalidate the heights already sampled.
+      const current = groundVersion();
+      if (current !== version) { cursor = 0; version = current; }
       // Share a two millisecond slice with kerbside preparation.
       const until = performance.now() + 2, reach = radius + 4;
       while (cursor < cars.length && performance.now() < until) {
@@ -166,6 +171,11 @@ export function carFleet(group, models, compact) {
         lane.front(t);
         lane.rear(t);
         lane.bank(t);
+        // The first worker step may cross a two-metre sample boundary.
+        const ahead = t + car.speed * 0.05;
+        lane.front(ahead);
+        lane.rear(ahead);
+        lane.bank(ahead);
       }
       return until;
     }
@@ -181,7 +191,8 @@ export function carFleet(group, models, compact) {
         if (opacity <= 0.01) continue;
         const was = appearance(car), look = was.look;
         const design = carDesigns[look.kind];
-        const away = Math.hypot(x - eye.x, z - eye.z);
+        const dx = x - eye.x, dz = z - eye.z;
+        const away = Math.abs(dx) < 140 && Math.abs(dz) < 140 ? Math.hypot(dx, dz) : Infinity;
         const near = car.samples && away < 140;
         const body = near ? rolling(car, design.rear, Math.min(1, (140 - away) / 30), pose) : car;
         // Near the eye a car leaves the middle of its lane in a bend.

@@ -451,3 +451,28 @@ test("preparing traffic leaves the solver untouched and submits the same instanc
   assert(expected.every(frame => frame.length > 0));
   assert.deepEqual(run(true), expected);
 });
+
+test("the first moving car crosses a sample boundary on the latest deck without a cold lookup", async (t) => {
+  const { useDecks } = await import("../terrain.js");
+  mockPlates(t);
+  t.mock.method(performance, "now", () => 10000);
+  const fleet = testFleet(), drive = fleet.moving(), samples = new Float32Array(500);
+  for (let i = 0; i < 100; i++) samples.set([2 * i, 0, 6, 1, 0], i * 5);
+  const car = { samples, t: 39.9, length: 198, shape: 0.3, paint: 0.5, rank: 0.6, speed: 6, braking: true };
+  const street = { x: 40, z: 0, range: 2300 }, hour = { level: 1, taxis: 1 };
+  let reads = 0;
+  t.after(() => useDecks(undefined));
+  useDecks(() => 3);
+  drive.prepare([car], street, hour);
+  useDecks(() => { reads++; return 7; });
+  drive.prepare([car], street, hour);
+  assert(reads > 0);
+  reads = 0;
+  Object.assign(car, { t: 40.1, x: 40.1, z: 0, dx: 1, dz: 0, alpha: 0.75 });
+  fleet.begin(new Vector3(40, 1700, -800));
+  drive([car], { ...street, range: 1917 });
+  const mesh = fleet.group.children[4];
+  assert.equal(mesh.count, 1);
+  assert.equal(mesh.instanceMatrix.array[13], Math.fround(7.018));
+  assert.equal(reads, 0);
+});
