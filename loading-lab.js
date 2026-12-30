@@ -7,7 +7,10 @@ const phases = {
     ["tiles", "const work = streetSchedule.sample("],
     ["street", "if (!regional) monitor?.gpu();"],
     ["stops", "// @frame stops"],
+    ["transfer", "const localRange = regional ? Infinity : street.range;"],
+    ["platform", "platform.sample(feed, now * 0.001,"],
     ["signals", "// @ride signals"],
+    ["glazing", "// @ride glazing"],
     ["crowd", "// @frame crowd"],
     ["cars", "// @ride cars"],
     ["streetDraw", "// @frame streetdraw"],
@@ -23,10 +26,21 @@ const phases = {
     ["end", "monitor?.finish(regional, dist, x, z, work.rideFrame);"],
   ],
   "traffic.js": [
+    ["cycles", "const riders = cycles?.step("],
+    ["forecast", "return (actors = sample(street,"],
     ["fleetBegin", "fleet.begin(eye, frustum, mirror);"],
     ["moving", "if (actors) drive(actors, street);"],
     ["parking", "if (street.range < trafficRange) parked?."],
     ["fleetEnd", "fleet.finish();"],
+  ],
+  "street-population.js": [
+    ["walkers", "const actors = below.afoot || below.company"],
+    ["passengers", "const company = radius ? aboard("],
+    ["indoors", "const indoors = company ? peopleIndoors("],
+  ],
+  "crowd.js": [
+    ["selectCrowd", "const visible = selectCrowd("],
+    ["writeCrowd", "writeCrowd(visible, time, eye, frustum, mirrorView, umbrellas, fineRange);"],
   ],
   "stops.js": [
     ["islands", "// @ride islands"],
