@@ -192,7 +192,10 @@ export async function kerbside(fleet, cyclesReady) {
       const b = near[i];
       if (eye && (b.x - eye.x) ** 2 + (b.z - eye.z) ** 2 >= (horizontal + b.radius) ** 2) continue;
       if ((b.x - x) ** 2 + (b.z - z) ** 2 >= (radius + b.radius) ** 2) continue;
-      for (const car of resident(b.key)) {
+      if (fleet.hidden?.(b.x, b.z, b.radius)) continue;
+      const list = resident(b.key);
+      for (let j = 0; j < list.length; j++) {
+        const car = list[j];
         if (eye && (car.x - eye.x) ** 2 + (car.z - eye.z) ** 2 >= limit) continue;
         const opacity = trafficOpacity(car, street, radius);
         if (opacity <= 0.01) continue;

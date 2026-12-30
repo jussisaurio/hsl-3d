@@ -24,6 +24,15 @@ export function ahead(
   // The cars roll from the time `from` to `until`.
   let running = false, pending = false, round = 0, last = 0, from = 0, until = 0, solved = 0, target = 0, atX = 0, atZ = 0, reach = 0;
 
+  // Keep the car on its interpolation record so values() can visit them
+  // in insertion order without materialising a pair per car and picture.
+  function remember(car) {
+    const way = spare.pop() ?? {};
+    way.car = car;
+    ways.set(car, way);
+    return way;
+  }
+
   // What is seen now goes to where the answer says.
   function learn(state) {
     round++;
@@ -33,7 +42,7 @@ export function ahead(
       const car = cars[id];
       let way = ways.get(car);
       const seen = !!way;
-      if (!seen) ways.set(car, way = spare.pop() ?? {});
+      if (!seen) way = remember(car);
       const end = t + speed * over;
       const start = seen ? car.t : end - Math.min(end, speed * (goal - last)), run = (end - start + car.length) % car.length;
       way.t = start;
@@ -49,7 +58,8 @@ export function ahead(
       car.braking = braking;
     });
     // The worker no longer has these in sight.
-    for (const [car, way] of ways) if (way.round !== round) {
+    for (const way of ways.values()) if (way.round !== round) {
+      const car = way.car;
       if (car.alpha <= 0.01) { drop(car, way); continue; }
       Object.assign(way, { t: car.t, run: Math.min(car.speed * (goal - last), car.length - car.t), speed: car.speed, pace: car.speed, alpha: car.alpha, fade: 0 });
     }
@@ -66,7 +76,8 @@ export function ahead(
   function place(now) {
     const share = until > from ? Math.min(1, (now - from) / (until - from)) : 1, late = Math.max(0, now - until);
     let count = 0;
-    for (const [car, way] of ways) {
+    for (const way of ways.values()) {
+      const car = way.car;
       const t = way.t + way.run * share + way.pace * late;
       car.t = t >= car.length ? t % car.length : t;
       car.speed = way.speed + (way.pace - way.speed) * share;
@@ -125,7 +136,7 @@ export function ahead(
       if (!state) return;
       pending = false;
       advance(cars, frame, visible);
-      for (const car of visible) ways.set(car, Object.assign(spare.pop() ?? {}, { t: car.t, run: 0, speed: car.speed, pace: car.speed, alpha: car.alpha, fade: car.alpha, round }));
+      for (const car of visible) Object.assign(remember(car), { t: car.t, run: 0, speed: car.speed, pace: car.speed, alpha: car.alpha, fade: car.alpha, round });
       running = true;
       from = until = solved = now;
       if (!ask(frame, true)) return settle(), visible;

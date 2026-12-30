@@ -95,9 +95,9 @@ export function carFleet(group, models, compact) {
   const matrix = new Float32Array(16), style = new Float32Array(4), motion = new Float32Array(4);
   let planes, frustum, mirror, eye;
 
-  const hidden = (x, z) => {
-    if (planes && outsideView(planes, x, z, 0, 6) &&
-      (!mirror || (mirror.planes && outsideView(mirror.planes, x, z, 0, 6)))) return true;
+  const hidden = (x, z, extent = 0) => {
+    if (planes && outsideView(planes, x, z, 0, 6 + extent) &&
+      (!mirror || (mirror.planes && outsideView(mirror.planes, x, z, 0, 6 + extent)))) return true;
   };
   const unseen = () => frustum && !frustum.intersectsSphere(bounds) && !mirror?.intersectsSphere(bounds);
   function settle(car, x, z) {
@@ -243,13 +243,14 @@ export function carFleet(group, models, compact) {
   }
   // A parked car keeps its pose. Only its level and visibility change.
   function park(car, opacity) {
-    const { x, z } = car;
-    if (hidden(x, z)) return;
-    position.set(x, car.matrix[13], z);
+    // The exact centre is already known. Only moving cars need the
+    // preliminary test that saves having to sample the road.
+    position.set(car.x, car.matrix[13], car.z);
+    if (unseen()) return;
     const distance = position.distanceTo(eye);
     // Under three pixels a standing car only costs time. Moving ones stay.
     opacity *= Math.min(1, (parkingHorizon - distance) / 300);
-    if (opacity <= 0.01 || unseen()) return;
+    if (opacity <= 0.01) return;
     style[0] = car.look.code;
     style[1] = opacity;
     style[2] = car.hazard ? hazard : 0;

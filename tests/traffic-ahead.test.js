@@ -4,10 +4,44 @@ import assert from "node:assert/strict";
 import { trafficRoutes } from "../tools/traffic-files.js";
 import { makeCars, placeOn, samplePose } from "../simulation/traffic-routes.js";
 import { ahead } from "../traffic-ahead.js";
+import { trafficStep } from "../infrastructure/traffic-step.js";
 import { bodyGap, createTrafficSolver } from "../simulation/traffic-motion.js";
 
 const routes = trafficRoutes();
 const buses = [{ mode: "bus", x: 130, z: 443, speed: 0, angle: 88 }, { mode: "tram", x: 295, z: 420, speed: 0, angle: 180 }];
+
+test("prediction keeps draw order when cars fade out and later return", (t) => {
+  const cars = makeCars(routes.slice(0, 10)).slice(0, 4), step = trafficStep(cars);
+  let request;
+  const worker = Object.assign(new EventTarget(), {
+    postMessage(data) { request = data; }, terminate() {},
+  });
+  const predictor = ahead([], cars, {
+    worker,
+    advance(_, frame, shown) {
+      for (const id of [1, 3]) {
+        cars[id].alpha = 1;
+        shown.push(cars[id]);
+      }
+    },
+  });
+  t.after(() => predictor.close());
+  worker.onmessage({ data: null });
+  let now = 1;
+  function draw(ids) {
+    if (ids) {
+      step.writeResult(request.state, ids.map(id => ({ ...cars[id], alpha: 1 })));
+      worker.onmessage({ data: request });
+    }
+    now += 0.05;
+    return predictor.predict({ now, dt: 0.05, x: 0, z: 0, radius: 600, vehicles: [] }).map(car => car.id);
+  }
+  assert.deepEqual(draw(), [1, 3]);
+  assert.deepEqual(draw([0, 1, 2]), [1, 0, 2]);
+  assert.deepEqual(draw([0, 2]), [0, 2]);
+  assert.deepEqual(draw([0, 2]), [0, 2]);
+  assert.deepEqual(draw([0, 1, 2, 3]), [0, 2, 1, 3]);
+});
 
 // The real worker with real transfers. An answer arrives `late` seconds after it was asked for.
 async function pair(cars, late) {

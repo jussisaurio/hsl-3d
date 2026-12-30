@@ -386,6 +386,37 @@ test("a parked car visible only in the mirror survives a camera cut", async (t) 
   assert.deepEqual(render(0), []);
 });
 
+test("parking rejects whole blocks but keeps the visible tail of a rank in order", async (t) => {
+  const { kerbside, atKerb } = await import("../parked-cars.js");
+  const { publishFootprints } = await import("../domain/footprints.js");
+  const row = [0, 0, 0, 37, true], rank = [...atKerb(row)];
+  t.mock.method(globalThis, "fetch", async () => new Response(JSON.stringify([row])));
+  t.after(() => publishFootprints("parking"));
+  mockPlates(t);
+  const fleet = testFleet(), place = t.mock.method(fleet, "place");
+  const draw = await kerbside(fleet, { begin() {}, draw() {}, finish() {} });
+  const eye = new Vector3(0, 80, 0), street = { x: 0, z: 0, range: 80 };
+  function beyond(x) {
+    const view = new Frustum();
+    for (const plane of view.planes) plane.setComponents(1, 0, 0, -x);
+    return view;
+  }
+  function render(view, mirror) {
+    fleet.begin(eye, view, mirror);
+    draw(street, eye);
+    fleet.finish();
+    const mesh = fleet.group.children[3];
+    return Array.from({ length: mesh.count }, (_, i) => mesh.instanceMatrix.array[i * 16 + 12]);
+  }
+  assert.deepEqual(render(beyond(400), beyond(500)), []);
+  assert.equal(place.mock.callCount(), 0);
+  // The six metre sphere of the last included car straddles the plane.
+  const edge = rank[3].x + 5;
+  const expected = rank.slice(0, 4).map(car => Math.fround(car.x));
+  assert.deepEqual(render(beyond(400), beyond(edge)), expected);
+  assert.deepEqual(render(beyond(edge)), expected);
+});
+
 test("preparing traffic leaves the solver untouched and submits the same instances", (t) => {
   mockPlates(t);
   t.mock.method(performance, "now", () => 10000);
