@@ -81,6 +81,7 @@ test("loading and ride probes instrument current source without executing a benc
     "streets",
     "world",
     "infrastructure/tile-residency",
+    "traffic",
   ]) {
     const code = loadingLab().transform(source(file), "/" + file + ".js");
     assert.match(code, /window.loadTrace/);

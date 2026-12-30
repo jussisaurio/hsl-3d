@@ -10,7 +10,9 @@ import { gzipSync } from "node:zlib";
 // Where the time of a first visit goes, for one or more Pages builds in turn:
 //   node tools/first-visit.js dist-pages [another/dist-pages]
 //     [--runs=3] [--mbit=9] [--rtt=85] [--cpu=4] [--phone] [--again] [--light=night] [--wait=16] [--list] [--timeline] [--trace=file] [--json=file] [--query=]
-//     [--zoom] dive immediately after reveal and count all pauses for ten seconds
+//     [--zoom] dive immediately after reveal, count canvas frames and missed
+//       60 Hz refreshes during input, and track pauses for ten seconds
+//       (--timeline also collects phase times from a --loading-lab build)
 //     [--concurrency=3,6] sets in-flight pipelines for the respective builds
 // The server speaks HTTP/2 as GitHub Pages does, sends at --mbit in all and
 // starts each answer one round trip late. Requests take turns by the urgency
@@ -102,6 +104,7 @@ function watch([salt, timeline, light, pipelines, zoom]) {
   globalThis.__HSL_REPLAY__ = true;
   localStorage.setItem("hsl3d-light", light);
   const seen = (window.visit = { late: [], frames: 0 });
+  if (zoom) seen.draws = [];
   let last;
   requestAnimationFrame(function beat(now) {
     seen.first ??= document.body?.classList.contains("first") ? undefined : now;
@@ -134,6 +137,12 @@ function watch([salt, timeline, light, pipelines, zoom]) {
     const { getCurrentTexture } = GPUCanvasContext.prototype;
     GPUCanvasContext.prototype.getCurrentTexture = function () {
       if (!seen.open) seen.frames++;
+      else if (zoom) {
+        // One timestamp per screen frame, even when multiple passes acquire
+        // the canvas. A browser animation callback alone needn't draw the city.
+        const at = document.timeline.currentTime - seen.open;
+        if (at !== seen.draws.at(-1)) seen.draws.push(at);
+      }
       return getCurrentTexture.call(this);
     };
     GPUDevice.prototype.createRenderPipelineAsync = async function (what) {
@@ -228,6 +237,7 @@ try {
       await page.goto(origin + base + value("query", ""), { waitUntil: "commit" });
       if (has("zoom")) {
         await page.waitForFunction(() => window.visit?.open, null, { timeout: 90000 });
+        await page.evaluate(() => { window.visit.zoomStart = performance.now() - window.visit.open; });
         if (has("phone")) {
           for (let turn = 0; turn < 4; turn++) {
             for (let step = 0; step <= 14; step++) {
@@ -249,6 +259,7 @@ try {
           }
           await page.keyboard.up("Control");
         }
+        await page.evaluate(() => { window.visit.zoomEnd = performance.now() - window.visit.open; });
         await page.waitForFunction(() => performance.now() - window.visit.open >= 10000);
       } else await page.waitForFunction(() => window.visit?.over, null, { timeout: 90000 });
       await page.waitForTimeout(wait * 1000);
@@ -263,6 +274,7 @@ try {
         paint: performance.getEntriesByName("first-contentful-paint")[0]?.startTime,
         marks: Object.fromEntries(performance.getEntriesByType("mark").filter((m) => m.name.startsWith("hsl-")).map((m) => [m.name.slice(4), Math.round(m.startTime)])) }));
       if (has("timeline")) {
+        seen.phases = await page.evaluate(() => window.loadTrace);
         const gpu = await page.evaluate(() => {
           const gl = globalThis.HSL_GL;
           return gl && {
@@ -290,6 +302,14 @@ try {
         whole: seen.marks.whole, surfaces: seen.frames, missingWords: seen.missingWords, firstPipeline: before[0]?.[0],
         lastPipeline: Math.max(0, ...before.map(([, end]) => end < open ? end : 0)), links: seen.links.filter((t) => t < open).length, ...(seen.pipelines?.length && { pipelines: seen.pipelines.filter(([, there]) => there < open).length, "pipelines later": seen.pipelines.filter(([, there]) => !(there < open)).length }), // Pauses of the ten seconds after the title, as far as they exceed 50 ms.
         "over 50": seen.late.reduce((sum, [at, long]) => sum + (at < open + 10000 ? Math.max(0, long - 50) : 0), 0), "late frames": seen.late.length, longest: Math.max(0, ...seen.late.map((l) => l[1])) };
+      if (seen.draws?.length) {
+        // Include the frame spanning the first input, exclude the idle tail.
+        const gaps = seen.draws.slice(1).flatMap((t, i) =>
+          t > seen.zoomStart && seen.draws[i] < seen.zoomEnd ? [t - seen.draws[i]] : []);
+        row.zoomFrames = gaps.length;
+        row.zoomMissed60 = gaps.reduce((sum, dt) => sum + Math.max(0, Math.round(dt * .06) - 1), 0);
+        row.zoomWorst = Math.round(Math.max(0, ...gaps) * 10) / 10;
+      }
       console.log(JSON.stringify(row));
       if (seen.stood.length) console.log("   landmarks stood at", seen.stood.join(", "));
       rows[b].push({ ...row, seen, log, errors });

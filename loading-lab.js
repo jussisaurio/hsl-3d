@@ -3,11 +3,16 @@
 const phases = {
   "main.js": [
     ["frame", "monitor?.begin(now, targetRate);"],
+    ["camera", "// @frame camera"],
     ["tiles", "const work = streetSchedule.sample("],
     ["street", "if (!regional) monitor?.gpu();"],
+    ["stops", "// @frame stops"],
+    ["signals", "// @ride signals"],
     ["crowd", "// @frame crowd"],
     ["cars", "// @ride cars"],
     ["streetDraw", "// @frame streetdraw"],
+    ["trafficDraw", "traffic.draw(cars, street,"],
+    ["sound", "// @ride sound"],
     ["lampsUpdate", "if (city) updateStreet(street.x"],
     ["sun", "if (city && !below.afoot) updateSun(renderer,"],
     ["fleet", "monitor?.mark('street');"],
@@ -17,13 +22,19 @@ const phases = {
     ["overlay", "overlay.draw({"],
     ["end", "monitor?.finish(regional, dist, x, z, work.rideFrame);"],
   ],
+  "traffic.js": [
+    ["fleetBegin", "fleet.begin(eye, frustum, mirror);"],
+    ["moving", "if (cars) drive(cars, street);"],
+    ["parking", "if (street.range < trafficRange) parked?."],
+    ["fleetEnd", "fleet.finish();"],
+  ],
   "streets.js": [
     ["irradiance", "    updateField(eye);"],
     ["prefix", "updatePrefix(bulbs, m);"],
   ],
   "world.js": [
     ["mount", "assembleTile(entry, data, tex);"],
-    ["wires", "mountCatenary(entry, data.wires);"],
+    ["wires", "overhead?.mountCatenary(entry, data.wires);"],
     ["bank", "reflectBank(group,ground,entry.grid);"],
     ["roofs", "fittings?.mountRoofs(entry);"],
     ["matrix", "lockTile(entry.group);"],
@@ -52,7 +63,13 @@ export function loadingLab() {
       if (!points) return;
       for (const [label, needle] of points) {
         if (src.split(needle).length !== 2) throw Error("Missing or ambiguous probe " + label);
-        src = src.replace(needle, '(window.loadTrace??=[]).push(["' + label + '",performance.now()]);' + needle);
+        // A probe after a receiver such as 'overhead?.' still parses, but
+        // splits its method call and breaks the instrumented build at runtime.
+        const start = src.indexOf(needle);
+        if (src.slice(src.lastIndexOf("\n", start) + 1, start).trim())
+          throw Error("Probe inside statement: " + label);
+        const view = label === "frame" ? ",now,dist" : "";
+        src = src.replace(needle, '(window.loadTrace??=[]).push(["' + label + '",performance.now()' + view + ']);' + needle);
       }
       return src;
     },
