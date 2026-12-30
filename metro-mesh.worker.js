@@ -1,3 +1,5 @@
+import { meshSphere } from "./mesh-sphere.js";
+import { surveyBounds } from "./survey-bounds.js";
 import { crossingMeshes } from "./crossing-meshes.js";
 import { crossingPlan } from "./domain/crossings.js";
 import { name, survey } from "./domain/metro-hall.js";
@@ -27,5 +29,16 @@ self.onmessage = ({ data: asked }) => {
   if (asked?.rails) layTracks(asked.rails);
   const { solid, clear, treads, signs, shutters } = !asked ? wayMeshes() : asked === "stairs" ? hallStairsMeshes() : asked === "ring" ? tunnelMeshes() : asked === "west" ? westMeshes() : asked.west !== undefined ? shortWayMeshes(westExits[asked.west][0]) : asked.exit !== undefined ? shortWayMeshes((asked.of ? waysUp[asked.of].exits : exits)[asked.exit][0]) : asked.wayUp ? (shortWays[asked.wayUp] ? shortWayMeshes(asked.wayUp) : waysUp[asked.wayUp].deep ? deepWayMeshes(waysUp[asked.wayUp].deep) : hakaniemiMeshes()) : asked.crossing ? crossingMeshes(crossingPlan(asked.crossing)) : hallMeshes(asked.station === name ? survey() : stationPlan(asked.station));
   const buffers = [solid, clear].flatMap((part) => part ? [part.position, part.normal, part.lit, part.ids, part.index].map(({ buffer }) => buffer) : []);
+  // The passages and hall stairs land together. Walk their vertices here
+  // before transferring the buffers, including every point for Three's sphere
+  // but only the drawn triangles (no light ramps) for the passage clusters.
+  if (!asked || asked === "stairs") {
+    solid.sphere = meshSphere(solid.position, 3);
+    if (clear) clear.sphere = meshSphere(clear.position, 3);
+    if (!asked) {
+      solid.boxes = surveyBounds(solid.position, 3, solid.index.subarray(0, solid.inner));
+      buffers.push(solid.boxes.buffer);
+    }
+  }
   self.postMessage({ solid, clear, signs, shutters, treads: treads?.map(({ chart: { x, y, w, h }, ...tread }) => ({ ...tread, chart: { x, y, w, h } })) }, buffers);
 };

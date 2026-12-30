@@ -1,4 +1,5 @@
-import { clipSurvey, surveyBounds } from "./survey-view.js";
+import { unpackSphere } from "./presentation/tile-vertex.js";
+import { clipSurvey } from "./survey-view.js";
 import { drawOrder } from "./domain/draw-order.js";
 import { pictureOnly } from "./presentation/card-only.js";
 import { makeSmaller } from "./presentation/smaller-pictures.js";
@@ -136,7 +137,8 @@ export function partGeometry(part, count = part.inner) {
   geometry.setAttribute("lit", new T.BufferAttribute(part.lit, 2));
   geometry.setAttribute("finish", new T.BufferAttribute(part.ids, 1));
   geometry.setIndex(new T.BufferAttribute(part.index.slice(0, count), 1));
-  geometry.computeBoundingSphere();
+  if (part.sphere) geometry.boundingSphere = unpackSphere(part.sphere);
+  else geometry.computeBoundingSphere();
   return geometry;
 }
 // `paint` gives some finishes another colour, for one hall.
@@ -177,14 +179,18 @@ export async function metroWay(renderer, camera, scene) {
   const glass = new T.Mesh(partGeometry(clear), wayMaterial(uniforms, { CLEAR: true }, true));
   glass.renderOrder = drawOrder.metroGlass;
   group.add(new T.Mesh(partGeometry(solid), wayMaterial(uniforms)), glass);
-  const [passages] = group.children, { attributes, index } = passages.geometry;
-  clipSurvey(passages, surveyBounds(attributes.position.array, 3, index.array), undefined, true);
+  const [passages] = group.children;
+  clipSurvey(passages, solid.boxes, undefined, true);
   // One looks down the stairs and on below a house, which presentation/behind-houses.js does not know.
   passages.userData.goesBelow = true;
   const steps = new T.Mesh(stepGeometry(treads), wayMaterial(uniforms, { TREADS: true }));
   // From the platform one sees the way only through its doors, so nothing of it is
   // drawn unless those are in the picture.
   const whole = group.children[0].geometry.boundingSphere, doorway = new T.Sphere(new T.Vector3(house.west, levels.platform + 2, shaft.middle), 5);
+  // Paint the signs in the first of the three upload slots, keeping the
+  // worker reply short without adding another wait on the way down.
+  await uploadSlot();
+  renderer.initTexture(baked);
   const picture = signPicture(), plates = signPlates(signs, picture);
   // Slats before the platform, until its hall is here.
   const shutter = slats();
@@ -198,8 +204,6 @@ export async function metroWay(renderer, camera, scene) {
   fromHall[1].geometry.boundingSphere = fromHall[0].geometry.boundingSphere;
   group.add(...fromHall);
   const behind = [group.children[0], group.children[1], steps, plates];
-  await uploadSlot();
-  renderer.initTexture(baked);
   await uploadSlot();
   renderer.initTexture(stairsBaked);
   await uploadSlot();
