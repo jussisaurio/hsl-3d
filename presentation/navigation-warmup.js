@@ -76,7 +76,7 @@ export function navigationWarmup({
 
   // Once the first picture is ready there may be a few quiet frames still
   // under the title. The opening never waits for these jobs.
-  function beforeReveal({ covered, sheltersReady, shelters, company }) {
+  function beforeReveal({ covered, sheltersReady, shelters, company, sun }) {
     const current = currentView();
     function queue(work) {
       if (!current() || !covered()) return;
@@ -94,6 +94,7 @@ export function navigationWarmup({
       catch (error) { console.warn("Signal preview unavailable", error); }
     }));
     if (!saveData()) queue(company);
+    if (sun) queue(() => sun(renderer, scene, queue));
     Promise.resolve(sheltersReady).then(() => queue(shelters));
   }
 

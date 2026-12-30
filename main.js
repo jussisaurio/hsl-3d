@@ -89,7 +89,7 @@ import { wetUniforms } from "./wet-street.js";
 import { waterSeen } from "./water-view.js";
 import { drawCrowd, forwardCrowd, peopleReady, prepareCompany, sampleCrowd } from "./street-crowd.js";
 import { stopLift } from "./islands.js";
-import { missedLight, sunDrawnSince, updateSun } from "./sunlight.js";
+import { missedLight, prepareSun, sunDrawnSince, updateSun } from "./sunlight.js";
 import { updateCityLight } from "./city-light.js";
 import { lineHops } from "./line-hops.js";
 import { createMapSelection } from "./application/map-selection.js";
@@ -220,7 +220,7 @@ shaders.preparing.then(updateStops.prepare);
 shaders.opened.then(() => {
   for (const late of [planGlazing, updateVehiclePanel]) late.prepare();
   warmup.beforeReveal({
-    covered, sheltersReady: platform.prepare(), company: prepareCompany,
+    covered, sheltersReady: platform.prepare(), company: prepareCompany, sun: prepareSun,
     shelters(x, z) {
       if (platform.shelters?.canPrepare && streetRegister.count)
         platform.shelters.prepareShelters(streetRegister.nearest(x, z));

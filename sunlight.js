@@ -170,6 +170,41 @@ let cache,
   lastY,
   lastWidth,
   drawnAt = -Infinity;
+
+// The opening map predates the stops and roof equipment. Three links a
+// separate depth program for instances, their colours and vertex normals.
+// Borrow one geometry of each kind, without changing or drawing any caster.
+export function prepareSun(renderer, scene, queue) {
+  if (!cache || !daylight.value || renderer.getRenderTarget()) return;
+  const kinds = new Set();
+  scene.traverse((object) => {
+    const { geometry } = object;
+    if (!object.isMesh || !geometry?.attributes.position || !object.layers.test(light.layers)) return;
+    const kind = [!!object.isInstancedMesh, !!object.instanceColor, !!geometry.attributes.normal].join();
+    if (kinds.has(kind)) return;
+    kinds.add(kind);
+    queue(() => {
+      if (renderer.getRenderTarget() || !daylight.value || !object.parent) return;
+      const sample = object.isInstancedMesh ? new T.InstancedMesh(geometry, depth, 0) : new T.Mesh(geometry, depth);
+      if (object.instanceColor) sample.instanceColor = object.instanceColor;
+      try {
+        renderer.setRenderTarget(cache);
+        renderer.compile(sample, light);
+        const program = renderer.properties.get(depth).currentProgram;
+        // The link can finish after this turn. Never wait for it here.
+        queue(() => {
+          try { if (program.isReady()) program.getUniforms(); }
+          catch (error) { console.warn("Sun uniforms unavailable", error); }
+        });
+      } catch (error) {
+        console.warn("Sun preview unavailable", error);
+      } finally {
+        renderer.setRenderTarget(null);
+      }
+    });
+  });
+}
+
 const center = new T.Vector3();
 const spots = [], later = [], touched = { x: 0, y: 0, w: 0, h: 0 };
 // The light field smooths away what is narrower than three metres. `thin`

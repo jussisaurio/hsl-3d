@@ -1,7 +1,9 @@
 // One of the quick checks: npm run test:contracts
 import test from "node:test";
 import assert from "node:assert/strict";
-import { Scene, Mesh } from "three";
+import { BoxGeometry, Color, InstancedMesh, Scene, Mesh } from "three";
+import { daylight } from "../lighting.js";
+import { prepareSun, sunPrograms, updateSun } from "../sunlight.js";
 import { navigationWarmup } from "../presentation/navigation-warmup.js";
 
 function fixture(options = {}) {
@@ -273,4 +275,68 @@ test("a data-saving visit skips the optional crowd download", async () => {
   await Promise.resolve();
   while (queue.size) step();
   assert.deepEqual(calls, ["signals", "shelters"]);
+});
+
+test("the title links the actual sun casters one kind at a time without drawing", t => {
+  const { warm, scene, renderer, step, queue } = fixture({ signals: { prepare() {} } });
+  const old = daylight.value;
+  t.after(() => { daylight.value = old; });
+  daylight.value = true;
+  renderer.render = () => {};
+  updateSun(renderer, scene, 0, 0, 1000);
+  const { material, camera, target } = sunPrograms();
+  const geometry = new BoxGeometry(), plain = new Mesh(geometry);
+  const copy = new InstancedMesh(geometry, plain.material, 1);
+  const painted = new InstancedMesh(geometry, plain.material, 1);
+  painted.setColorAt(0, new Color());
+  painted.visible = false;
+  const flat = new Mesh(geometry.clone().deleteAttribute("normal"));
+  const casters = [plain, copy, painted, flat, plain.clone()];
+  for (const mesh of casters) mesh.layers.enable(1);
+  scene.add(...casters, new InstancedMesh(flat.geometry, plain.material, 1));
+  const own = casters.map(mesh => mesh.material), links = [], read = [];
+  renderer.render = assert.fail;
+  renderer.compile = (sample, eye) => {
+    links.push([sample, eye, renderer.getRenderTarget()]);
+    const program = { isReady: () => sample.geometry !== flat.geometry, getUniforms: () => read.push(sample) };
+    renderer.properties.set(sample.material, { currentProgram: program });
+  };
+  const jobs = { covered: () => true, sun: prepareSun, company() {}, shelters() {} };
+  warm.beforeReveal(jobs);
+  step(); step(); step();
+  step(3);
+  assert.equal(links.length, 0);
+  for (let n = 1; n <= 4; n++) {
+    step();
+    assert.equal(links.length, n);
+    assert.equal(renderer.getRenderTarget(), null);
+  }
+  while (queue.size) step();
+  assert.equal(links.length, 4);
+  const expected = new Set(casters.slice(0, 4));
+  for (const [mesh, eye, bound] of links) {
+    const source = casters.find(caster => caster.geometry === mesh.geometry &&
+      caster.isInstancedMesh === mesh.isInstancedMesh && caster.instanceColor === mesh.instanceColor);
+    assert.ok(expected.delete(source));
+    assert.equal(mesh.material, material);
+    assert.equal(eye, camera);
+    assert.equal(bound, target);
+  }
+  assert.equal(read.length, 3);
+  assert.deepEqual(casters.map(mesh => mesh.material), own);
+  assert.equal(painted.visible, false);
+
+  const active = {};
+  renderer.setRenderTarget(active);
+  prepareSun(renderer, scene, assert.fail);
+  assert.equal(renderer.getRenderTarget(), active);
+  renderer.setRenderTarget(null);
+  const warn = t.mock.method(console, "warn", () => {});
+  renderer.compile = () => { throw Error("not available"); };
+  warm.beforeReveal(jobs);
+  step(); step(); step(); step();
+  assert.equal(warn.mock.callCount(), 1);
+  assert.equal(renderer.getRenderTarget(), null);
+  warm.cancel();
+  assert.equal(queue.size, 0);
 });
