@@ -220,6 +220,10 @@ function drawCity(renderer, scene, plot, repeat) {
   if (repeat) scene.matrixWorldAutoUpdate = false;
   try {
     renderer.render(scene, above);
+    // Each plot clears its own depth. Only the red channel carries heights
+    // into the next frame and the later sweeps.
+    const gl = renderer.getContext();
+    gl.invalidateFramebuffer(gl.DRAW_FRAMEBUFFER, [gl.DEPTH_ATTACHMENT]);
   } finally {
     scene.matrixWorldAutoUpdate = matrixWorldAutoUpdate;
     renderer.setClearColor(color, alpha);

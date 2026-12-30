@@ -18,6 +18,15 @@ const drawn = [], scene = new Scene();
 performance.now = () => clock;
 globalThis.requestAnimationFrame = (next) => setImmediate(next);
 const canvas = new EventTarget(), card = standInCard();
+const discarded = [];
+Object.assign(card, {
+  DRAW_FRAMEBUFFER: 0x8ca9, DEPTH_ATTACHMENT: 0x8d00,
+  invalidateFramebuffer(frame, attachments) {
+    assert.equal(frame, card.DRAW_FRAMEBUFFER);
+    assert.deepEqual(attachments, [card.DEPTH_ATTACHMENT]);
+    discarded.push({ target, at: drawn.length });
+  },
+});
 const renderer = {
   domElement: canvas, getContext: () => Object.assign(card, { whole: async () => {} }), initTexture() {},
   getScissorTest: () => false, setScissorTest() {}, getScissor: (area) => area, setScissor() {},
@@ -59,6 +68,9 @@ test("the field appears only once every level is solved, a slice a frame", async
   drawn.length = 0;
   assert.equal(lightField.cityFrame.value.w, 0);
   assert.equal(steps(0, 0), houses + summer + fieldLevels);
+  assert.equal(discarded.length, houses);
+  assert(discarded.every(({ target, at }, i) => at === i + 1 && target === drawn[0].target));
+  assert(drawn[0].target.depthBuffer && drawn[0].target.scissorTest);
   assert.equal(lightField.cityFrame.value.w, 1 / fieldSize);
   assert(lightField.cityGlow.value && lightField.cityShade.value);
   assert.equal(drawn[0].object, scene, "the city is drawn from above first");
