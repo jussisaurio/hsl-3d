@@ -167,8 +167,10 @@ export function makeCars(routes, retainPaths = false) {
         // Drives while the level of the hour is above its rank.
         rank: (phase + i * golden) % 1,
         away: false,
-        alpha: 0,
-        waiting: 0,
+        // Preserve double slots through worker transfer. Like the poses
+        // below, both can take fractional values on the first step.
+        alpha: -0,
+        waiting: -0,
         crossingRoom: Infinity,
         half: roadCar.halfEnvelope,
         body: carDesigns[carKind(shape)],
