@@ -75,7 +75,7 @@ export function navigationWarmup({
   }
 
   // Once the first picture is ready there may be a few quiet frames still
-  // under the title. No links, uploads or work that the opening waits for.
+  // under the title. The opening never waits for these jobs.
   function beforeReveal({ covered, sheltersReady, shelters, company }) {
     const current = currentView();
     function queue(work) {
@@ -87,7 +87,12 @@ export function navigationWarmup({
         work(x, z);
       });
     }
-    queue(signals.prepare);
+    // Send the nearest signal mesh before the first street frame.
+    // It remains detached until the camera actually reaches it.
+    queue((x, z) => signals.prepare(x, z, mesh => {
+      try { sendAhead(renderer, camera, [mesh]); }
+      catch (error) { console.warn("Signal preview unavailable", error); }
+    }));
     if (!saveData()) queue(company);
     Promise.resolve(sheltersReady).then(() => queue(shelters));
   }

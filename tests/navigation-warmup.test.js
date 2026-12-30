@@ -202,6 +202,21 @@ test("a phone gets the inside of the vehicle it offers, and no other", () => {
   assert(!calls.includes("cabins"));
 });
 
+test("a failed signal upload leaves the other idle jobs available", t => {
+  const failure = Error("device lost");
+  const warn = t.mock.method(console, "warn", () => {});
+  const { warm, renderer, step, calls } = fixture({
+    signals: { prepare: (x, z, send) => send(new Mesh()) },
+  });
+  renderer.getRenderTarget = () => { throw failure; };
+  warm.beforeReveal({ covered: () => true, company: () => calls.push("company"), shelters() {} });
+  step();
+  assert.equal(warn.mock.calls[0].arguments[1], failure);
+  step();
+  assert.deepEqual(calls, ["company"]);
+  warm.cancel();
+});
+
 test("street preparation borrows separate idle turns only while the title covers the city", async () => {
   const { warm, state, step, calls, queue } = fixture({
     signals: { prepare: (x, z) => calls.push(["lights", x, z]) },

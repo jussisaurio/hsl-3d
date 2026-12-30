@@ -175,10 +175,11 @@ export function signals(scene) {
   }
   // At most one nearby tile in an idle turn. Keep it off scene until
   // a warm request or a visible draw. Retire it with its tile generation.
-  function prepare(x, z) {
+  function prepare(x, z, send) {
     for (const batch of batches.values()) {
       if (!batch.mesh && !batch.prepared && distanceToSites(batch.packet.bounds, x, z) < 350) {
         batch.prepared = build(batch.packet);
+        send?.(batch.prepared);
         return;
       }
     }

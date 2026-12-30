@@ -258,10 +258,13 @@ test("an idle turn prepares signal geometry without publishing it or consuming a
   lights.update(x, z, 605, 0);
   lights.update(x, z, 590, 1);
   assert.equal(reads, 0);
-  lights.prepare(x, z);
+  let sent;
+  lights.prepare(x, z, mesh => { sent = mesh; });
+  assert(sent?.isMesh);
+  assert.equal(sent.parent, null);
   assert(reads > 0);
   const first = reads;
-  lights.prepare(x, z);
+  lights.prepare(x, z, assert.fail);
   lights.update(x, z, 580, 2);
   assert.equal(reads, first);
   assert.equal(layer.children.length, 0);
