@@ -330,6 +330,25 @@ test("a station can supply commuters without mounting a concourse mesh", () => {
   assert.equal(created, 1);
 });
 
+test("the crowd limit respects fractional distances and stable ties", () => {
+  const select = createCrowdDrawList(), eye = { x: 0, y: 1, z: 0 };
+  const group = [1.4, 1.2, -1.2, 1.1, 0, 900, 1023].map(px => ({ px, pz: 0 }));
+  group.push({ px: 0, pz: 0, seated: true, y: 2.3 });
+  const compare = (actors, limit) => {
+    const distance = p => p.px ** 2 + (p.seated ? (p.y - eye.y) ** 2 : 0);
+    const expected = [...actors].sort((a, b) => distance(a) - distance(b)).slice(0, limit);
+    const actual = select(actors, limit, "", eye);
+    assert.equal(actual.length, expected.length);
+    for (let i = 0; i < actual.length; i++) assert.equal(actual[i].actor, expected[i]);
+  };
+  for (const limit of [0, 1, 3, 5, Infinity]) compare(group, limit);
+  compare([...group, { px: 1024, pz: 0 }], 3);
+  const large = Array.from({ length: 4097 }, (_, i) => ({ px: (4096 - i) / 8, pz: 0 }));
+  compare(large, 460);
+  compare(large.slice(1), 460);
+  compare(group.reverse(), 3);
+});
+
 test("separate views neither overwrite detail history nor reorder the street", () => {
   const east = createCrowdDrawList(),
     west = createCrowdDrawList();
