@@ -178,3 +178,50 @@ test("a future live pose can draw but cannot act or move a reconnecting rider", 
   assert.equal(session.sample(current, 2000).x, 10);
   assert.equal(session.observed, stream.pose);
 });
+
+function recordedBus(id, count = 10) {
+  const v = bus(id, 9000);
+  v.points = Array.from({ length: count }, (_, i) => ({
+    ...v.points[0], time: 100 + 3 * i, z: -15 * i,
+  }));
+  return v;
+}
+
+test("between sweeps a bounded slice of the recording prepares without moving vehicles", () => {
+  const buses = Array.from({ length: 40 }, (_, i) => recordedBus(String(i)));
+  const { calls, read } = fixture(...buses);
+  const replay = { online: false, connected: false };
+  const prepared = () => buses.filter(v => v.points[2].knot).length;
+  read(101.9, replay);
+  assert.equal(prepared(), 0);
+  const poses = buses.map(v => ({ ...v.pose }));
+  for (const [time, count] of [[102, 16], [102.1, 32], [102.2, 40]]) {
+    read(time, replay);
+    assert.deepEqual(calls, []);
+    assert.equal(prepared(), count);
+    assert.deepEqual(buses.map(v => v.pose), poses);
+    assert(buses.every(v => v.cursor === 0 && !v.points[3].knot));
+  }
+  // An ordinary interpolator without preparation, including after a seek.
+  const reference = recordedBus("0");
+  interpolate(reference, 101.9, false);
+  for (const time of [103, 103.6, 105, 100, 103.2]) {
+    read(time, replay);
+    assert.deepEqual(buses[0].pose, interpolate(reference, time, false));
+  }
+});
+
+test("live fixes, unfinished recording tails and future kerb positions stay unplanned", () => {
+  const live = recordedBus("live");
+  const { read } = fixture(live);
+  read(102);
+  read(102.1);
+  assert(!live.points[2].knot);
+  const tail = recordedBus("tail", 7), stop = recordedBus("stop"), ready = recordedBus("ready");
+  stop.points[2].speed = 0;
+  const playback = fixture(tail, stop, ready);
+  for (const time of [102, 102.1]) playback.read(time, { online: false, connected: false });
+  assert(ready.points[2].knot);
+  assert(!tail.points[2].knot);
+  assert(!stop.points[2].knot);
+});

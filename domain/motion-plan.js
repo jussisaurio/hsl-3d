@@ -79,6 +79,21 @@ const round = (a) => (a % 360 + 360) % 360;
 // corner. A leap of the fixes is caught up a little faster than they report.
 const most = { gain: 1.4, brake: 2.2, radius: { tram: 15, train: 150, other: 8 }, hurry: 1.25, extra: 1.5 };
 
+// A recording can change hundreds of reports on the same second. Prepare
+// the following stretch only when it needs a single new knot. Even the
+// last fix in view() consults its neighbour, so a later extension of the
+// recording must have nothing left to add to that calculation.
+export function prepareRecordedStretch({ mode, points, cursor }, time) {
+  if (cursor == null || mode === "metro" || mode === "ferry") return;
+  const i = cursor + 2, next = points[i - 1];
+  if (!next?.knot || next.time <= time || next.time > time + 1.5 ||
+      !points[i + lookahead + 1] || points[i].knot) return;
+  // Approaching buses look ahead to stationary fixes to find the kerb.
+  // Leave their position untouched until the usual moment of interpolation.
+  if (mode === "bus" && !(points[i].speed > resting)) return;
+  if (carriesOn(mode, next, points[i])) settle(mode, points, i);
+}
+
 // The knot of report i: a place, a heading and a speed. It is settled when a
 // picture first needs it, from what is known by then, and later reports do not
 // move it any more.

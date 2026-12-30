@@ -1,3 +1,4 @@
+import { prepareRecordedStretch } from "../domain/motion-plan.js";
 import { currentReport } from "../domain/service.js";
 import { idleFleet, outsideIdleView } from "../idle-fleet.js";
 import { stopRefreshDistance } from "../domain/street.js";
@@ -36,6 +37,7 @@ export function createFleetSampler(observe, register = streetRegister) {
   const expired = new Set();
   // The streams behind `vehicles`, as of the last full sweep.
   const indexed = new Set();
+  let replay, ahead;
 
   return function sample(streams, frame, view) {
     const { x, z, distance = 0, moving, planes } = view;
@@ -102,6 +104,24 @@ export function createFleetSampler(observe, register = streetRegister) {
       vehicles.length = count;
       expired.clear();
       nearby.invalidate();
+    }
+    // Between city sweeps, spread upcoming recording changes across pictures,
+    // including vehicles outside the local disk. Keep no separate plan list.
+    const recording = frame.online ? undefined : streams;
+    if (recording !== replay) {
+      replay = recording;
+      ahead = undefined;
+    }
+    if (local && replay) {
+      ahead ??= replay.values();
+      for (let i = 0; i < 16; i++) {
+        const { done, value } = ahead.next();
+        if (done) {
+          ahead = undefined;
+          break;
+        }
+        prepareRecordedStretch(value, frame.time);
+      }
     }
     visible.length = drawn;
     actors.length = fresh;
