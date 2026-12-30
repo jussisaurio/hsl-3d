@@ -37,6 +37,10 @@
         color: #f5f8fb;
       }
       .first #title, .failed #title { opacity: 1; visibility: visible; transition: none }
+      @supports (transition-behavior: allow-discrete) and (content-visibility: hidden) {
+        #title { visibility: visible; content-visibility: hidden; transition: opacity 0.35s, content-visibility 0.35s allow-discrete }
+        .first #title, .failed #title { content-visibility: visible }
+      }
       #title:before, #title:after {
         content: "";
         position: absolute;
@@ -453,11 +457,11 @@
     <script>
       {
         const add=(tag,more)=>document.body.append(Object.assign(document.createElement(tag),{crossOrigin:"",...more}));
-        const run=()=>{for(const src of ["/hsl-3d/assets/three-DBXWOHHu.js","/hsl-3d/assets/index-k8yIMbx2.js"])add("script",{type:"module",async:false,src})};
-        const told=globalThis.hslFaults&&import("/hsl-3d/assets/phone-report-wRouGZtp.js").then(({showReport})=>showReport("f2a7fa89")).catch(console.error);
+        const run=()=>{for(const src of ["/hsl-3d/assets/three-CKY7GaPn.js","/hsl-3d/assets/index-PBtaaeae.js"])add("script",{type:"module",async:false,src})};
+        const told=globalThis.hslFaults&&import("/hsl-3d/assets/phone-report-wRouGZtp.js").then(({showReport})=>showReport("78aa8dbc")).catch(console.error);
         hslCard.then(card=>{
           if(!card)return;
-          for(const href of ["/hsl-3d/assets/core-ChOuTcgi.js","/hsl-3d/assets/card-only-RD6dG7wJ.js","/hsl-3d/assets/broad-list-uRrbIZsR.js","/hsl-3d/assets/vehicle-datum-Cws8wCYW.js","/hsl-3d/assets/three-DBXWOHHu.js","/hsl-3d/assets/kauppatori-CcNFXCKr.js","/hsl-3d/assets/carriage-materials-DwkqJ94K.js"])add("link",{rel:"modulepreload",href});
+          for(const href of ["/hsl-3d/assets/core-ChOuTcgi.js","/hsl-3d/assets/card-only-RD6dG7wJ.js","/hsl-3d/assets/broad-list-uRrbIZsR.js","/hsl-3d/assets/vehicle-datum-Cws8wCYW.js","/hsl-3d/assets/three-CKY7GaPn.js","/hsl-3d/assets/kauppatori-Cl8KKG4d.js","/hsl-3d/assets/carriage-materials-DwkqJ94K.js"])add("link",{rel:"modulepreload",href});
           const go=()=>import("/hsl-3d/assets/start-Cm96qFNl.js").then(({begin})=>begin()).then(run);
           return told?told.then(go):go();
         });
