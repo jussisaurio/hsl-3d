@@ -1,6 +1,7 @@
 import * as T from "three";
 import { drawOrder } from "./domain/draw-order.js";
 import { assetFetch as fetch } from "./asset-url.js";
+import files from "./asset-index.js";
 import light from "./great-hall-light.json" with { type: "json" };
 import { hallBoard } from "./great-hall-board.js";
 import { clipSurvey, surveyBounds } from "./survey-view.js";
@@ -33,25 +34,61 @@ const gains = { GAIN: "22.", LAMPS: "2.4", SUNGAIN: "26.", HAZE: true };
 // One layer for each light: sky, lamps and twenty places of the sun, of which four count at
 // a time. Only those that count are opened, one a frame. All of them were 69 MB to the card
 // for everybody who came near the station.
-async function lightMap(renderer) {
-  const response = await fetch("/great-hall-light.bin");
-  if (!response.ok) throw Error("Light of the station hall unavailable");
-  const all = await response.blob();
+async function lightMap(renderer, initial) {
   const { width, height, lengths } = light;
+  const images = new Map();
+  async function read(path) {
+    const response = await fetch(path);
+    if (!response.ok) throw Error("Station lighting HTTP " + response.status);
+    return response.blob();
+  }
+  async function image(layer) {
+    if (!images.has(layer)) {
+      const blob = await read("/hall-light/" + layer + ".webp");
+      if (blob.size !== lengths[layer]) throw Error("Incomplete station light layer " + layer);
+      images.set(layer, blob);
+    }
+    return images.get(layer);
+  }
+  // The local bake is a concatenation of WebPs. Pages serves those same
+  // bytes separately. Fetch the current sky in parallel but upload in order.
+  if (files) await Promise.all(initial.map(image));
+  else {
+    const all = await read("/great-hall-light.bin");
+    let at = 0;
+    for (const [i, length] of lengths.entries()) {
+      images.set(i, all.slice(at, at + length, "image/webp"));
+      at += length;
+    }
+  }
   const map = new T.DataArrayTexture(null, width, height, lightRoom), peaks = light.peaks.map(() => 0);
   map.format = T.RedFormat;
   map.minFilter = map.magFilter = T.LinearFilter;
   map.source.dataReady = false;
   map.needsUpdate = true;
+  let retired = false;
+  function release() {
+    retired = true;
+    images.clear();
+    map.dispose();
+  }
   const here = layersOf(lengths.length, lightRoom, async (layer, place) => {
-    const from = lengths.slice(0, layer).reduce((a, b) => a + b, 0);
-    const picture = await createImageBitmap(all.slice(from, from + lengths[layer], "image/webp"), { premultiplyAlpha: "none", colorSpaceConversion: "none" });
-    await uploadSlot();
-    renderer.copyTextureToTexture(new T.Texture(picture), map, null, new T.Vector3(0, 0, place));
-    peaks[place] = light.peaks[layer];
-    picture.close();
+    if (retired) return;
+    const blob = await image(layer);
+    if (retired) return;
+    const picture = await createImageBitmap(blob, { premultiplyAlpha: "none", colorSpaceConversion: "none" });
+    try {
+      await uploadSlot();
+      if (retired) return;
+      renderer.copyTextureToTexture(new T.Texture(picture), map, null, new T.Vector3(0, 0, place));
+      peaks[place] = light.peaks[layer];
+    } finally { picture.close(); }
   });
-  return { map, here, peaks };
+  async function ready(list) {
+    try { await here.bring(list); }
+    catch (error) { release(); throw error; }
+  }
+  return { map, here, peaks, ready, release };
 }
 
 // Built on the page they took a tenth of a second on a slow phone, in the middle of a drag.
@@ -59,14 +96,16 @@ const hallSurfaces = () => workerJob(() => new Worker(new URL("./metro-mesh.work
 const ball = ([a, b, c, d, e, f]) => new T.Box3(new T.Vector3(a, b, c), new T.Vector3(d, e, f)).getBoundingSphere(new T.Sphere());
 
 export async function greatHall(renderer, camera, scene) {
-  const group = new T.Group(), [[solid, clear], first] = await Promise.all([hallSurfaces(), lightMap(renderer)]);
+  const group = new T.Group();
   group.position.set(site.x, 0, site.z);
   group.rotation.y = site.yaw;
   group.updateMatrixWorld(true);
   const back = new T.Matrix4().copy(group.matrixWorld).invert(), towards = new T.Vector3();
-  const present = () => sunLight(towards.copy(sky.sunRay.value).transformDirection(back));
+  // Both the initial request and later clock changes use the same local ray.
+  const present = () => sunLight(towards.fromArray(sky.sunRay.value).transformDirection(back), daylight.value);
+  const [[solid, clear], first] = await Promise.all([hallSurfaces(), lightMap(renderer, layersFor(present()))]);
   let baked = first;
-  await baked.here.bring(layersFor(present()));
+  await baked.ready(layersFor(present()));
   const uniforms = {
     daylight, minerals, ...sunUniforms,
     colours: { value: colours.map((c) => new T.Vector3(...c)) },
@@ -101,14 +140,14 @@ export async function greatHall(renderer, camera, scene) {
   let drawn = "";
   const lamp = farLight({
     bring: async () => {
-      const next = await lightMap(renderer);
-      await next.here.bring(layersFor(present()));
+      const next = await lightMap(renderer, layersFor(present()));
+      await next.ready(layersFor(present()));
       baked = next;
       uniforms.baked.value = next.map;
       uniforms.peaks.value = next.peaks;
       drawn = "";
     },
-    drop: () => uniforms.baked.value.dispose(),
+    drop: () => baked.release(),
   });
   return {
     group,
@@ -126,9 +165,9 @@ export async function greatHall(renderer, camera, scene) {
       const near = from <= 0 || (level < 45 && (out > 0 ? out < 190 : out < -50 && out > -170));
       for (const mesh of inside) mesh.visible = near;
       uniforms.used.value = 1 - 0.38 * Math.min(1, Math.max(0, from / 7));
-      const [x, y, z] = sky.sunRay.value, now = `${x},${y},${z}`;
+      const [x, y, z] = sky.sunRay.value, now = `${daylight.value},${x},${y},${z}`;
       if (now === drawn) return;
-      const light = sunLight(towards.set(x, y, z).transformDirection(back));
+      const light = present();
       // The light from before stays until the new one is there.
       const there = baked.here.all(layersFor(light));
       if (!there && drawn) return;

@@ -205,6 +205,7 @@ test("only the light that counts is opened, and nothing twice", async () => {
   const { layersFor, layersOf, sunLight } = await import("../domain/hall-light.js");
   const at = (turn, height) => { const t = turn * Math.PI / 180, h = height * Math.PI / 180; return sunLight({ x: Math.sin(t) * Math.cos(h), y: Math.sin(h), z: Math.cos(t) * Math.cos(h) }); };
   assert.deepEqual(layersFor(at(0, -20)), [0, 1], "at night the sky and the lamps");
+  assert.deepEqual(layersFor(sunLight({ x: 0, y: 0.6, z: 0.8 }, false)), [0, 1], "the night preset ignores its daytime reference ray");
   const noon = at(5, 6.4);
   assert.deepEqual(layersFor(noon), [0, 1, 10, 11, 14, 15]);
   assert(Math.abs(noon.shares.reduce((a, b) => a + b) - 1) < 1e-9);
@@ -249,4 +250,34 @@ test("the light has few places, and what is shown keeps its own until the next i
     for (const layer of shown) assert.equal(holds[here.placeOf(layer)], layer);
   }
   assert(opened.length > 40);
+});
+
+test("the last station light survives an offline sun change and the missing layers retry together", async t => {
+  const { layersOf } = await import("../domain/hall-light.js");
+  let now = 0, offline = false;
+  const attempts = [], warnings = [];
+  t.mock.method(console, "warn", (...args) => warnings.push(args));
+  const here = layersOf(6, 6, async layer => {
+    attempts.push(layer);
+    if (offline) throw Error("offline");
+  }, () => now);
+  const old = [0, 1, 2, 3], next = [0, 1, 4, 5];
+  await here.bring(old);
+  assert(here.all(old));
+  offline = true;
+  for (let i = 0; i < 10; i++) assert(!here.all(next));
+  await new Promise(setImmediate);
+  assert.equal(warnings.length, 1);
+  assert.deepEqual(attempts, [0, 1, 2, 3, 4]);
+  for (const layer of old) assert.equal(here.placeOf(layer), layer);
+  now = 4999;
+  offline = false;
+  assert(!here.all(next));
+  await new Promise(setImmediate);
+  assert.equal(attempts.length, 5);
+  now++;
+  assert(!here.all(next));
+  await new Promise(setImmediate);
+  assert(here.all(next));
+  assert.deepEqual(attempts, [0, 1, 2, 3, 4, 4, 5]);
 });

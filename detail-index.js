@@ -5,7 +5,7 @@
 // of the landmarks.
 export const detailIndex = "/detail-index.pack";
 export function isDetail(path) {
-  return typeof path === "string" && /^\/(city\/openings|ground|traffic|vector|plots|monuments\/|stops\/(?!-?[01]_-?[01]\.))/.test(path);
+  return typeof path === "string" && /^\/(city\/openings|ground|hall-light\/|traffic|vector|plots|monuments\/|stops\/(?!-?[01]_-?[01]\.))/.test(path);
 }
 
 export function detailLoader(files, fetch, index=detailIndex) {

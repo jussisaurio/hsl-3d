@@ -10,7 +10,10 @@ function between(steps, value) {
 }
 
 // The four layers around a place of the sun and what each counts, for its direction in the hall.
-export function sunLight({ x, y, z }) {
+export function sunLight({ x, y, z }, daylight = true) {
+  // The night preset has a reference direction above the horizon, but
+  // the hall shader uses only its sky and lamp layers in that mode.
+  if (!daylight) return { layers: [0, 0, 0, 0], shares: [0, 0, 0, 0] };
   const turn = Math.atan2(x, z) / degree, height = Math.asin(Math.min(1, y)) / degree;
   const [i, s] = between(sunTurns, turn), [j, t] = between(sunHeights, height), rows = sunHeights.length;
   const layer = (a, b) => 2 + a * rows + b;
@@ -29,9 +32,10 @@ export const lightRoom = 10;
 // Opens layers one after another, each into a place of its own out of `room`. One that is
 // neither shown nor wanted gives its place away. `all` says whether every one of a list is
 // there, shows them from then on, and else sends for those that are missing. `bring` waits
-// for them. One that fails is not asked for again.
-export function layersOf(count, room, open) {
+// for them. On a network failure, retain the previous light and back off.
+export function layersOf(count, room, open, clock = () => performance.now()) {
   const places = new Map(), asked = new Set();
+  let pending = false, retryAt = 0;
   let line = Promise.resolve(), shown = [], wanted = [];
   const needless = (layer) => !shown.includes(layer) && !wanted.includes(layer);
   function free() {
@@ -51,6 +55,10 @@ export function layersOf(count, room, open) {
         const place = free();
         await open(layer, place);
         places.set(layer, place);
+      }).catch(error => {
+        // A failed download also prevented later jobs in this chain.
+        asked.delete(layer);
+        throw error;
       });
     }
     return line;
@@ -62,7 +70,15 @@ export function layersOf(count, room, open) {
     sun: ({ layers, shares }) => ({ places: layers.map((layer) => places.get(layer) ?? 0), shares: shares.map((share, i) => places.has(layers[i]) ? share : 0) }),
     all(list) {
       if (list.every((layer) => places.has(layer))) { shown = wanted = list; return true; }
-      bring(list).catch((error) => { line = Promise.resolve(); console.warn("Light of the station hall unavailable", error); });
+      wanted = list;
+      if (!pending && clock() >= retryAt) {
+        pending = true;
+        bring(list).catch((error) => {
+          line = Promise.resolve();
+          retryAt = clock() + 5000;
+          console.warn("Light of the station hall unavailable", error);
+        }).finally(() => { pending = false; });
+      }
       return false;
     },
   };

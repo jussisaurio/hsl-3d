@@ -61,6 +61,19 @@ for (const entry of entries.filter(e => e.isFile()).sort((a,b) =>
   if (/^\/city\/(detail|walls)\//.test(path)) continue;
   // The aerial sheets are a source for tracing. The ground is drawn.
   if (/^\/ortho\/(low\/)?\d+-\d+\.webp$/.test(path)) continue;
+  if (path === "/great-hall-light.bin") {
+    const { lengths } = JSON.parse(await readFile("great-hall-light.json"));
+    let at = 0;
+    for (const [layer, length] of lengths.entries()) {
+      const image = bytes.subarray(at, at + length);
+      if (image.length !== length || image.toString("ascii", 8, 12) !== "WEBP")
+        throw Error("Invalid station light layer " + layer);
+      add("/hall-light/" + layer + ".webp", image);
+      at += length;
+    }
+    if (at !== bytes.length) throw Error("Unexpected station light data");
+    continue;
+  }
   if (path === "/trees/index.json") continue; // Packed with regional tree hashes below.
   if (path === "/stops.json") {
     const ids = JSON.parse(await readFile("public/stop-ids.json"));
