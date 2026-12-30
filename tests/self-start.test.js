@@ -10,15 +10,22 @@ const script = readFileSync(new URL("../index.html", import.meta.url), "utf8")
 function visit({ search = "", calm = false, seen, saveData = false } = {}) {
   const marks = new Set(), listeners = [], storage = seen ? { "hsl3d-visited": seen } : {};
   const page = { contains: (name) => marks.has(name), add: (name) => marks.add(name), remove: (name) => marks.delete(name) };
+  const skip = {};
   runInNewContext(script, {
-    document: { body: { classList: page } }, localStorage: storage, navigator: {}, location: { search, hash: "" }, hslPlace: search,
+    document: { body: { classList: page }, querySelector: selector => selector === "#skip-intro" ? skip : null },
+    localStorage: storage, navigator: {}, location: { search, hash: "" }, hslPlace: search,
     innerWidth: 1280, innerHeight: 720, matchMedia: () => ({ matches: calm }),
     addEventListener: (type, run, { once } = {}) => listeners.push({ type, run, once }),
+    removeEventListener(type, run) {
+      const index = listeners.findIndex(l => l.type === type && l.run === run);
+      if (index >= 0) listeners.splice(index, 1);
+    },
   });
   const due = createSelfStart(page, { saveData: () => saveData });
   let now = 0;
   return {
     page,
+    skip,
     input(type, event = {}) {
       for (const one of listeners.filter((l) => l.type === type)) {
         if (one.once) listeners.splice(listeners.indexOf(one), 1);
@@ -65,6 +72,16 @@ test("any sign of a person keeps the map, whenever it comes", () => {
     late.input(type, event);
     assert.equal(late.run(60), 0, type + " after the title");
   }
+});
+
+test("choosing Skip to map keeps the automatic tour from taking over", () => {
+  const one = visit();
+  one.input("pointerdown", { target: one.skip });
+  assert(one.page.contains("first"));
+  one.skip.onclick();
+  assert(!one.page.contains("first"));
+  one.lift();
+  assert.equal(one.run(60), 0);
 });
 
 test("a pointer that only lies on the page is nobody", () => {
