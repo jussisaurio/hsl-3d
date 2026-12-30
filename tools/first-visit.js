@@ -14,6 +14,8 @@ import { recipeReport } from "./recipe-trace.js";
 //     [--zoom] dive immediately after reveal, count canvas frames and missed
 //       60 Hz refreshes during input, and track pauses for ten seconds.
 //       --input records wheel latency, slow events, city callbacks and existing GPU fences.
+//       --interrupt=7000 starts the zoom 7 s into loading. In this case
+//       picture is the start of the interruption, firstDraw the wait after it.
 //       (--timeline also collects phase times from a --loading-lab build)
 //     [--concurrency=3,6] sets in-flight pipelines for the respective builds
 //     [--recipes] for a build made by node build-pages.js --loading-lab --recipes.
@@ -114,7 +116,7 @@ function watch([salt, timeline, light, pipelines, zoom, input]) {
   let last;
   requestAnimationFrame(function beat(now) {
     seen.first ??= document.body?.classList.contains("first") ? undefined : now;
-    if (document.body?.classList.contains("open")) {
+    if (seen.interrupted || document.body?.classList.contains("open")) {
       seen.open ??= now;
       if (last !== undefined && now - last > 33.4 && (zoom ? now - seen.open <= 10000 : !seen.over)) seen.late.push([Math.round(last), Math.round(now - last)]);
     }
@@ -262,8 +264,12 @@ try {
         "--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE localhost"] });
     try {
       const page = await context.newPage(), errors = [];
-      page.on("pageerror", (e) => errors.push(e.message));
-      page.on("console", (m) => { if (/error|warn/.test(m.type())) errors.push(m.text()); });
+      page.on("pageerror", (e) => errors.push(e.stack || e.message));
+      page.on("console", (m) => {
+        if (!/error|warn/.test(m.type())) return;
+        const { url, lineNumber, columnNumber } = m.location();
+        errors.push(m.text() + (url ? " at " + url + ":" + lineNumber + ":" + columnNumber : ""));
+      });
       await page.addInitScript(watch, [1e6 + Math.floor(Math.random() * 1e8), has("timeline"), value("light", "day"), concurrency[b], has("zoom"), has("input")]);
       const cdp = await context.newCDPSession(page);
       const trace = [];
@@ -278,7 +284,14 @@ try {
       visitStart = performance.now();
       await page.goto(origin + base + value("query", ""), { waitUntil: "commit" });
       if (has("zoom")) {
-        await page.waitForFunction(() => window.visit?.open, null, { timeout: 90000 });
+        if (value("interrupt")) {
+          await page.waitForFunction(at => performance.now() >= at, Number(value("interrupt")), { timeout: 90000 });
+          await page.evaluate(() => {
+            if (!document.body.classList.contains("first") || window.visit.open) throw Error("Title already gone");
+            window.visit.interrupted = true;
+            window.visit.open = document.timeline.currentTime;
+          });
+        } else await page.waitForFunction(() => window.visit?.open, null, { timeout: 90000 });
         await page.evaluate(() => { window.visit.zoomStart = performance.now() - window.visit.open; });
         if (has("phone")) {
           for (let turn = 0; turn < 4; turn++) {
@@ -354,6 +367,7 @@ try {
         lastPipeline: Math.max(0, ...before.map(([, end]) => end < open ? end : 0)), links: seen.links.filter((t) => t < open).length, ...(seen.pipelines?.length && { pipelines: seen.pipelines.filter(([, there]) => there < open).length, "pipelines later": seen.pipelines.filter(([, there]) => !(there < open)).length }), // Pauses of the ten seconds after the title, as far as they exceed 50 ms.
         "over 50": seen.late.reduce((sum, [at, long]) => sum + (at < open + 10000 ? Math.max(0, long - 50) : 0), 0), "late frames": seen.late.length, longest: Math.max(0, ...seen.late.map((l) => l[1])) };
       if (seen.draws?.length) {
+        if (seen.interrupted) row.firstDraw = Math.round(seen.draws[0]);
         // Include the frame spanning the first input, exclude the idle tail.
         const gaps = seen.draws.slice(1).flatMap((t, i) =>
           t > seen.zoomStart && seen.draws[i] < seen.zoomEnd ? [t - seen.draws[i]] : []);

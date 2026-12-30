@@ -4,9 +4,13 @@ import { previewDir, timing } from "../release-timing.js";
 import assert from "node:assert/strict";
 import { countDraws, sampleDevice, joinLoad } from "../gesture-load.js";
 import { readFile, writeFile } from "node:fs/promises";
-import { chromium } from "./browser.js";
 import { createServer, preview } from "vite";
 
+import { recordPasses, groupPasses } from "./pass-probe.js";
+
+import { chromium } from "./browser.js";
+const passes = process.argv.includes("--passes");
+if (passes) assert(!process.argv.includes("--gate"), "Pass probes affect the release budget");
 const profile = process.argv.includes("--profile");
 const programs = process.argv.includes("--programs");
 if (programs) assert(profile, "Program inspection requires --profile");
@@ -109,66 +113,6 @@ try {
         }));
     });
   }
-  if (process.argv.includes("--passes")) {
-    assert(
-      !process.argv.includes("--gate"),
-      "WebGL wrappers affect the release budget",
-    );
-    await page.addInitScript(() => {
-      // Match the frame monitor's TIME_ELAPSED_EXT queries. No readbacks
-      // or nested queries. Infer auxiliary passes by their target sizes.
-      const proto = WebGL2RenderingContext.prototype;
-      const viewport = proto.viewport,
-        begin = proto.beginQuery,
-        end = proto.endQuery;
-      let active = false,
-        mask = 0,
-        mirror = false,
-        triangles = 0;
-      const elements = proto.drawElementsInstanced;
-      proto.drawElementsInstanced = function (
-        mode,
-        count,
-        type,
-        offset,
-        instances,
-      ) {
-        if (active && mirror && this.canvas.id === "city" && mode === 4)
-          triangles += (count * instances) / 3;
-        return elements.call(this, mode, count, type, offset, instances);
-      };
-      window.gpuPasses = [];
-      proto.beginQuery = function (target, query) {
-        if (this.canvas.id === "city" && target === 0x88bf) {
-          active = true;
-          mask = triangles = 0;
-          mirror = false;
-        }
-        return begin.call(this, target, query);
-      };
-      proto.viewport = function (x, y, w, h) {
-        if (active && this.canvas.id === "city") {
-          mirror = (w === 640 && h === 384) || (w === 320 && h === 192);
-          if (w === 640 && h === 384) mask |= 1;
-          if (w === 2048 && h === 2048) mask |= 2;
-          if (w === 320 && h === 192) mask |= 4;
-          if (w === 1024 && h === 1024) mask |= 8;
-        }
-        return viewport.call(this, x, y, w, h);
-      };
-      proto.endQuery = function (target) {
-        if (active && this.canvas.id === "city" && target === 0x88bf) {
-          window.gpuPasses.push([
-            document.timeline.currentTime,
-            mask,
-            triangles,
-          ]);
-          active = false;
-        }
-        return end.call(this, target);
-      };
-    });
-  }
   if (load) await page.addInitScript(countDraws);
   const dev = await page.context().newCDPSession(page);
   const cdp = dev.send.bind(dev);
@@ -229,6 +173,7 @@ try {
       }
       return [start, performance.now()];
     }, rounds);
+  if (passes) await page.evaluate(recordPasses);
   await motion(1);
   if (programs) {
     assert(hooked, "Missing Three.js program parameter hook");
@@ -422,36 +367,9 @@ try {
     await writeFile(trace+"/"+trial+".json", JSON.stringify({origin,start,end,energy,frames}));
     console.log("Street energy",trial,JSON.stringify(energy));
   }
-  if (process.argv.includes("--passes")) {
-    console.log(
-      "Reflected indexed instance triangles",
-      await page.evaluate(
-        ([start, end]) => {
-          let n = 0,
-            total = 0;
-          for (const [t, mask, triangles] of window.gpuPasses)
-            if (t >= start && t < end && mask & 5) {
-              n++;
-              total += triangles;
-            }
-          return { frames: n, mean: n ? Math.round(total / n) : 0 };
-        },
-        [start, end],
-      ),
-    );
-    const passes = new Map(
-      await page.evaluate(() =>
-        window.gpuPasses.map(([t, m]) => [t.toFixed(2), m]),
-      ),
-    );
-    const groups = new Map();
-    for (const row of rows) {
-      if (!row.gpu) continue;
-      const key = passes.get(Number(row.timestamp).toFixed(2));
-      assert.notEqual(key, undefined, "Unmatched GPU sample");
-      if (!groups.has(key)) groups.set(key, []);
-      groups.get(key).push(+row.gpu);
-    }
+  if (passes) {
+    const { groups, reflected } = groupPasses(rows, await page.evaluate(() => window.gpuPasses));
+    console.log("Reflected indexed instance triangles", reflected);
     for (const [mask, values] of groups) {
       values.sort((a, b) => a - b);
       console.log(

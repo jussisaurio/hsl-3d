@@ -1,22 +1,9 @@
 // Run each camera twice in a fresh Chrome context, sharing HTTP and SW caches.
-import { chromium } from "./browser.js";
 import { preview } from "vite";
 import assert from "node:assert/strict";
-const dir = process.env.HSL_PAN_BUILD;
-const server =
-  dir &&
-  (await preview({
-    configFile: false,
-    base: "/hsl-3d/",
-    build: { outDir: dir },
-    preview: { host: "127.0.0.1", port: 4199 },
-  }));
-const root =
-  server?.resolvedUrls.local[0] ||
-  process.argv.slice(2).find((a) => a.startsWith("http")) ||
-  "https://jussisaurio.github.io/hsl-3d/";
-const opening = process.argv.includes("--opening");
-const sample = process.argv.includes("--sample");
+
+import { traceStation } from "./station-probe.js";
+
 // Align CDP's monotonic clock to the navigation epoch, then aggregate leaf
 // samples in individual missed frames. Parent stacks identify the caller
 // when the leaf is native or a shared Three.js utility.
@@ -60,8 +47,34 @@ function attribute(profile, epoch, gaps) {
       return { start, ms, top };
     });
 }
-const browser = await chromium.launch();
-try {
+
+{
+  const { chromium } = await import("./browser.js");
+  const dir = process.env.HSL_PAN_BUILD;
+  const server =
+    dir &&
+    (await preview({
+      configFile: false,
+      base: "/hsl-3d/",
+      build: { outDir: dir },
+      preview: { host: "127.0.0.1", port: 4199 },
+    }));
+  const root =
+    server?.resolvedUrls.local[0] ||
+    process.argv.slice(2).find((a) => a.startsWith("http")) ||
+    "https://jussisaurio.github.io/hsl-3d/";
+  const opening = process.argv.includes("--opening");
+  const sample = process.argv.includes("--sample");
+  const browser = await chromium.launch();
+  try {
+    await profileVisits(browser, root, opening, sample);
+  } finally {
+    await browser.close();
+    server?.httpServer.close();
+  }
+}
+
+async function profileVisits(browser, root, opening, sample) {
   for (const query of opening || process.argv.includes("--station")
     ? [""]
     : ["", "?district=day&view=wood"]) {
@@ -74,7 +87,7 @@ try {
       const errors = [];
       page.on("pageerror", (e) => errors.push(e.message));
       page.on("console", (m) => {
-        if (/Shader Error|GL_INVALID|Tile unavailable/i.test(m.text()))
+        if (/Shader Error|GL_INVALID|Tile unavailable|WebGPU:/i.test(m.text()))
           errors.push(m.text().slice(-300));
       });
       const dev = await ctx.newCDPSession(page);
@@ -88,34 +101,14 @@ try {
       const { promise: dispatched, resolve } = Promise.withResolvers();
       if (opening)
         await page.exposeFunction("__stationDispatch", () => resolve());
+      await page.addInitScript(traceStation);
       await page.addInitScript(() => {
         performance.setResourceTimingBufferSize(4000);
         const frames = [],
           events = [];
         const wheels = [],
           scripts = [];
-        // The worker returns transferable bitmaps. Track the exact same
-        // objects through the renderer instead of guessing by dimensions.
-        const stationTrace = [],
-          sheets = new WeakMap();
-        const mark = (kind, index) =>
-          stationTrace.push([kind, Math.round(performance.now()), index]);
-        const post = Worker.prototype.postMessage;
-        Worker.prototype.postMessage = function (data, ...args) {
-          if (data?.key === "9327-4742") {
-            mark("dispatch");
-            window.__stationDispatch?.();
-            const received = ({ data }) => {
-              if (data?.key !== "9327-4742") return;
-              this.removeEventListener("message", received);
-              mark("prepared", data.parts?.length);
-              data.parts?.forEach((part, i) => sheets.set(part.bitmap, i));
-            };
-            this.addEventListener("message", received);
-          }
-          return post.call(this, data, ...args);
-        };
-        window.report = { frames, events, wheels, scripts, stationTrace };
+        window.report = { frames, events, wheels, scripts };
         addEventListener(
           "wheel",
           (e) => wheels.push([performance.now(), e.timeStamp, e.ctrlKey]),
@@ -195,8 +188,6 @@ try {
             const t = performance.now(),
               v = fn.apply(this, args),
               ms = performance.now() - t;
-            if (k === "texSubImage2D" && sheets.has(args.at(-1)))
-              mark("upload", sheets.get(args.at(-1)));
             if (ms > 1) events.push([t, k, +ms.toFixed(1), args.at(-1)?.width]);
             return v;
           };
@@ -291,7 +282,8 @@ try {
             .sort((a, b) => b[1] - a[1])
             .slice(0, 5);
         return {
-          stationTrace: window.report.stationTrace,
+          stationTrace: window.__stationTrace,
+          stationSheets: performance.getEntriesByName("hsl-station")[0]?.detail,
           station:
             Math.round(
               performance.getEntriesByName("hsl-station")[0]?.startTime,
@@ -337,6 +329,7 @@ try {
         ]);
       }
       if (opening) {
+        assert.equal(results.stationSheets, 8, "Station published an incomplete survey");
         const uploads = results.stationTrace.filter(
           ([name]) => name === "upload",
         );
@@ -344,9 +337,10 @@ try {
           uploads.map((row) => row[2]),
           [0, 1, 2, 3, 4, 5, 6, 7],
         );
-        const prepared = results.stationTrace.find(
+        const [, prepared, sheets] = results.stationTrace.find(
           (row) => row[0] === "prepared",
-        )[1];
+        );
+        assert.equal(sheets, 8, "Station worker returned an incomplete survey");
         results.stageMs = results.station - prepared;
         assert(
           results.start < prepared,
@@ -366,7 +360,4 @@ try {
     }
     await ctx.close();
   }
-} finally {
-  await browser.close();
-  server?.httpServer.close();
 }
