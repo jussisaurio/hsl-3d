@@ -119,12 +119,18 @@ function register(mesh) {
   fresh.push({ first: thing.first, boxes });
   return n + 1;
 }
+// Do not walk the vertices or instances of a layer that is switched off.
+// The next scan will pick it up when it comes on. Until then it draws in full.
+function onStage(mesh) {
+  for (let node = mesh; node; node = node.parent) if (!node.visible) return false;
+  return true;
+}
 // A few thousand pieces in one picture. A new tile has as many.
 function registerSome() {
   let n = 0;
   for (const mesh of waiting) {
     waiting.delete(mesh);
-    if (!things.has(mesh)) n += register(mesh);
+    if (!things.has(mesh) && onStage(mesh)) n += register(mesh);
     if (n > 3000) break;
   }
 }

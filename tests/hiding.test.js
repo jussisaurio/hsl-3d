@@ -142,3 +142,21 @@ test("an old answer never hides what has moved since, also when it is kept for l
   drawn();
   assert.equal(drawn(), true);
 });
+
+test("switched-off layers wait for their first bounds until they are shown", async () => {
+  const layer = new Group(), inside = box(420, 960), single = box(425, 965);
+  scenery.add(layer);
+  layer.add(inside);
+  single.visible = layer.visible = false;
+  place(267, 12, 421);
+  await look();
+  for (const mesh of [single, inside]) {
+    assert.equal(mesh.geometry.boundingSphere, null);
+    assert.equal(mesh.geometry.boundingBox, null);
+  }
+  single.visible = layer.visible = true;
+  await look();
+  for (const mesh of [single, inside]) assert(mesh.geometry.boundingSphere);
+  withoutHidden(renderer, camera, () => assert(inside.visible && single.visible));
+  withoutHidden(renderer, camera, () => assert(!inside.visible && !single.visible));
+});
