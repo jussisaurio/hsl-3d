@@ -32,6 +32,21 @@ export function benchSeed(code) {
   return seed;
 }
 
+// The road solver and the renderer each borrow a separate list. Keep the
+// original walkers intact, overwrite in place and drop the stale tail last.
+export function withRiders(out, walkers, riders, aboard) {
+  if (!riders?.length && !aboard?.length) {
+    out.length = 0;
+    return walkers;
+  }
+  let n = 0;
+  if (walkers) for (const p of walkers) out[n++] = p;
+  if (riders) for (const p of riders) out[n++] = p;
+  if (aboard) for (const p of aboard) out[n++] = p;
+  out.length = n;
+  return out;
+}
+
 // The player and the road solver use the same padded bumper and side
 // distances. Cars report a unit forward vector and a half length in metres.
 export const roadClearance = Object.freeze({

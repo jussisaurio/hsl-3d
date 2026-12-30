@@ -26,12 +26,13 @@ export function neighbours() {
       next[i] = heads[a * side + b];
       heads[a * side + b] = i;
     },
-    // Their numbers in the list, in no order. The array is used again.
+    // Overwrite before trimming so a new search can reuse the backing store.
     near(x, z) {
-      found.length = 0;
+      let count = 0;
       const a = Math.floor((x - west) / cell), b = Math.floor((z - north) / cell);
       for (let i = a - 1; i <= a + 1; i++) for (let j = b - 1; j <= b + 1; j++)
-        if (inside(i) && inside(j)) for (let k = heads[i * side + j]; k >= 0; k = next[k]) found.push(k);
+        if (inside(i) && inside(j)) for (let k = heads[i * side + j]; k >= 0; k = next[k]) found[count++] = k;
+      found.length = count;
       return found;
     },
   };

@@ -6,6 +6,7 @@ import {
   trafficOpacity,
   trafficRadius,
 } from "../application/street-traffic.js";
+import { withRiders } from "../domain/street.js";
 import { trafficRange } from "../application/street-frame.js";
 import { trafficStep } from "../infrastructure/traffic-step.js";
 import { ahead } from "../traffic-ahead.js";
@@ -18,6 +19,22 @@ const advanceTraffic = createTrafficSolver();
 
 const routes = [[2, [0, 0, 5000, 0]]];
 const street = { x: 250, z: 0, range: 900 };
+
+test("the road and the draw borrow separate rider lists with no stale tail", () => {
+  const road = [], draw = [];
+  const walkers = Object.freeze([{ id: 1 }, { id: 2 }]);
+  const bike = { id: 3 }, body = { id: 4 }, passenger = { id: 5 };
+  assert.equal(withRiders(road, walkers, [bike]), road);
+  assert.equal(withRiders(draw, walkers, [body], [passenger]), draw);
+  assert.deepEqual(road, [...walkers, bike]);
+  assert.deepEqual(draw, [...walkers, body, passenger]);
+  assert.deepEqual(withRiders(draw, walkers, [], [passenger]), [...walkers, passenger]);
+  assert.deepEqual(withRiders(road, undefined, [bike]), [bike]);
+  assert.equal(withRiders(draw, walkers, undefined, []), walkers);
+  assert.equal(withRiders(road, walkers, []), walkers);
+  assert.deepEqual(draw, []);
+  assert.deepEqual(road, []);
+});
 
 test("the first approach prepares the worker without exposing cars or consuming the first cut", async () => {
   const cars = makeCars(routes), calls = [];

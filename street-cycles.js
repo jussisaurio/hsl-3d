@@ -108,14 +108,15 @@ export async function streetCycles(fleet, arrive) {
     },
     // The people on the cycles that are drawn this frame, for the crowd.
     people(eye) {
-      bodies.length = 0;
+      let count = 0;
       if (crowdDressed()) for (const r of riders) {
         const reach = r.scooter ? cycleReach.scooters : cycleReach.far, distance = Math.hypot(r.px - eye.x, r.pz - eye.z);
         if (distance > reach) continue;
         const p = seatRider(r);
         p.grip[3] *= Math.min(1, (reach - distance) / 15);
-        bodies.push(p);
+        bodies[count++] = p;
       }
+      bodies.length = count;
       return bodies;
     },
     draw(eye) {

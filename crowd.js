@@ -1,6 +1,6 @@
 import { CrowdBatch, closeLimit, crowdLimit, pedestrianFrame, writePedestrian } from "./presentation/crowd-instances.js";
 import { drawOrder } from "./domain/draw-order.js";
-import { crowdRange } from "./domain/street.js";
+import { crowdRange, withRiders } from "./domain/street.js";
 import { bringsLoad, props } from "./domain/street-life.js";
 import { createCrowdDrawList } from "./crowd-draw.js";
 import { withinDetail } from "./domain/fleet-detail.js";
@@ -151,15 +151,6 @@ export function forwardCrowd(){
 // Riders are drawn with everybody else, but nobody who walks steers by them.
 // The sample belongs to the simulation, so they go into a list of our own.
 const everybody = [];
-function withRiders(actors, riders) {
-  if (!riders?.length) return actors;
-  if (actors !== everybody) {
-    everybody.length = 0;
-    for (const p of actors) everybody.push(p);
-  }
-  for (const p of riders) everybody.push(p);
-  return everybody;
-}
 // Metres from the eye to the feet. The shader dresses what is nearer than 52 m, and a head
 // can be a little nearer than the feet.
 const undressed = 55;
@@ -172,7 +163,7 @@ export function drawCrowd({x, z, range: dist, time, radius, actors, company},
   if (radius) syncSteps(time);
   const unseen = (p) => frustum && !frustum.intersectsSphere(pedestrianBounds.set(position.set(p.px, p.y + 1, p.pz), 1.5));
   const aboard = company?.filter((p) => staysAboard(p, unseen));
-  const visible = selectCrowd(withRiders(withRiders(actors, riders), aboard), crowdLimit, filter, eye, pinned, benchVisible);
+  const visible = selectCrowd(withRiders(everybody, actors, riders, aboard), crowdLimit, filter, eye, pinned, benchVisible);
   if (!walker) {
     umbrellas?.finish();
     return;

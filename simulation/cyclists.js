@@ -106,7 +106,8 @@ export function createCyclists(paths, around = neighbours) {
   const rolling = [], roads = around(), walks = around();
   let rolls = 0;
   function roll(o, dx, dz, speed, half, width) {
-    const r = (rolling[rolls++] ??= { x: 0, z: 0, dx: 0, dz: 1, speed: 0, half: 0, width: 0 });
+    // Both stopped cars and moving ones use the same floating-point slots.
+    const r = (rolling[rolls++] ??= { x: -0, z: -0, dx: -0, dz: -0, speed: -0, half: -0, width: -0 });
     r.x = o.x; r.z = o.z; r.dx = dx; r.dz = dz; r.speed = speed; r.half = half; r.width = width;
     return half;
   }
@@ -157,7 +158,7 @@ export function createCyclists(paths, around = neighbours) {
       reserved = true;
       return;
     }
-    shown.length = 0;
+    let count = 0;
     const moved = started ? (x - atX) ** 2 + (z - atZ) ** 2 >= 30 ** 2 : x !== atX || z !== atZ;
     if (moved || radius !== reach) gather(x, z, radius);
     started = true;
@@ -234,8 +235,9 @@ export function createCyclists(paths, around = neighbours) {
           r.stuck = 0;
         }
         r.alpha = Math.min(1, (9 - r.stuck) / 1.5, r.t / 6, (path.length - r.t) / 6, (radius - Math.sqrt(u * u + v * v)) / 20);
-        if (r.alpha > 0.02) shown.push(r);
+        if (r.alpha > 0.02) shown[count++] = r;
       }
+    shown.length = count;
     return shown;
   };
 }

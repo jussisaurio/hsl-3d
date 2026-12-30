@@ -6,6 +6,7 @@ import { compileCity } from "./optics.js";
 import { warmDistant } from "./presentation/pipelines.js";
 import { warmup } from "./presentation/warmup-state.js";
 import * as T from "three";
+import { withRiders } from "./domain/street.js";
 import { trafficRange } from "./application/street-frame.js";
 import { roadLevel, taxiLevel } from "./crowd-hours.js";
 
@@ -115,12 +116,7 @@ export function roadTraffic(scene, skyline, renderer, camera, quality) {
       if (!sample) return;
       // Cyclists look at the cars of the last frame, then the cars at them.
       const riders = cycles?.step(street, platform, actors, people);
-      if (riders?.length) {
-        road.length = 0;
-        if (people) for (const p of people) road.push(p);
-        for (const r of riders) road.push(r);
-        people = road;
-      }
+      people = withRiders(road, people, riders);
       hour.level = roadLevel();
       hour.taxis = taxiLevel();
       // The worker can start while programs are building, but its first
