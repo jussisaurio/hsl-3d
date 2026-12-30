@@ -24,10 +24,14 @@ export function ahead(
   // The cars roll from the time `from` to `until`.
   let running = false, pending = false, round = 0, last = 0, from = 0, until = 0, solved = 0, target = 0, atX = 0, atZ = 0, reach = 0;
 
+  // Distances, speeds and fades can all be fractional in the first answer.
+  function blank() {
+    return { car: null, t: -0, run: -0, speed: -0, pace: -0, alpha: -0, fade: -0, round: 0 };
+  }
   // Keep the car on its interpolation record so values() can visit them
   // in insertion order without materialising a pair per car and picture.
   function remember(car) {
-    const way = spare.pop() ?? {};
+    const way = spare.pop() ?? blank();
     way.car = car;
     ways.set(car, way);
     return way;
@@ -38,9 +42,12 @@ export function ahead(
     round++;
     // An answer that comes late is carried on, so that nobody has to hurry to its place.
     const goal = Math.max(target, last + beat), over = goal - target;
+    // Validated answers list each id once. On the first one there are
+    // neither earlier poses to look up nor missing cars to fade out.
+    const previous = ways.size;
     step.eachResult(state, (id, t, speed, alpha, waiting, braking) => {
       const car = cars[id];
-      let way = ways.get(car);
+      let way = previous && ways.get(car);
       const seen = !!way;
       if (!seen) way = remember(car);
       const end = t + speed * over;
@@ -58,7 +65,7 @@ export function ahead(
       car.braking = braking;
     });
     // The worker no longer has these in sight.
-    for (const way of ways.values()) if (way.round !== round) {
+    if (previous) for (const way of ways.values()) if (way.round !== round) {
       const car = way.car;
       if (car.alpha <= 0.01) { drop(car, way); continue; }
       Object.assign(way, { t: car.t, run: Math.min(car.speed * (goal - last), car.length - car.t), speed: car.speed, pace: car.speed, alpha: car.alpha, fade: 0 });
@@ -95,9 +102,9 @@ export function ahead(
     for (const way of ways.values()) spare.push(way);
     ways.clear();
   }
-  function ask(frame, reset, cut = false) {
+  function ask(frame, reset, cut = false, count) {
     const { x, z, radius, now, dt, level, taxis, vehicles, people } = frame, before = reset ? now : solved;
-    const count = obstacles.collect(vehicles, x, z, radius);
+    count ??= obstacles.collect(vehicles, x, z, radius);
     if (count > step.transitCapacity) return false;
     target = Math.max(before + beat, now + Math.max(beat, Math.min(dt, 0.1)));
     const walkers = step.writeRequest(channel.buffer, obstacles.pool, count, people, x, z, radius, reset);
@@ -112,8 +119,15 @@ export function ahead(
   function prepare(frame) {
     if (!channel.buffer || running) return;
     began ??= frame.now;
+    // Only reserve records, in small batches. The next answer can have
+    // different cars, and the first visible frame sets the actual time.
+    if (preview) {
+      const n = Math.min(step.resultCount(channel.buffer), spare.length + 64);
+      while (spare.length < n) spare.push(blank());
+    }
     if (frame.now - began > 3 || (preview && frame.now - preview.now < patience * .75)) return;
     const { x, z, radius, now, level = 1, taxis = 1 } = frame;
+    preview = undefined;
     if (ask(frame, true, true)) preview = { x, z, radius, now, level, taxis };
   }
   // The cars of this picture, or nothing if the page has to solve them itself.
@@ -143,9 +157,10 @@ export function ahead(
     } else {
       if (pending && state) { pending = false; learn(state); }
       place(now);
-      obstacles.collect(vehicles, x, z, radius);
-      obstacles.reconcile(visible);
-      if (!pending && solved - now <= beat && !ask(frame, false)) return settle(), visible;
+      // Reconcile and predict against the same transit reports.
+      const count = obstacles.collect(vehicles, x, z, radius);
+      if (count) obstacles.reconcile(visible);
+      if (!pending && solved - now <= beat && !ask(frame, false, false, count)) return settle(), visible;
     }
     last = now;
     atX = x;

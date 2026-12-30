@@ -137,5 +137,5 @@ export function trafficStep(cars) {
     for (let i = 0, k = 1; i < state[0]; i++, k += seen.stride)
       tell(state[k + seen.id], state[k + seen.t], state[k + seen.speed], state[k + seen.alpha], state[k + seen.waiting], !!state[k + seen.braking]);
   }
-  return { allocate: () => new Float64Array(size), transitCapacity, writeRequest, readRequest, writeResult, validResult, eachResult };
+  return { allocate: () => new Float64Array(size), transitCapacity, writeRequest, readRequest, writeResult, validResult, resultCount: state => state[0], eachResult };
 }

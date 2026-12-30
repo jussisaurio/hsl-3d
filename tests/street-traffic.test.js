@@ -440,3 +440,41 @@ test("anti-gridlock restart cannot drive through a long occupied crossing", () =
     });
   assert(waiting.x > waiting.half);
 });
+
+test("preparing records does not commit the preview and the first frame uses one fresh transit snapshot", (t) => {
+  const cars = makeCars(routes), initial = structuredClone(cars), step = trafficStep(cars);
+  let request;
+  const worker = Object.assign(new EventTarget(), {
+    postMessage(data, transfer) { request = structuredClone(data, { transfer }); },
+    terminate() {},
+  });
+  const predictor = ahead([routes], cars, { worker });
+  t.after(() => predictor.close());
+  worker.onmessage({ data: null });
+  const frame = { now: 10, dt: 0.05, x: 250, z: 0, radius: 930, vehicles: [] };
+  const reply = id => {
+    step.writeResult(request.state, [{ ...cars[id], t: 250, speed: 0, alpha: 1 }]);
+    worker.onmessage({ data: request });
+  };
+  predictor.prepare(frame);
+  reply(0);
+  predictor.prepare({ ...frame, now: 10.1 });
+  predictor.prepare({ ...frame, now: 10.31 });
+  reply(1);
+  predictor.prepare({ ...frame, now: 10.33 });
+  assert.deepEqual(cars, initial);
+  let reads = 0;
+  const vehicles = { *[Symbol.iterator]() {
+    reads++;
+    yield { mode: "bus", angle: 90, speed: 0, x: 250, z: 0 };
+  } };
+  const shown = predictor.predict({ ...frame, now: 10.36, vehicles, cut: true });
+  assert.equal(reads, 1);
+  assert.equal(request.count, 1);
+  assert.equal(cars[1].t, 250);
+  assert.equal(cars[0].t, initial[0].t);
+  assert.deepEqual(shown, []);
+  reply(1);
+  assert.deepEqual(predictor.predict({ ...frame, now: 10.41 }).map(c => c.id), [1]);
+  assert.equal(request.count, 0);
+});
