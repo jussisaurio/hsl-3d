@@ -5,6 +5,7 @@ import { overviewSource } from "./domain/map-source.js";
 import { touchScreen } from "./device.js";
 import { unproject, tileSize, tilesAcross } from "./domain/grid.js";
 import { routeData } from "./route-data.js";
+import { warmOverview, showWhenPainted } from "./presentation/overview-warm.js";
 import { linkAhead } from "./overview-programs.js";
 import { scheduleOverview } from "./overview-schedule.js";
 import { assetURL, detailsKnown } from "./asset-url.js";
@@ -50,7 +51,7 @@ export async function loadOverview(container, needed, idle) {
   };
   // Loading the style and route data can finish after a camera cut. Hold
   // off creating the second GL context until the city is idle again.
-  return function mount() {
+  return function mount(x, z) {
     // Bound overscan on narrow phones and large monitors. Set the inset
     // before MapLibre allocates the backing store on first mount.
     function overscan(w, h) {
@@ -60,12 +61,15 @@ export async function loadOverview(container, needed, idle) {
     }
     // With the density of a phone, 3, it would hold 14 times the pixels of the city.
     const density = Math.min(window.devicePixelRatio || 1, touchScreen ? 1.5 : Infinity);
+    container.style.maxWidth = container.style.maxHeight = "";
     let margin = overscan(container.clientWidth, container.clientHeight);
+    const preview = !needed() && warmOverview(container, x, z);
     const map = new VectorMap({
       container,
       style,
-      center: [24.9, 60.24],
-      zoom: 10,
+      ...(preview || { center: [24.9, 60.24], zoom: 10 }),
+      // Keep loading bundled parents through a fast jump to detailed tiles.
+      cancelPendingTileRequestsWhileZooming: !preview,
       interactive: false,
       attributionControl: false,
       trackResize: false,
@@ -86,10 +90,12 @@ export async function loadOverview(container, needed, idle) {
       },
     });
     linkAhead(map);
+    showWhenPainted(container, map);
     const repaint = scheduleOverview(map, needed, idle);
     let lastX, lastZ, scale, bearing, width, height, shown;
     function update(x, z, dist, yaw, w, h, visible) {
       repaint();
+      if (!visible && !needed()) return;
       const resized = width !== w || height !== h;
       const translating =
         !resized && scale === dist && bearing === yaw && shown === visible;
@@ -126,6 +132,7 @@ export async function loadOverview(container, needed, idle) {
         (tileSize * tilesAcross) / (512 * metresPerPixel(dist, h)),
       );
       if (resized) {
+        if (preview) container.style.maxWidth = container.style.maxHeight = "";
         margin = overscan(w, h);
         width = w;
         height = h;

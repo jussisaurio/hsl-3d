@@ -24,7 +24,8 @@ export function createRegionalMap({
   let active = false,
     loading,
     mount,
-    map, asked;
+    map, asked,
+    aimed = false;
   let retryAt = 0,
     backoff = 2000;
   const wanted = () => target() >= regionalStart || !touch && distance() > approach;
@@ -57,11 +58,17 @@ export function createRegionalMap({
     } else asked = undefined;
     const still = calm() || asked !== undefined && clock() - asked > patience;
     // Import completion can race boarding. Only a frame can mount the map.
-    if (mount && still && (needed() || (!touch && idleLocal && idle()))) {
+    const mounting = mount && still && (needed() || (!touch && idleLocal && idle()));
+    // A speculative mount has only the bundled preview. Aim at the actual
+    // entry point once per approach, even if a button skips the idle frames.
+    if (!wanted()) aimed = false;
+    const approaching = map && !active && !aimed && wanted() && range < regionalStart + hysteresis;
+    if (mounting || approaching) {
       try {
-        map = mount();
-        if (range < regionalStart)
+        if (mounting) map = mount(x, z);
+        if (range < regionalStart + hysteresis)
           map(x, z, regionalStart, yaw, width, height, false);
+        aimed = wanted();
         backoff = 2000;
       } catch (error) {
         map?.dispose();
@@ -72,6 +79,7 @@ export function createRegionalMap({
       }
     }
     active = !!map && range >= regionalStart + (active ? 0 : hysteresis);
+    if (active) aimed = true;
     if (!active && map && (idleLocal || needed())) map.resume();
     return active;
   }

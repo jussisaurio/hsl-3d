@@ -163,3 +163,34 @@ test("the flat map starts and is built between two gestures, but does not wait f
   assert.equal(held.update(), true);
   assert.deepEqual([loads, mounts], [2, 2]);
 });
+
+test("a speculative map aims once per approach and a direct jump uses the actual camera", async () => {
+  const calls = [];
+  let at;
+  const view = fixture(async needed => (x, z) => {
+    at = [x, z];
+    return Object.assign((...pose) => calls.push([needed(), ...pose]), { resume() {} });
+  });
+  view.idle = true;
+  view.range = 1370;
+  await view.warm();
+  assert.equal(view.update(), false);
+  assert.deepEqual(at, [10, 20]);
+  assert.equal(calls[0][0], false);
+  view.target = 30000;
+  view.dragging = true;
+  view.update();
+  view.update();
+  assert.deepEqual(calls.slice(1), [[true, 10, 20, regionalStart, 0.5, 800, 400, false]]);
+  view.target = 1370;
+  view.update();
+  view.range = 2800;
+  view.update();
+  assert.equal(calls.length, 3);
+  view.range = 1370;
+  view.update();
+  view.range = view.target = 30000;
+  assert.equal(view.update(), true);
+  view.draw();
+  assert.deepEqual(calls.slice(3), [[true, 10, 20, 30000, 0.5, 800, 400, true]]);
+});
