@@ -84,6 +84,17 @@
       @media (hover: hover) and (pointer: fine) {
         .first #title:before, .first #title:after, .first .net svg:first-child { will-change: opacity }
       }
+      /* Prepare the fading layers before the first pinch. When a touch
+         interrupts the reveal, clear the view in about six frames. */
+      @media (pointer: coarse) {
+        .first #title, .first #title:before, .first #title:after,
+        .first .net svg:first-child, .first #title p, .first .net { will-change: opacity }
+        @supports (transition-behavior: allow-discrete) and (content-visibility: hidden) {
+          .open.touched:not(.first, .failed) #title {
+            transition: opacity 0.1s, content-visibility 0.1s allow-discrete;
+          }
+        }
+      }
       .net .lamps { opacity: 0.004; will-change: opacity; --core: #ffdfae; --halo: #ffb454 }
       .day .lamps { --core: #fff; --halo: #dfe9f2 }
       .lamps path { stroke: var(--halo) }
