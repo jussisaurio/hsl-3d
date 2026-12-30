@@ -1295,6 +1295,9 @@ export function detail(x, z, quality, dist, camera, renderer, ahead, underTitle 
     if (s.roofs) s.roofs.visible = withinDetail(eyeRange, 1050, s.roofs.visible, 180);
     if (s.local) nightGround.update(s, range, quality, !lampsLit(), renderer, compact ? groundPixel(eyeRange, eyeHeight, pixel, 4) : 0);
   }
+  // Give the streets first call on the frame's upload slot.
+  if (!sending && compact && underTitle && warmup.preparingScenery)
+    fittings?.prepareRoofTexture(active.values(), renderer, view);
   landmarksFrom(camera.position);
   followRooms();
   tiles.pump();

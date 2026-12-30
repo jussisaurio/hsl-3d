@@ -4,6 +4,8 @@ import { roofStructure } from "./kaivokatu.js";
 import { daylight } from "./lighting.js";
 import { atmosphereGLSL } from "./look.js";
 import { skipInWater } from "./mirror-cull.js";
+import { tileDistance } from "./visibility.js";
+import { tileSize } from "./domain/grid.js";
 import { compactDevice } from "./device.js";
 import { farthest, kitRow, kitTexels, parts, reachGLSL } from "./roof-kinds.js";
 import { sunUniforms, sunlightGLSL, invalidateSun } from "./sunlight.js";
@@ -235,6 +237,23 @@ export function mountRoofs(entry) {
   entry.group.add(mesh, casters);
   // With what stands on the roofs.
   invalidateSun(false, geometry.boundingBox);
+}
+
+// Several neighbouring tiles can show their equipment in the same pinch
+// frame. Send one immutable table per spare frame under the title. Use the
+// same footprint as the street strips and leave visibility to trimRoofs.
+export function prepareRoofTexture(entries, renderer, view) {
+  if (renderer.getRenderTarget()) return;
+  for (const entry of entries) {
+    const kit = entry.fittings;
+    if (!kit || kit.prepared || tileDistance(view, entry, tileSize) >= 650) continue;
+    kit.prepared = true;
+    const texture = kit.mesh.material.uniforms.kit.value;
+    if (!texture.source.dataReady) continue; // Already sent by a draw.
+    try { renderer.initTexture(texture); }
+    catch (error) { console.warn("Roof preview unavailable", error); }
+    return;
+  }
 }
 
 export function trimRoofs(entry, camera) {
