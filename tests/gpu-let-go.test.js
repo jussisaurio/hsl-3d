@@ -25,6 +25,17 @@ await new Promise(setImmediate);
 const filled = (size) => { const b = gl.createBuffer(); gl.bindBuffer(0x8892, b); gl.bufferData(0x8892, new Uint8Array(size), 0x88e4); return b; };
 const wait = () => new Promise(setImmediate);
 
+test("no copy selection draws all, an explicit empty selection draws none", () => {
+  const copies = gl.getExtension("HSL_copies");
+  assert.equal(gl.emptyCopies(), false);
+  copies.next([]);
+  assert.equal(gl.emptyCopies(), true);
+  copies.next([0, 3]);
+  assert.equal(gl.emptyCopies(), false);
+  copies.next(null);
+  assert.equal(gl.emptyCopies(), false);
+});
+
 test("packed vectors and matrices reuse a uniform block only until a value changes", () => {
   const p = gl.createProgram();
   p.f = new Float32Array(32).fill(-1);

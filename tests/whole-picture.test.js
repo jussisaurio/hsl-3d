@@ -36,6 +36,33 @@ test("A gap is counted, asks for another picture, and closes once the pipeline i
   assert.equal(drawn.length, 3);
 });
 
+test("empty survey draws still prepare new layouts and explicit uploads", () => {
+  const { renderer, context, scene, built, drawn, thing } = city();
+  const wall = thing("wall"), trees = thing("trees");
+  scene.things = [wall, trees];
+  built.add("wall");
+  built.add("trees");
+  wall.geometry.setDrawRange(0, 0);
+  renderer.render(scene);
+  assert.equal(drawn.length, 2);
+  context.emptyCopies = () => true;
+  renderer.render(scene);
+  assert.equal(drawn.length, 2);
+  assert.equal(renderer.missed, false);
+  assert.equal(renderer.absent(), 0);
+  renderer.ahead = true;
+  renderer.render(scene);
+  assert.equal(drawn.length, 4);
+  renderer.ahead = false;
+  context.emptyCopies = () => false;
+  renderer.render(scene);
+  assert.equal(drawn.length, 5);
+  assert.equal(drawn.at(-1), trees);
+  wall.geometry.setDrawRange(0, 3);
+  renderer.render(scene);
+  assert.equal(drawn.length, 7);
+});
+
 test("A pass with a gap is drawn again, but is no gap of the city", () => {
   const { renderer, map, again, thing } = city();
   map.things = [thing("depth")];

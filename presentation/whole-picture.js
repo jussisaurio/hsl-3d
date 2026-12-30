@@ -45,6 +45,12 @@ export function drawWhatIsThere(renderer, { context = renderer.getContext(), vie
   renderer.renderBufferDirect = function (camera, scene, geometry, material, object, group) {
     renderer.missed = city && !object.userData.vital && minor(object);
     if (renderer.missed) return;
+    // The survey has selected its ranges in onBeforeRender. An empty
+    // selection needs no material or uniforms, but a first visit still
+    // prepares this layout, as do intentional zero-area uploads.
+    if (!renderer.ahead && (geometry.drawRange.count === 0 ||
+        (geometry.index || object.isPoints) && context.emptyCopies?.()) &&
+        shown.get(material)?.has(kindKey(geometry, object))) return;
     const before = context.skipped;
     // Its shader may still be on the way. The context has counted it then.
     context.patient = true;

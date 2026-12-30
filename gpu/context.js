@@ -786,6 +786,9 @@ function build(gl, surface, { adapter, device }, alpha) {
     return g;
   }
   let chosen = null;
+  // clipCopies clears the selection in onAfterRender even when Three
+  // doesn't issue a draw. An empty selection differs from no selection.
+  gl.emptyCopies = () => chosen?.length === 0;
   function draw(mode, ranges, instances, type) {
     const wanted = chosen;
     chosen = null;
