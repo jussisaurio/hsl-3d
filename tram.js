@@ -171,7 +171,7 @@ export const rideReady = () => coming ??= import("./simulation/rail-ride.js")
 
 // Each live or replay stream owns its render buffers. A vehicle without rails
 // goes by its reports, without discarding the storage.
-const raw = { x: 0, z: 0, angle: 0, pace: 0, speed: 0 }, berthed = { mode: "train", x: 0, z: 0, angle: 0 };
+const berthed = { mode: "train", x: 0, z: 0, angle: 0 };
 export function alignStream(v, vehicle, time, platforms = stationTracks) {
   if (!ride) return void rideReady();
   const isTrain = v.mode === "train", state = (v.ride ??= createRide()), dt = time - (v.lastTime ?? -Infinity), { shown } = state;
@@ -185,8 +185,13 @@ export function alignStream(v, vehicle, time, platforms = stationTracks) {
     vehicle[channel] = v.rail && !v.track ? shown.bends : undefined;
     return;
   }
-  const last = state.raw, moved = dt > 0 && dt < 4 ? Math.hypot(vehicle.x - last.x, vehicle.z - last.z) : 0;
-  Object.assign(raw, { x: vehicle.x, z: vehicle.z, angle: vehicle.angle, pace: dt > 0 && dt < 4 ? moved / dt : 0, speed: vehicle.speed });
+  const { raw } = state;
+  const moved = dt > 0 && dt < 4 ? Math.hypot(vehicle.x - raw.x, vehicle.z - raw.z) : 0;
+  raw.x = vehicle.x;
+  raw.z = vehicle.z;
+  raw.angle = vehicle.angle;
+  raw.pace = dt > 0 && dt < 4 ? moved / dt : 0;
+  raw.speed = vehicle.speed;
   const x = shown.x, z = shown.z;
   // The surveyed tracks between the platforms end at the buffers.
   const dock = isTrain && platforms.length ? (out) => {
@@ -201,7 +206,6 @@ export function alignStream(v, vehicle, time, platforms = stationTracks) {
   if (!dock) v.track = undefined;
   state.surveyed = state.platforms !== platforms;
   const on = ride(state, isTrain ? trainRails : tramRails, v, raw, dt, isTrain ? train : tram, dock) || !!v.track;
-  Object.assign(last, raw);
   state.platforms = platforms;
   state.resting = dt > 0 && !moved && shown.x === x && shown.z === z;
   v.rail = on ? shown : undefined;

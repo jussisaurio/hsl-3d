@@ -86,9 +86,14 @@ test("a late report is caught up without a jolt, a step back or a slide", () => 
     const arrive = 2 + late, found = [];
     const look = (s, time) => {
       if (time >= arrive && s.points.length === 3) {
-        for (let k = 0; k < 40; k++) s.points.push(report(arrive - 1 + k, place + 10 * k, 10, { z: side }));
+        for (let k = 0; k < 40; k++) s.points.push(report(arrive - 1 + k, place + 10 * k, 10, { z: side, delay: k }));
       }
-      return pose(s, time, true);
+      const seen = pose(s, time, true);
+      // The motion clock can still be before the outage, even with newer fixes.
+      const current = s.points.findLast((p) => p.time <= time - s.shown.late);
+      assert.equal(seen.vehicle.time, current.time);
+      assert.equal(seen.vehicle.delay, current.delay);
+      return seen;
     };
     const end = arrive + 30;
     drive(v, { from: 0, to: end, look, found: (f) => found.push(f) });

@@ -7,31 +7,39 @@ const angleDelta = (a, b) => ((b.angle - a.angle + 540) % 360) - 180;
 
 // Streams are strictly ordered. Usually the last bracket still contains time.
 // Recheck in both directions for live buffer eviction, clock jumps and loops.
-export function sample(v, time, online, out = {}) {
+function reportAt(v, time) {
   const p = v.points;
   let i = Math.min(v.cursor ?? 0, p.length - 1);
   while (i > 0 && p[i].time > time) i--;
   while (i + 1 < p.length && p[i + 1].time <= time) i++;
   v.cursor = i;
-  const a = p[i],
-    next = p[i + 1],
-    b = next && continuesService(v.mode, a, next) ? next : a;
-  if (time - a.time > maxPoseAge || a.time - time > 4) return null;
-  const f = Math.max(0, Math.min(1, (time - a.time) / (b.time - a.time || 1)));
-  // Alignment changes the returned pose. Never mutate a recorded point.
+  const a = p[i];
+  return time - a.time > maxPoseAge || a.time - time > 4 ? null : a;
+}
+
+function copyReport(v, a, out) {
   out.id = v.id;
   out.mode = v.mode;
   out.line = a.line;
   out.to = a.to;
+  out.time = a.time;
+  out.speed = a.speed;
+  out.delay = a.delay;
+}
+
+// Ferries and first sightings follow the straight line between reports.
+export function sample(v, time, online, out = {}) {
+  const a = reportAt(v, time);
+  if (!a) return null;
+  const next = v.points[v.cursor + 1],
+    b = next && continuesService(v.mode, a, next) ? next : a;
+  const f = Math.max(0, Math.min(1, (time - a.time) / (b.time - a.time || 1)));
+  copyReport(v, a, out);
   out.x = a.x + (b.x - a.x) * f;
   out.z = a.z + (b.z - a.z) * f;
-  out.time = a.time;
   out.angle = a.angle + angleDelta(a, b) * f;
-  out.speed =
-    v.mode === "ferry" && !online
-      ? (a.speed ?? 0) * (1 - f) + (b.speed ?? 0) * f
-      : a.speed;
-  out.delay = a.delay;
+  if (v.mode === "ferry" && !online)
+    out.speed = (a.speed ?? 0) * (1 - f) + (b.speed ?? 0) * f;
   return out;
 }
 
@@ -66,20 +74,24 @@ function brakes(shown) {
   shown.halted ??= shown.braking ? shown.time : -Infinity;
   return (shown.braking = shown.time - shown.halted < patience);
 }
-// Vehicles on wheels follow a smooth way through their reports. Rail alignment
-// modifies the same three fields afterwards. Ferries have a motion of their
-// own, and the reports of the metro do not fit one.
+// On land the motion plan supplies x, z and angle, so skip straight-line
+// interpolation. Copy the report fields once we know how late the vehicle is.
 export function interpolate(v, time, online) {
-  let pose = sample(v, time, online, v.pose);
-  if (!pose || v.mode === "ferry") return pose;
-  const shown = v.shown ??= { time: -Infinity, x: 0, z: 0, angle: 0, pace: 0, late: 0, haste: 0, own: 0, planned: 0, ...offset };
+  if (v.mode === "ferry") return sample(v, time, online, v.pose);
+  let report = reportAt(v, time);
+  if (!report) return null;
+  const shown = v.shown ??= {
+    time: -Infinity, x: 0, z: 0, angle: 0, pace: 0, speed: 0,
+    late: 0, haste: 0, own: 0, planned: 0, stood: undefined, goes: undefined,
+    braking: undefined, halted: undefined, aside: undefined, ...offset,
+  };
   let step = time - shown.time;
   const steady = step >= 0 && step < 1;
   if (!steady) Object.assign(shown, offset, { late: 0, haste: 0 });
   // Whoever is late drives the same way after its reports and catches up.
   if (shown.late) {
     hasten(shown, step);
-    pose = sample(v, time - shown.late, online, v.pose) ?? pose;
+    report = reportAt(v, time - shown.late) ?? report;
   }
   const before = v.way, from = v.points[v.cursor], next = v.points[v.cursor + 1];
   if (!before || before.from !== from || before.known !== next) {
@@ -100,7 +112,7 @@ export function interpolate(v, time, online) {
       const late = behind(v, was, time - shown.late, before.from.time);
       if (late) {
         shown.late += late;
-        pose = sample(v, time - shown.late, online, v.pose) ?? pose;
+        report = reportAt(v, time - shown.late) ?? report;
         way = stretch(v.mode, v.points, v.cursor);
         way.known = v.points[v.cursor + 1];
       }
@@ -125,6 +137,8 @@ export function interpolate(v, time, online) {
   shown.pace *= 1 + shown.haste;
   shown.time = time;
   rejoin(shown, Math.max(0, step), step > 0 ? (shown.pace - pace) / step : 0);
+  const pose = v.pose ?? {};
+  copyReport(v, report, pose);
   pose.x = shown.x;
   pose.z = shown.z;
   pose.angle = shown.angle;

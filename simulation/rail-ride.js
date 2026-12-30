@@ -10,7 +10,7 @@ const worse = 3;
 let kind;
 
 export function createRide() {
-  return { path: [], raw: { x: NaN, z: NaN, angle: NaN, pace: 0 }, at: 0, gain: 0, look: -Infinity, shown: { x: 0, z: 0, angle: 0, pace: 0, ...offset } };
+  return { path: [], raw: { x: NaN, z: NaN, angle: NaN, pace: 0, speed: undefined }, at: 0, gain: 0, look: -Infinity, shown: { x: 0, z: 0, angle: 0, pace: 0, ...offset } };
 }
 
 // The way ahead as reported: where it is now, then the next fixes.
@@ -228,7 +228,9 @@ export function ride(state, rails, v, raw, dt, body, dock) {
     lay(rails, state.path, state.at, body.behind + 4, body.before + 6, v, raw);
     body.pose(state.path, state.at, shown);
   } else {
-    Object.assign(shown, { x: raw.x, z: raw.z, angle: raw.angle });
+    shown.x = raw.x;
+    shown.z = raw.z;
+    shown.angle = raw.angle;
     shown.bends?.fill(0);
   }
   const berth = dock?.(shown);

@@ -53,13 +53,18 @@ function append(live, store,
     v = undefined;
   }
   if (!v) {
-    // Keep a common pose layout for all five modes. Track alignment and
-    // ferry motion can fill their optional channels without changing the
-    // object shape used by sampling, projection and label placement.
+    // Reserve the fields written by the timeline, telemetry and rail alignment.
+    // Streams seen in different orders (near, far or pinned) then keep the
+    // same layout while the camera moves through the fleet.
     const pose = { id, mode, line, to, x, z, time, angle: -0, speed, delay,
-      bend: -0, hinges: undefined, railOffsets: undefined };
+      bend: -0, hinges: undefined, railOffsets: undefined,
+      clock: undefined, pace: undefined, stood: undefined, goes: undefined,
+      brakes: undefined, aside: undefined, signal: undefined,
+      routeId: undefined, doors: undefined, acceleration: undefined };
     v = { mode, id, source: live ? "live" : "recorded", points: [], pose,
-      from: null, until: null, dx: -0, dz: -0, turn: -0, duration: -0 };
+      cursor: undefined, shown: undefined, way: undefined, sixth: undefined,
+      placed: undefined, drawn: undefined, drift: undefined,
+      ride: undefined, lastTime: undefined, track: undefined, rail: undefined };
     store.set(id, v);
   }
   const point = {
