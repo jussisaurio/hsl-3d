@@ -6,7 +6,7 @@ export function createCrowdDrawList() {
   const records = new WeakMap();
   const visible = [];
   return function select(actors, limit, filter, eye, pinned, benchVisible) {
-    visible.length = 0;
+    let count = 0;
     for (const actor of actors) {
       if (actor.bench && benchVisible && !benchVisible(actor.bench.row)) continue;
       if (
@@ -23,8 +23,10 @@ export function createCrowdDrawList() {
         (actor.px - eye.x) ** 2 +
         (actor.pz - eye.z) ** 2 +
         (actor.seated ? (actor.y - eye.y) ** 2 : 0);
-      visible.push(record);
+      visible[count++] = record;
     }
+    // Keep the backing store across frames, dropping the old tail before sorting.
+    visible.length = count;
     visible.sort(byDistance);
     if (visible.length > limit) visible.length = limit;
     return visible;

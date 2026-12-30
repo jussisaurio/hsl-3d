@@ -35,6 +35,17 @@ export const spanWater = `
 export function walkingSurface(x, z, out, dx = 0, dz = 0, level = 0) {
   const bare = cellFooting(x, z, out), raised = raisedNear(x, z);
   if (bare && !raised) return;
+  sampleSlope(x, z, out, dx, dz, level, bare, raised);
+}
+// Most walkers stand on one bare cell. Only work out a heading for the
+// remaining ones, keeping coordinates and angles local to this lookup.
+export function walkerFooting(p, out) {
+  const x = p.px, z = p.pz, bare = cellFooting(x, z, out), raised = raisedNear(x, z);
+  if (bare && !raised) return;
+  if (p.length) sampleSlope(x, z, out, Math.sin(p.yaw), Math.cos(p.yaw), p.level, bare, raised);
+  else sampleSlope(x, z, out, 0, 0, 0, bare, raised);
+}
+function sampleSlope(x, z, out, dx, dz, level, bare, raised) {
   const y = levelAt(x, z, dx, dz, level);
   if (bare && y < out[0] + 0.001) return;
   out[0] = y;

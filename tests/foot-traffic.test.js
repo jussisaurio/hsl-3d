@@ -51,6 +51,28 @@ test("only publication replaces a pedestrian group and retirement follows its ac
   assert(next.corridor.retired);
 });
 
+test("the borrowed list shrinks before seats and company see it, including released passengers", () => {
+  const { walkers, sample } = createFootTraffic();
+  const group = walkers(tile, lanes, prepareWalkers(tile, lanes));
+  const [released] = prepareWalkers(tile, lanes).people;
+  const transfers = { used: new WeakSet(), released: [released] };
+  const here = 110 - tileSize;
+  const read = (level, platform = { transfers }) => sample(here, 100, 130, 1, true, level, platform);
+  const borrowed = read(1);
+  assert.deepEqual(borrowed, [...group.people, released]);
+  // Transfers can splice a list between samples. No old tail may survive.
+  transfers.used.add(borrowed.shift());
+  transfers.released.length = 0;
+  const check = (list) => assert.deepEqual(list, group.people.slice(1));
+  const platform = { transfers, shelters: { skirtShelter() {}, collectSeats: check }, company: { collect: check } };
+  assert.equal(read(1, platform), borrowed);
+  assert.equal(read(0), borrowed);
+  assert.deepEqual(borrowed, []);
+  assert.equal(read(1), borrowed);
+  check(borrowed);
+  assert.deepEqual(sample(here, 100, 0, 2, true, 1), []);
+});
+
 test("a tile has people only near the camera, and the same ones when it comes back", () => {
   let turns = 0;
   const { walkers, sample } = createFootTraffic(new Map(), () => turns), group = walkers(tile, lanes);
@@ -282,6 +304,10 @@ test("separate views neither overwrite detail history nor reorder the street", (
   assert.equal(resumed[1], first);
   assert.equal(resumed[1].detailed, true);
   assert.equal(resumed[1].distance, 100);
+  // Shrink before sorting, even if an old record would be nearer.
+  assert.deepEqual(east([b], 2, "", { x: 0, z: 0 }), [first]);
+  assert.deepEqual(east([], 2, "", { x: 0, z: 0 }), []);
+  assert.equal(east(actors, 1, "", { x: 10, z: 0 })[0], first);
 });
 
 test("walking lanes keep their population across permutations and unrelated edits", () => {

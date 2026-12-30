@@ -6,7 +6,7 @@ import { createCrowdDrawList } from "./crowd-draw.js";
 import { withinDetail } from "./domain/fleet-detail.js";
 import { coarseWalker } from "./walker-coarse.js";
 import { outsideView, walkerCoarseRange, walkerWardrobeRange } from "./visibility.js";
-import {walkingSurface} from "./island-spans.js";
+import { walkerFooting } from "./island-spans.js";
 import { heightAt } from "./terrain.js";
 import { roadUniforms } from "./road-light.js";
 import { lampUniforms } from "./street-irradiance.js";
@@ -228,7 +228,7 @@ function writeCrowd(visible, time, eye, frustum, mirrorView, umbrellas, fineRang
         (mirrorView.planes && outsideView(mirrorView.planes, px, pz, p.raise, 4)))
     )
       continue;
-    if (ground) p.length ? walkingSurface(px, pz, footing, Math.sin(p.yaw), Math.cos(p.yaw), p.level) : walkingSurface(px, pz, footing);
+    if (ground) walkerFooting(p, footing);
     // A platform that is drawn already carries, so its rise must not count twice.
     const base = ground !== 1 ? p.y : p.raise > 0 ? Math.max(footing[0], heightAt(px, pz) + p.raise) : footing[0] + p.raise;
     // Cull only the draw. Keep the complete list for steering and cars.

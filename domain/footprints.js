@@ -192,8 +192,12 @@ export function rehearsePieces(work, people) {
 }
 function piecesNear(x, z) {
   const key = Math.floor(x / cell) + 65536 * Math.floor(z / cell);
-  let known = around.get(key);
+  const known = around.get(key);
   if (known && known.until > steps) return known.frames;
+  return refreshPieces(x, z, key, known);
+}
+// Only a cache miss needs to capture the coordinates for an unbounded lookup.
+function refreshPieces(x, z, key, known) {
   // Whoever is shown must know what stands in a new place, or they would walk through it.
   if (!known && !rehearsing && limited()) return inFull(() => piecesNear(x, z));
   if (!timeLeft()) {

@@ -5,7 +5,7 @@ import { addDecks, deckHeight, stripHeight, decks } from "../deck-height.js";
 import { deckLine, deckMeshes } from "../deck-meshes.js";
 import { PerspectiveCamera } from "three";
 import { Session } from "../application/session.js";
-import { walkingSurface } from "../island-spans.js";
+import { walkerFooting, walkingSurface } from "../island-spans.js";
 import { cameraRig } from "../presentation/camera-rig.js";
 import { belowDecks, roadAlong, standingAt, surfaceAt, topAt, useDecks } from "../terrain.js";
 import { bridgePart } from "../domain/monuments.js";
@@ -116,6 +116,17 @@ test("people who walk along a bridge are on it, and those below stay below", () 
     }
   }
   assert(checked > 200);
+});
+
+test("the crowd takes the same height and slope as a single walker", () => {
+  const expected = new Float64Array(3), actual = new Float64Array(3);
+  const n = middle("Kulosaarensilta"), yaw = Math.atan2(n.u, n.v);
+  for (const length of [0, 10]) for (const level of [-1, 0, 1]) {
+    if (length) walkingSurface(n.x, n.z, expected, Math.sin(yaw), Math.cos(yaw), level);
+    else walkingSurface(n.x, n.z, expected);
+    walkerFooting({ px: n.x, pz: n.z, yaw, length, level }, actual);
+    assert.deepEqual(actual, expected);
+  }
 });
 
 test("strips along a bridge rise and those crossing below it do not", () => {

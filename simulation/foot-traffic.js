@@ -288,6 +288,7 @@ function mayCoast(p, time, { eye, sees, picture }) {
 
 function collectWalkers(
   actors,
+  count,
   people,
   x,
   z,
@@ -331,8 +332,9 @@ function collectWalkers(
       p.time = undefined;
       continue;
     }
-    actors.push(p);
+    actors[count++] = p;
   }
+  return count;
 }
 
 // Metres around the walkers of a picture in which a tile gets its people ahead of time,
@@ -442,7 +444,9 @@ export function createFootTraffic(stations = new Map(), pace = () => Infinity) {
     while (!((group[count] ??= 0) >= people.length)) {
       if (!timeLeft() || fresh >= crowded) return false;
       const first = group[count], end = Math.min(people.length, first + few);
-      const known = rehearsePieces(() => collectWalkers(actors, people, x, z, radius, time, trading, level, undefined, platform?.shelters, undefined, first, end), actors);
+      const known = rehearsePieces(() => {
+        actors.length = collectWalkers(actors, 0, people, x, z, radius, time, trading, level, undefined, platform?.shelters, undefined, first, end);
+      }, actors);
       // They begin when they are shown. With a time from here they would start behind their way.
       for (let i = first; i < end; i++) people[i].time = undefined;
       const seen = actors.length;
@@ -462,7 +466,6 @@ export function createFootTraffic(stations = new Map(), pace = () => Infinity) {
   let stage = 0, lastX = NaN, lastZ = NaN, picture = 0;
   // `soon` is the radius in which people are prepared while none are seen yet.
   function sample(x, z, radius, time, trading, level, platform, soon = 0) {
-    actors.length = 0;
     const ms = pace(stage > 2);
     openSlice(ms);
     try {
@@ -483,6 +486,7 @@ export function createFootTraffic(stations = new Map(), pace = () => Infinity) {
     lastX = x;
     lastZ = z;
     if (!(radius > 0)) {
+      actors.length = 0;
       if (soon > 0) advance(x, z, soon, "asked", time, trading, level, platform);
       else advance(x, z, 0, "asked");
       return actors;
@@ -492,6 +496,9 @@ export function createFootTraffic(stations = new Map(), pace = () => Infinity) {
     else if (stage || whole) stage = Math.min(3, stage + 1);
     picture++;
     const transfers = platform?.transfers, view = platform?.view && { ...platform.view, picture };
+    // Overwrite the previous picture in order. Clearing first would discard
+    // the array's backing store and grow it again on every street frame.
+    let count = 0;
     for (const group of groups()) {
       const tile = group.entry;
       if (stage && group.station?.near(x, z, radius)) {
@@ -500,7 +507,7 @@ export function createFootTraffic(stations = new Map(), pace = () => Infinity) {
         for (const p of group.riders ?? nobody) {
           if (p.attendance >= level || !group.station.sample(p, time)) continue;
           if ((p.ax - x) ** 2 + (p.az - z) ** 2 <= radius * radius)
-            actors.push(p);
+            actors[count++] = p;
         }
       }
       // Footway endpoints are inside their tile. Include lateral offsets.
@@ -510,8 +517,9 @@ export function createFootTraffic(stations = new Map(), pace = () => Infinity) {
         Math.abs((tile.y + 0.5) * tileSize - z) > reach
       )
         continue;
-      if (group.people && group.shown) collectWalkers(
+      if (group.people && group.shown) count = collectWalkers(
         actors,
+        count,
         group.people,
         x,
         z,
@@ -528,8 +536,9 @@ export function createFootTraffic(stations = new Map(), pace = () => Infinity) {
       );
     }
     if (transfers?.released.length)
-      collectWalkers(
+      count = collectWalkers(
         actors,
+        count,
         transfers.released,
         x,
         z,
@@ -540,6 +549,7 @@ export function createFootTraffic(stations = new Map(), pace = () => Infinity) {
         transfers.used,
         platform.shelters,
       );
+    actors.length = count;
     if (stage > 1) platform?.shelters?.collectSeats(
       actors,
       coat,
