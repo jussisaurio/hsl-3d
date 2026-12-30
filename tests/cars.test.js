@@ -363,6 +363,32 @@ function testFleet() {
   return carFleet(new Group(), Array.from({ length: 5 }, () => new BufferGeometry()), true);
 }
 
+test("distant car bodies have bounds before their first sort and follow a camera cut", t => {
+  mockPlates(t);
+  const fleet = testFleet(), mesh = fleet.distant, eye = new Vector3(30, 1200, 0);
+  const car = { dx: 0, dz: 1, z: 0, look: carLook({ shape: 0.3, paint: 0.5 }, true) };
+  function draw(xs) {
+    fleet.begin(eye);
+    for (const x of xs) {
+      car.x = x;
+      fleet.place(car);
+      fleet.park(car, 1);
+    }
+    fleet.finish();
+    assert.equal(mesh.count, xs.length);
+    assert.deepEqual(mesh.boundingSphere.center, eye);
+    for (const x of xs) assert(mesh.boundingSphere.containsPoint(new Vector3(x, 0, 0)));
+  }
+  draw([760, 120]);
+  const radius = mesh.boundingSphere.radius;
+  eye.set(5000, 500, 0);
+  draw([5010]);
+  assert(mesh.boundingSphere.radius < radius);
+  draw([]);
+  assert(mesh.boundingSphere.isEmpty());
+  assert.equal(fleet.group.children.at(-1).boundingSphere, null, "the transparent cards retain their own sort");
+});
+
 test("a parked car visible only in the mirror survives a camera cut", async (t) => {
   const { kerbside } = await import("../parked-cars.js");
   const { publishFootprints } = await import("../domain/footprints.js");
@@ -479,6 +505,7 @@ test("the first moving car crosses a sample boundary on the latest deck without 
   drive([car], { ...street, range: 1917 });
   const mesh = fleet.group.children[4];
   assert.equal(mesh.count, 1);
+  assert(mesh.boundingSphere.containsPoint(new Vector3(40.1, 7.018, 0)));
   assert.equal(mesh.instanceMatrix.array[13], Math.fround(7.018));
   assert.equal(reads, 0);
 });

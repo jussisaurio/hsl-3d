@@ -61,6 +61,10 @@ export function carFleet(group, models, compact) {
   const tiers = levels(compact, models.length > 4).map(([range, capacity], level) => {
     const mesh = new T.InstancedMesh(models[level], paint, capacity);
     mesh.name = "Cars " + level;
+    // Three sorts even uncullable instances by sphere centre. Each car
+    // already has a distance from the eye. Use it to bound the opaque
+    // bodies without scanning their matrices on the first crowded frame.
+    mesh.boundingSphere = new T.Sphere();
     mesh.setColorAt(0, new T.Color());
     return { mesh, range, capacity };
   });
@@ -139,6 +143,8 @@ export function carFleet(group, models, compact) {
     while (level < lastTier && tiers[level].mesh.count >= tiers[level].capacity) level++;
     const { mesh, capacity } = tiers[level];
     if (mesh.count >= capacity) return level;
+    const sphere = mesh.boundingSphere;
+    sphere.radius = Math.max(sphere.radius, distance + bounds.radius);
     write(mesh, mesh.count++, transform, rgb);
     // Beyond a few blocks a contact shadow is smaller than a pixel. Lamps in
     // the dark carry further and draw the streets from the air.
@@ -251,7 +257,11 @@ export function carFleet(group, models, compact) {
     frustum = view;
     planes = view?.planes;
     mirror = reflected;
-    for (const { mesh } of tiers) { mesh.count = 0; mesh.visible = false; }
+    for (const { mesh } of tiers) {
+      mesh.count = 0;
+      mesh.visible = false;
+      mesh.boundingSphere.set(eye, -1);
+    }
     base.count = 0;
     base.visible = false;
   }
