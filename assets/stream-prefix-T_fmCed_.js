@@ -1,0 +1,1 @@
+const n=new WeakMap;function r(t){n.set(t.array,t.updateRanges)}function s(t){const e=n.get(t);return(e==null?void 0:e.length)===1&&e[0].start===0?e[0].count*t.BYTES_PER_ELEMENT:t.byteLength}export{s as i,r as p};
