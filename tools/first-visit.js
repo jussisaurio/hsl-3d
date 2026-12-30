@@ -14,6 +14,7 @@ import { recipeReport } from "./recipe-trace.js";
 //     [--runs=3] [--mbit=9] [--rtt=85] [--cpu=4] [--phone] [--again] [--light=night] [--wait=16] [--list] [--timeline] [--trace=file] [--json=file] [--query=]
 //     [--zoom] dive immediately after reveal, count canvas frames and missed
 //       60 Hz refreshes during input, and track pauses for ten seconds.
+//       --pan adds a separate phone drag as street furniture arrives.
 //       --input records wheel latency, slow events, city callbacks and existing GPU fences.
 //       --wheel-hz=90 streams a one-second desktop Ctrl-wheel sweep instead of
 //       the serial wheel loop. Implies --input. With --json, seen.wheelStream
@@ -45,6 +46,8 @@ const builds = flags.filter((s) => !s.startsWith("--")).map((dir) => resolve(dir
 if (!builds.length) throw Error("Name a Pages build");
 const concurrency = value("concurrency", "").split(",").map(Number);
 const runs = +value("runs", 3), mbit = +value("mbit", 9), rtt = +value("rtt", 85), cpu = +value("cpu", 4), wait = +value("wait", 16);
+if (has("pan") && !(has("zoom") && has("phone") && !has("again")))
+  throw Error("--pan requires --phone --zoom on the first visit");
 const wheelHz = Number(value("wheel-hz", 0));
 if ((has("wheel-hz") || value("wheel-hz") !== undefined) &&
     (!has("zoom") || has("phone") || has("again") || !Number.isInteger(wheelHz) || wheelHz < 30 || wheelHz > 240))
@@ -333,6 +336,32 @@ try {
           }
         }
         await page.evaluate(() => { window.visit.zoomEnd = performance.now() - window.visit.open; });
+        if (has("pan")) {
+          // A second gesture as the street props and metro passages arrive.
+          await page.waitForFunction(() => performance.now() - window.visit.open >= 4100);
+          await page.evaluate(() => {
+            const v = window.visit;
+            v.panStart = performance.now() - v.open;
+            v.panPose = window.hslStart.pose();
+            v.touch = [];
+            addEventListener("pointermove", e => {
+              if (e.pointerType === "touch") v.touch.push([e.timeStamp, performance.now()]);
+            }, { capture: true, passive: true });
+          });
+          for (let i = 0; i <= 42; i++) {
+            await cdp.send("Input.dispatchTouchEvent", {
+              type: i ? "touchMove" : "touchStart",
+              touchPoints: [{ id: 1, x: size.width * 0.8 - i * 5, y: size.height / 2 }],
+            });
+            await page.waitForTimeout(15);
+          }
+          await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+          await page.evaluate(() => {
+            const v = window.visit;
+            v.panEnd = performance.now() - v.open;
+            v.panTo = window.hslStart.pose();
+          });
+        }
         await page.waitForFunction(() => performance.now() - window.visit.open >= 10000);
       } else await page.waitForFunction(() => window.visit?.over, null, { timeout: 90000 });
       await page.waitForTimeout(wait * 1000);
@@ -392,6 +421,17 @@ try {
         row.zoomFrames = gaps.length;
         row.zoomMissed60 = gaps.reduce((sum, dt) => sum + Math.max(0, Math.round(dt * .06) - 1), 0);
         row.zoomWorst = Math.round(Math.max(0, ...gaps) * 10) / 10;
+      }
+      if (has("pan")) {
+        const { draws, panStart, panEnd, touch, panPose, panTo } = seen;
+        const gaps = draws.slice(1).flatMap((t, i) => t > panStart && draws[i] < panEnd ? [t - draws[i]] : []);
+        if (!touch.length || !gaps.length || panPose.x === panTo.x && panPose.z === panTo.z)
+          throw Error("No street pan recorded");
+        const ages = touch.map(([sent, heard]) => heard - sent).sort((a, b) => a - b);
+        row.panAge95 = Math.round(ages[Math.ceil(ages.length * .95) - 1] * 10) / 10;
+        row.panFrames = gaps.length;
+        row.panMissed60 = gaps.reduce((sum, dt) => sum + Math.max(0, Math.round(dt * .06) - 1), 0);
+        row.panWorst = Math.round(Math.max(...gaps) * 10) / 10;
       }
       if (wheelStream) {
         seen.wheelStream = wheelStream;
