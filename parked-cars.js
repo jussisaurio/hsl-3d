@@ -1,4 +1,5 @@
 import { assetFetch as fetch } from "./asset-url.js";
+import { trafficRange } from "./application/street-frame.js";
 import { trafficOpacity, trafficRadius } from "./application/street-traffic.js";
 import { localTile, tileSize } from "./domain/grid.js";
 import { plotCars, plotTiles } from "./domain/plots.js";
@@ -69,8 +70,11 @@ export function groundOf({ x, z, dx, dz, look }, y = 0) {
   return { x, z, y, c: dx, s: dz, boxes: [{ x: 0, z: 0, halfLength, halfDepth }] };
 }
 
-export async function kerbside(fleet, cycles) {
-  const rows = await fetch("/parking.json").then((r) => r.json());
+export async function kerbside(fleet, cyclesReady) {
+  // Fetch in parallel, but publish obstacles only once racks can be drawn.
+  const [rows, cycles] = await Promise.all([
+    fetch("/parking.json").then((r) => r.json()), cyclesReady,
+  ]);
   const cells = new Map();
   for (const row of rows) {
     const k = key(Math.floor(row[0] / 10 / cell), Math.floor(row[1] / 10 / cell));
@@ -112,32 +116,60 @@ export async function kerbside(fleet, cycles) {
     cars.set(k, list);
     return list;
   }
+  // Visit complete blocks in draw order. Only gather publishes the visible
+  // list. A zoom during preparation can finish the job synchronously.
+  const margin = 120;
+  function* blocks(x, z, r) {
+    for (let i = Math.floor((x - r) / cell); i <= Math.floor((x + r) / cell); i++)
+      for (let j = Math.floor((z - r) / cell); j <= Math.floor((z + r) / cell); j++) {
+        const k = key(i, j);
+        if (cells.has(k) || plots.has(k) || cars.has(k)) yield resident(k);
+      }
+  }
+  function place(list, x, z, r, version, visible) {
+    for (const car of list) {
+      if ((car.x - x) ** 2 + (car.z - z) ** 2 >= r * r) continue;
+      if (car.ground !== version) fleet.place(car);
+      car.ground = version;
+      visible?.push(car);
+    }
+  }
+  let pending, startX, startZ;
+  function prepare({ x, z, range }) {
+    // Only on the first approach, within one parking radius of the car layer.
+    const radius = trafficRadius(range), r = radius + margin;
+    if (reach || range > trafficRange + radius || (startX !== undefined && !pending)) return;
+    if (startX === undefined || (x - startX) ** 2 + (z - startZ) ** 2 > margin ** 2) {
+      startX = x;
+      startZ = z;
+      pending = blocks(x, z, r);
+    }
+    const until = performance.now() + 2;
+    do {
+      const { value, done } = pending.next();
+      if (done) { pending = undefined; break; }
+      place(value, startX, startZ, r, groundVersion());
+    } while (performance.now() < until);
+  }
   const near = [];
   let atX = Infinity, atZ, reach = 0, ground;
   function gather(x, z, radius) {
+    pending = undefined;
     atX = x;
     atZ = z;
     reach = radius;
     ground = groundVersion();
     near.length = 0;
-    const r = radius + 120;
+    const r = radius + margin;
     for (const tile of waiting) {
       const [column, row] = localTile(tile);
       if (Math.abs(x / tileSize - column - 0.5) * tileSize > r + tileSize / 2 || Math.abs(z / tileSize - row - 0.5) * tileSize > r + tileSize / 2) continue;
       waiting.delete(tile);
       survey(tile).catch((error) => console.warn("Plots unavailable", tile, error));
     }
-    for (let i = Math.floor((x - r) / cell); i <= Math.floor((x + r) / cell); i++)
-      for (let j = Math.floor((z - r) / cell); j <= Math.floor((z + r) / cell); j++)
-        for (const car of resident(key(i, j)))
-          if ((car.x - x) ** 2 + (car.z - z) ** 2 < r * r) {
-            // Its ground stays as it is until more of the city arrives.
-            if (car.ground !== ground) fleet.place(car);
-            car.ground = ground;
-            near.push(car);
-          }
+    for (const list of blocks(x, z, r)) place(list, x, z, r, ground, near);
   }
-  return function draw(street, eye) {
+  function draw(street, eye) {
     const { x, z } = street, radius = trafficRadius(street.range);
     cycles.begin(eye);
     if (!((x - atX) ** 2 + (z - atZ) ** 2 < 60 ** 2) || Math.abs(radius - reach) > 40 || groundVersion() !== ground)
@@ -150,5 +182,6 @@ export async function kerbside(fleet, cycles) {
     }
     cycles.draw(eye);
     cycles.finish();
-  };
+  }
+  return Object.assign(draw, { prepare });
 }

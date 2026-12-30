@@ -90,14 +90,14 @@ export function roadTraffic(scene, skyline, renderer, camera, quality) {
       drive = fleet.moving();
       scene.add(group);
       performance.mark("hsl-traffic", { detail: cars.length });
-      const { kerbside } = await import("./parked-cars.js");
-      const { streetCycles } = await import("./street-cycles.js");
-      const bikes = await streetCycles(fleet, (part) => {
+      const [{ kerbside }, { streetCycles }] = await Promise.all([
+        import("./parked-cars.js"), import("./street-cycles.js"),
+      ]);
+      const bikes = streetCycles(fleet, (part) => {
         compileCity(renderer, part, camera, quality(), scene);
         group.add(part);
       });
-      parked = await kerbside(fleet, bikes);
-      cycles = bikes;
+      [parked, cycles] = await Promise.all([kerbside(fleet, bikes), bikes]);
     }))
     .catch((e) => console.warn("Simulated traffic unavailable", e));
   return {
@@ -126,6 +126,7 @@ export function roadTraffic(scene, skyline, renderer, camera, quality) {
       fleet.begin(eye, frustum, mirror);
       if (cars) drive(cars, street);
       if (street.range < trafficRange) parked?.(street, eye);
+      else parked?.prepare(street);
       fleet.finish();
     },
   };

@@ -227,6 +227,54 @@ test("cars that stand side by side have plates of their own", () => {
   assert(twins < 4000 / 100, String(twins));
 });
 
+test("zooming mid-preparation preserves parked cars, new ground and walker obstacles", async (t) => {
+  const { kerbside } = await import("../parked-cars.js");
+  const { anyFootprint, footprintBlocked, publishFootprints } = await import("../domain/footprints.js");
+  const { layFloor } = await import("../floor-grid.js");
+  const rows = Array.from({ length: 10 }, (_, i) => [i * 900, 0, 0, 4, true]);
+  t.mock.method(globalThis, "fetch", async () => new Response(JSON.stringify(rows)));
+  let time = 0;
+  t.mock.method(performance, "now", () => ++time);
+  t.after(() => { publishFootprints("parking"); layFloor("parking-test"); });
+  const cycles = { begin() {}, draw() {}, finish() {} };
+  const street = { x: 400, z: 0, range: 300 };
+  const make = async () => {
+    const placed = new Map(), visible = [];
+    const draw = await kerbside({
+      place(car) { placed.set(car, 1 + (placed.get(car) ?? 0)); },
+      park(car) { visible.push([car.x, car.z]); },
+    }, cycles);
+    return { placed, visible, draw };
+  };
+  const sentinel = {};
+  publishFootprints("parking", () => [sentinel]);
+  await assert.rejects(kerbside({}, Promise.reject(Error("Racks unavailable"))), /Racks unavailable/);
+  assert(anyFootprint(0, 0, (frame) => frame === sentinel));
+  const baseline = await make();
+  baseline.draw(street);
+  const trial = await make();
+  trial.draw.prepare({ ...street, range: 2300 });
+  assert(trial.placed.size > 0 && trial.placed.size < baseline.placed.size);
+  assert.equal(trial.visible.length, 0);
+  const first = [...trial.placed.keys()];
+  for (const [x, z] of baseline.visible) assert(footprintBlocked(x, z));
+  layFloor("parking-test", { keys: [], starts: [0] });
+  trial.draw(street);
+  assert.deepEqual(trial.visible, baseline.visible);
+  assert.equal(trial.placed.size, baseline.placed.size);
+  for (const car of first) assert.equal(trial.placed.get(car), 2);
+
+  const cut = await make();
+  cut.draw.prepare({ ...street, range: 2300 });
+  const started = cut.placed.size;
+  cut.draw.prepare({ x: -1800, z: 0, range: 2300 });
+  cut.draw({ x: -1800, z: 0, range: 300 });
+  assert.equal(cut.placed.size, started);
+  assert.equal(cut.visible.length, 0);
+  cut.draw(street);
+  assert.deepEqual(cut.visible, baseline.visible);
+});
+
 test("a parked car is placed once, and again only when the ground has changed", async (t) => {
   const { kerbside } = await import("../parked-cars.js"), { layFloor } = await import("../floor-grid.js"), real = globalThis.fetch;
   t.after(() => { globalThis.fetch = real; });
