@@ -1,25 +1,28 @@
 // Textures as WebGL knows them, kept in WebGPU. Row 0 is the bottom of the picture.
 import { makeVolume } from "./volume.js";
 
-// Four values in 16 bits, 4444 or 5551, as four bytes. Atlases of 1024 x 1024 arrive in
-// the middle of a drag, so no object for a texel: 60 to 100 ms were at stake.
-export function spread16(from, even) {
-  const s = new Uint16Array(from.buffer, from.byteOffset, from.byteLength >> 1), to = new Uint8Array(s.length * 4);
-  for (let i = 0, k = 0; i < s.length; i++, k += 4) {
-    const v = s[i];
-    if (even) {
-      to[k] = (v >> 12) * 17;
-      to[k + 1] = (v >> 8 & 15) * 17;
-      to[k + 2] = (v >> 4 & 15) * 17;
-      to[k + 3] = (v & 15) * 17;
-    } else {
-      to[k] = (v >> 11) * 255 / 31;
-      to[k + 1] = (v >> 6 & 31) * 255 / 31;
-      to[k + 2] = (v >> 1 & 31) * 255 / 31;
-      to[k + 3] = (v & 1) * 255;
-    }
+// Ground tiles arrive in the middle of a drag. Expand red/green and blue/alpha
+// in pairs so even 5551 needs no division per texel. Fill the tables as bytes
+// so the combined word has RGBA byte order on either endianness.
+function pairs(first, second, offset) {
+  const max = (1 << first) - 1, mask = (1 << second) - 1;
+  const words = new Uint32Array(1 << (first + second)), bytes = new Uint8Array(words.buffer);
+  for (let i = 0; i < words.length; i++) {
+    bytes[4 * i + offset] = (i >> second) * 255 / max;
+    bytes[4 * i + offset + 1] = (i & mask) * 255 / mask;
   }
-  return to;
+  return words;
+}
+const rgba4444 = { rg: pairs(4, 4, 0), ba: pairs(4, 4, 2), shift: 8 };
+const rgba5551 = { rg: pairs(5, 5, 0), ba: pairs(5, 1, 2), shift: 6 };
+export function spread16(from, even) {
+  const s = new Uint16Array(from.buffer, from.byteOffset, from.byteLength >> 1), to = new Uint32Array(s.length);
+  const { rg, ba, shift } = even ? rgba4444 : rgba5551, mask = ba.length - 1;
+  for (let i = 0; i < s.length; i++) {
+    const v = s[i];
+    to[i] = rg[v >> shift] | ba[v & mask];
+  }
+  return new Uint8Array(to.buffer);
 }
 const { COPY_SRC, COPY_DST, TEXTURE_BINDING, STORAGE_BINDING, RENDER_ATTACHMENT } = globalThis.GPUTextureUsage ?? {};
 // WebGL's inner format: [format, channels, bytes of a channel]

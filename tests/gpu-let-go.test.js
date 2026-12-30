@@ -25,6 +25,37 @@ await new Promise(setImmediate);
 const filled = (size) => { const b = gl.createBuffer(); gl.bindBuffer(0x8892, b); gl.bufferData(0x8892, new Uint8Array(size), 0x88e4); return b; };
 const wait = () => new Promise(setImmediate);
 
+test("packed vectors and matrices reuse a uniform block only until a value changes", () => {
+  const p = gl.createProgram();
+  p.f = new Float32Array(32).fill(-1);
+  p.words = { layout: [
+    { name: "poses", type: "vec4", size: 3, offset: 0, stride: 16 },
+    { name: "camera", type: "mat4", size: 0, offset: 48, stride: 64 },
+  ] };
+  const poses = gl.getUniformLocation(p, "poses[1]"), camera = gl.getUniformLocation(p, "camera");
+  const values = Float32Array.from({ length: 24 }, (_, i) => i);
+  const upload = () => {
+    gl.uniform4fv(poses, values.subarray(0, 8));
+    gl.uniformMatrix4fv(camera, false, values.subarray(8));
+  };
+  p.dirty = true;
+  upload();
+  assert.deepEqual(p.f, Float32Array.of(-1, -1, -1, -1, ...values, -1, -1, -1, -1));
+  p.dirty = false;
+  upload();
+  assert.equal(p.dirty, false);
+  for (const i of [7, 23]) {
+    values[i]++;
+    upload();
+    assert.equal(p.dirty, true);
+    assert.equal(p.f[i + 4], values[i]);
+    p.dirty = false;
+  }
+  gl.uniform4fv(poses, new Float32Array(24)); // excess vectors must not overwrite the camera
+  assert.deepEqual(p.f.subarray(4, 12), new Float32Array(8));
+  assert.deepEqual(p.f.subarray(12, 28), values.subarray(8));
+});
+
 test("what is let go leaves the card although nothing is drawn", async () => {
   const buffer = filled(4096), texture = gl.createTexture();
   gl.bindTexture(0x0de1, texture);

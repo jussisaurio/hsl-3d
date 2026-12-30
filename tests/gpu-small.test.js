@@ -30,6 +30,21 @@ test("16-bit colours become the same four bytes as before, for every value", asy
   }
 });
 
+test("a packed ground map uploads just the requested view as RGBA bytes", () => {
+  const thing = () => ({}), writes = [];
+  const device = { createSampler: thing, createShaderModule: thing, createRenderPipeline: thing, createTexture: thing, queue: { writeTexture: (...args) => writes.push(args) } };
+  const counts = { bytes: 0 }, textures = makeTextures({ device, counts }), t = textures.create();
+  textures.allocate(t, 0x0de1, 0x8057, 3, 1, 1, 1);
+  const pixels = new Uint16Array([0xffff, 0xf801, 0x07c0, 0x003f, 0xffff]);
+  textures.write(t, 0, 0, 0, 0, 3, 1, 1, 0x1908, 0x8034, pixels.subarray(1, 4), { align: 1, pixels: 0, rows: 0, images: 0 });
+  assert.equal(counts.bytes, 12);
+  assert.deepEqual(writes, [[
+    { texture: t.gpu, mipLevel: 0, origin: [0, 0, 0] },
+    new Uint8Array([255, 0, 0, 255, 0, 255, 0, 0, 0, 0, 255, 255]),
+    { bytesPerRow: 12, rowsPerImage: 1 }, [3, 1, 1],
+  ]]);
+});
+
 test("only the layers of an array that were written get new smaller levels", () => {
   const copies = [], thing = () => ({}), device = { features: new Set(), createSampler: thing, createShaderModule: thing, createBindGroupLayout: thing, createPipelineLayout: thing, createComputePipeline: () => ({ getBindGroupLayout: thing }), createRenderPipeline: () => ({ getBindGroupLayout: thing }), createTexture: () => ({ createView: (v) => v }), queue: { writeTexture() {} } };
   const gl = { device, encoder: () => ({}), later() {}, counts: { bytes: 0 }, small: { copy: ({ to }) => copies.push(to.baseArrayLayer) } };
