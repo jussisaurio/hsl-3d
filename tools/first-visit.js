@@ -6,14 +6,20 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "no
 import { tmpdir } from "node:os";
 import { extname, join, resolve } from "node:path";
 import { gzipSync } from "node:zlib";
+import { recipeReport } from "./recipe-trace.js";
 
 // Where the time of a first visit goes, for one or more Pages builds in turn:
 //   node tools/first-visit.js dist-pages [another/dist-pages]
 //     [--runs=3] [--mbit=9] [--rtt=85] [--cpu=4] [--phone] [--again] [--light=night] [--wait=16] [--list] [--timeline] [--trace=file] [--json=file] [--query=]
 //     [--zoom] dive immediately after reveal, count canvas frames and missed
-//       60 Hz refreshes during input, and track pauses for ten seconds
+//       60 Hz refreshes during input, and track pauses for ten seconds.
+//       --input records wheel latency, slow events, city callbacks and existing GPU fences.
 //       (--timeline also collects phase times from a --loading-lab build)
 //     [--concurrency=3,6] sets in-flight pipelines for the respective builds
+//     [--recipes] for a build made by node build-pages.js --loading-lab --recipes.
+//       seen.recipes.entries has sources [packed list index, effective group],
+//       first request (even a zero-area warmup), first queued draw, and the
+//       share of busy milliseconds up to whole. No --timeline needed.
 // The server speaks HTTP/2 as GitHub Pages does, sends at --mbit in all and
 // starts each answer one round trip late. Requests take turns by the urgency
 // the browser gives them. It leaves out the slow start of a connection.
@@ -99,7 +105,7 @@ await new Promise((done) => server.listen(0, "localhost", done));
 const origin = "https://localhost:" + server.address().port;
 
 // Runs in the page.
-function watch([salt, timeline, light, pipelines, zoom]) {
+function watch([salt, timeline, light, pipelines, zoom, input]) {
   if (pipelines > 0) globalThis.HSL_AT_ONCE = pipelines;
   globalThis.__HSL_REPLAY__ = true;
   localStorage.setItem("hsl3d-light", light);
@@ -117,9 +123,45 @@ function watch([salt, timeline, light, pipelines, zoom]) {
     requestAnimationFrame(beat);
   });
   const tasks = (seen.tasks = []);
+  if (input) {
+    seen.events = [];
+    seen.longFrames = [];
+    seen.wheels = [];
+    seen.callbacks = [];
+    seen.fences = [];
+    addEventListener("wheel", e => seen.wheels.push([e.timeStamp, performance.now()]), { capture: true, passive: true });
+    const request = window.requestAnimationFrame.bind(window);
+    window.requestAnimationFrame = callback => {
+      if (!callback[Symbol.for("hsl.mapFrame")]) return request(callback);
+      return request(now => {
+        const start = performance.now();
+        callback(now);
+        if (seen.open) seen.callbacks.push([now, start, performance.now()]);
+      });
+    };
+    if (globalThis.GPUQueue) {
+      const { onSubmittedWorkDone } = GPUQueue.prototype;
+      GPUQueue.prototype.onSubmittedWorkDone = function () {
+        const done = onSubmittedWorkDone.call(this);
+        if (seen.open) {
+          const row = [performance.now()];
+          seen.fences.push(row);
+          done.then(() => row.push(performance.now()), () => {});
+        }
+        return done;
+      };
+    }
+    new PerformanceObserver((list) => {
+      for (const { name, startTime, processingStart, processingEnd, duration } of list.getEntries())
+        seen.events.push({ name, startTime, processingStart, processingEnd, duration });
+    }).observe({ type: "event", buffered: true, durationThreshold: 16 });
+  }
   new PerformanceObserver((list) => {
-    for (const e of list.getEntries()) tasks.push([Math.round(e.startTime), Math.round(e.duration), (e.scripts ?? [])
-      .filter((s) => s.duration > 15).map((s) => `${s.sourceFunctionName || s.invoker} ${s.sourceURL.split("/").pop()} ${Math.round(s.duration)}`).join(", ")]);
+    for (const e of list.getEntries()) {
+      tasks.push([Math.round(e.startTime), Math.round(e.duration), (e.scripts ?? [])
+        .filter((s) => s.duration > 15).map((s) => `${s.sourceFunctionName || s.invoker} ${s.sourceURL.split("/").pop()} ${Math.round(s.duration)}`).join(", ")]);
+      if (input) seen.longFrames.push(e.toJSON());
+    }
   }).observe({ type: "long-animation-frame", buffered: true });
   const gl = WebGL2RenderingContext.prototype, { linkProgram } = gl;
   // browser.js sends even the WebGPU renderer through this WebGL prototype.
@@ -222,7 +264,7 @@ try {
       const page = await context.newPage(), errors = [];
       page.on("pageerror", (e) => errors.push(e.message));
       page.on("console", (m) => { if (/error|warn/.test(m.type())) errors.push(m.text()); });
-      await page.addInitScript(watch, [1e6 + Math.floor(Math.random() * 1e8), has("timeline"), value("light", "day"), concurrency[b], has("zoom")]);
+      await page.addInitScript(watch, [1e6 + Math.floor(Math.random() * 1e8), has("timeline"), value("light", "day"), concurrency[b], has("zoom"), has("input")]);
       const cdp = await context.newCDPSession(page);
       const trace = [];
       if (value("trace")) {
@@ -293,6 +335,14 @@ try {
         writeFileSync(value("trace"), JSON.stringify({ traceEvents: trace }));
       }
       if (value("shot")) await page.screenshot({ path: value("shot") + "-" + b + "-" + run + ".png" });
+      if (has("recipes")) {
+        const path = readFileSync(join(dir, "index.html"), "utf8").match(/assets\/words-[\w-]+\.json/)?.[0];
+        if (!path) throw Error("No shipped shader table in " + dir);
+        const trace = await page.evaluate(() => globalThis.HSL_GL?.recipeTrace?.());
+        seen.recipes = recipeReport(trace, JSON.parse(readFileSync(join(dir, path), "utf8")), seen.marks.whole);
+        const { opening, unused, unusedShare, busy } = seen.recipes;
+        console.log("Opening pipelines", opening, "unrequested", unused, "share of busy ms", Math.round(unusedShare), "of", Math.round(busy));
+      }
       const open = seen.open ?? Infinity, shift = performance.timeOrigin + visitStart - seen.origin;
       for (const r of log) { r.start = Math.round(r.start + shift); r.end = Math.round((r.end ?? Infinity) + shift); }
       if (has("zoom") && !(seen.pose?.distance < 100)) throw Error("The zoom missed street level: " + JSON.stringify(seen.pose));

@@ -66,11 +66,14 @@ const phases = {
   ],
 };
 
-export function loadingLab() {
+import { recipeProbes } from "./tools/recipe-trace.js";
+
+export function loadingLab({ recipes = process.argv.includes("--recipes") } = {}) {
   return {
     name: "loading-lab",
     enforce: "pre",
     transform(src, id) {
+      if (recipes) return recipeProbes(src, id);
       if (id.endsWith("/gpu/context.js")) {
         const call = "textures.mipmap(t);";
         if (!src.includes(call)) throw Error("Missing mipmap probe");
