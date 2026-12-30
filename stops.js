@@ -370,15 +370,15 @@ function preparePoster(dist) {
     // Half the poster is still wider than the whole picture of a phone.
   }, 4, compactDevice() ? shelterPoster.width / 2 : undefined);
 }
+let staged = false, inRange = false;
 export function primeStops(renderer, x, z, dist) {
-  if (!streetRegister.count || !batches || group.visible) return false;
+  if (!streetRegister.count || !batches || inRange) return false;
   warmRenderer = renderer;
   updateStops(x,z,dist,{warm:true});
   if (print.value) renderer.initTexture(print.value);
   renderer.initTexture(atlas);
   return group;
 }
-let staged = false;
 export function updateStops(x, z, dist, preparation) {
   if (!batches) return;
   const warm = !!preparation?.warm;
@@ -386,14 +386,16 @@ export function updateStops(x, z, dist, preparation) {
   prepared.prepare(x,z,dist,warm);
   // @ride islands
   updateIslands(x, z, dist);
-  const visible = withinDetail(dist, stopRadius, group.visible, 55);
-  if (group.visible !== visible) invalidateSun(true);
-  group.visible = visible;
+  inRange = withinDetail(dist, stopRadius, inRange, 55);
+  if (!inRange && group.visible) {
+    group.visible = false;
+    invalidateSun(true);
+  }
   if (!requestedMap) preparePoster(dist);
   // The title still covers the first neighbourhood. Paint the same stops
   // in the usual small slices, then send the sheet on a separate frame.
   // An early dive can carry on painting from the very next label.
-  if (!group.visible && !warm) {
+  if (!inRange && !warm) {
     if (!preparation || !streetRegister.count) return;
     const { renderer, camera } = preparation;
     if (!coming && atlas.layerUpdates.size) {
@@ -405,10 +407,20 @@ export function updateStops(x, z, dist, preparation) {
       return;
     }
   }
-  // The resident stop set spans 540 m. Keep its GPU label sheet while
-  // crossing intermediate scales and repaint once the user settles.
+  refreshStops(x, z, dist, warm);
+  // The title may have covered a different neighbourhood. Only reveal
+  // the furniture when its sheet is ready for the actual landing.
+  if (inRange && !group.visible && !coming) {
+    group.visible = true;
+    invalidateSun(true);
+  }
+}
+function refreshStops(x, z, dist, warm) {
+  // Keep the resident set through a pinch, except on entry when the
+  // landing needs its first sheet. Let that batch finish in slices.
   const shift = paintRevision === streetRegister.revision ? Math.hypot(previousX - x, previousZ - z) : Infinity;
-  if (!warm && (!coming || nearby.length) && zooming() && shift < 245) return;
+  const entering = inRange && !group.visible;
+  if (!warm && !entering && nearby.length && zooming() && shift < 245) return;
   if (coming && shift < stopRefreshDistance) {
     paintComing(warm ? Infinity : paintShare);
     if (coming) return;
@@ -439,6 +451,9 @@ function paintComing(share) {
   while (waiting.length) {
     const i = waiting.pop();
     label(i, fresh.get(i));
+    // If the destination changes mid-batch, this cell no longer holds
+    // the old label in CPU memory. It must be painted again if needed.
+    labels[i] = undefined;
     if (waiting.length && performance.now() - start > share) return;
   }
   for (const [i, row] of fresh) { labels[i] = row; if (row) { atlas.addLayerUpdate(i); atlas.needsUpdate = true; } }

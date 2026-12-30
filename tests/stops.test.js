@@ -12,7 +12,8 @@ import fs from "node:fs";
 import assert from "node:assert/strict";
 import { createCanvas } from "@napi-rs/canvas";
 import { Scene, Object3D, Color } from "three";
-import { installStops, updateStops } from "../stops.js";
+import { benchVisible, installStops, primeStops, updateStops } from "../stops.js";
+import { zoomWork } from "../uploads.js";
 import { boardUniforms, updateGuides } from "../boards.js";
 import { stopLift } from "../islands.js";
 import { heightAt, loadTerrain } from "../terrain.js";
@@ -145,14 +146,47 @@ const arrive = (...view) => { for (let picture = 0; picture < 70; picture++) upd
     updateStops(40000, 40000, 90);
     assert(group.visible);
     assert.equal(sheet.version, version);
+    // At the other end of the interchange 16 different stops fit the sheet.
+    // The title's furniture must not appear while those labels are pending.
+    updateStops(40000, 40000, 2300);
+    for (let i = 0; i < 16; i++) {
+      zoomWork(time);
+      updateStops(40080, 40000, 90);
+      if (i === 0) assert.equal(primeStops(renderer, 40080, 40000, 560), false);
+      assert.equal(group.visible, i === 15);
+      assert(!benchVisible({ code: "S1000" }));
+    }
+    assert(benchVisible({ code: "S1079" }));
+    assert.equal(sheet.layerUpdates.size, 16);
+    sheet.clearLayerUpdates();
+    // Once visible, small changes of focus during the same pinch still wait.
+    for (let i = 0; i < 20; i++) {
+      zoomWork(time);
+      updateStops(40000, 40000, 90);
+      assert(benchVisible({ code: "S1079" }));
+      assert.equal(sheet.layerUpdates.size, 0);
+    }
+    // Reverse the landing after two labels have already been overwritten.
+    // Only those two slots need repainting to restore the previous set.
+    updateStops(40080, 40000, 2300);
+    updateStops(40000, 40000, 90);
+    updateStops(40000, 40000, 90);
+    updateStops(40080, 40000, 90);
+    assert(!group.visible);
+    updateStops(40080, 40000, 90);
+    assert(benchVisible({ code: "S1079" }));
+    assert.equal(sheet.layerUpdates.size, 2);
+    sheet.clearLayerUpdates();
+    time += 150;
+    const shifted = sheet.version;
     updateStops(126, 439, 2300, { renderer });
     assert(!group.visible);
-    assert.equal(sheet.version, version);
+    assert.equal(sheet.version, shifted);
     arrive(126, 439, 80);
     assert(group.visible);
-    assert(sheet.version > version);
+    assert(sheet.version > shifted);
     assert.equal(uploads, 1);
-  } finally { performance.now = now; }
+  } finally { zoomWork(-Infinity); performance.now = now; }
 }
 for (const [x, z] of [
   [126, 439],
