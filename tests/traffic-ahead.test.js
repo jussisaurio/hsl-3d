@@ -36,6 +36,37 @@ async function pair(cars, late) {
   };
 }
 
+test("the first approach can use a fresh worker step without advancing the page early", async (t) => {
+  const cars = makeCars(routes, false), { predictor, log, at } = await pair(cars, .03);
+  t.after(() => predictor.close());
+  const frame = { x: 185, z: 515, radius: 930, now: 10, dt: 1 / 60, vehicles: buses, level: .4, taxis: .5 };
+  at(10);
+  predictor.prepare(frame);
+  assert.equal(log.length, 1);
+  assert(log[0].cut && log[0].reset);
+  at(10.04);
+  assert(cars.every(c => !c.shown && !c.alpha));
+  const visible = predictor.predict({ ...frame, now: 10.04, cut: true });
+  assert(visible.length);
+  assert(visible.every(c => c.rank < (c.taxi ? frame.taxis : frame.level)));
+  assert(visible.every(c => c.alpha <= 2 * frame.dt + 1e-6));
+  assert(!log.at(-1).reset);
+});
+
+test("an early zoom, a walk, a stale answer or a camera cut keeps the local first step", async () => {
+  for (const change of [{ now: 10.01 }, { alone: true }, { now: 11 }, { x: 2500 }, { level: .3 }]) {
+    const cars = makeCars(routes, false), { predictor, at } = await pair(cars, .03);
+    try {
+      const frame = { x: 185, z: 515, radius: 930, now: 10, dt: 1 / 60, vehicles: buses };
+      at(10);
+      predictor.prepare(frame);
+      at(change.now ?? 10.05);
+      assert.equal(predictor.predict({ ...frame, now: 10.05, cut: true, ...change }), undefined);
+      assert(cars.every(c => !c.shown && !c.alpha));
+    } finally { predictor.close(); }
+  }
+});
+
 function ride(cars, solve, pictures, look = () => {}) {
   let now = 0, solid = 0, inside = 0;
   const was = new Map();

@@ -18,7 +18,7 @@ self.onmessage = ({ data }) => {
   const { state, x, z, radius, dt, now, level, taxis } = data;
   const { vehicles, people } = step.readRequest(data), steps = Math.max(1, Math.ceil(dt / longest - 1e-6));
   for (let i = steps - 1; i >= 0; i--)
-    advance(cars, { x, z, radius, dt: dt / steps, vehicles, people, now: now - i * dt / steps, level, taxis }, actors);
+    advance(cars, { x, z, radius, dt: dt / steps, vehicles, people, now: now - i * dt / steps, level, taxis, cut: data.cut && i === steps - 1 }, actors);
   step.writeResult(state, actors);
   self.postMessage({ sequence: data.sequence, state }, [state.buffer]);
 };

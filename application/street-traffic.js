@@ -9,7 +9,7 @@ export function trafficRadius(range) {
 // The solver must see the same drivable gap as the camera moves past it.
 export function trafficOpacity(car, street, radius) {
   const dx = street.x - car.x, dz = street.z - car.z;
-  const away = dx * dx + dz * dz, zoom = (trafficRange - street.range) / 350;
+  const away = dx * dx + dz * dz, zoom = (trafficRange - street.range) / fadeRange;
   // A whole number needs no storage. Most cars end here, many every frame.
   if (car.alpha === 1 && zoom >= 1 && away < (radius - 64) ** 2) return 1;
   const edge = (radius - Math.sqrt(away)) / 64;
@@ -17,6 +17,7 @@ export function trafficOpacity(car, street, radius) {
 }
 
 const retrySeconds = 15;
+const fadeRange = 350;
 // Whoever asks must be able to tell a place without cars from cars that are
 // not known: only then may people step up to a bus.
 const noCars = Object.freeze([]);
@@ -32,6 +33,7 @@ export function streetTraffic(cars, loadPrediction) {
     frame = {},
     advance = createTrafficSolver();
   let previous = 0,
+    started = false,
     atX,
     atZ,
     level,
@@ -70,19 +72,27 @@ export function streetTraffic(cars, loadPrediction) {
       predictor = undefined;
       retryAt = clock + retrySeconds;
     }
-    if (range >= trafficRange || !cars.length) {
+    const visible = range < trafficRange;
+    const approaching = !started && !visible && range < trafficRange + fadeRange;
+    if (cars.length && (approaching || visible) && !predictor && !loading && clock > 6 && clock >= retryAt && loadPrediction) requestPrediction();
+    const preview = approaching && predictor?.prepare;
+    if (!cars.length || !(visible || preview)) {
       predictor?.predict();
-      return range >= trafficRange ? undefined : noCars;
+      return visible ? noCars : undefined;
     }
-    if (!predictor && !loading && clock > 6 && clock >= retryAt && loadPrediction) requestPrediction();
-    const radius = trafficRadius(range);
     frame.x = x;
     frame.z = z;
-    frame.radius = radius;
+    frame.radius = trafficRadius(range);
     frame.dt = dt;
     frame.now = clock;
     frame.vehicles = vehicles;
     frame.people = people;
+    if (preview) {
+      frame.level = hour?.level;
+      frame.taxis = hour?.taxis;
+      predictor.prepare(frame);
+      return;
+    }
     // Whoever walks here must not be run over by an answer that is a moment old.
     frame.alone = !!people?.some((p) => p.player);
     if (hour) {
@@ -92,6 +102,7 @@ export function streetTraffic(cars, loadPrediction) {
     }
     atX = x;
     atZ = z;
+    started = true;
     return predictor?.predict(frame) ?? advance(cars, frame, local);
   }
   return Object.assign(sample, { populate });

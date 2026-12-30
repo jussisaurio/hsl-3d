@@ -84,20 +84,41 @@ export function ahead(
     for (const way of ways.values()) spare.push(way);
     ways.clear();
   }
-  function ask(frame, reset) {
+  function ask(frame, reset, cut = false) {
     const { x, z, radius, now, dt, level, taxis, vehicles, people } = frame, before = reset ? now : solved;
     const count = obstacles.collect(vehicles, x, z, radius);
     if (count > step.transitCapacity) return false;
     target = Math.max(before + beat, now + Math.max(beat, Math.min(dt, 0.1)));
     const walkers = step.writeRequest(channel.buffer, obstacles.pool, count, people, x, z, radius, reset);
     if (walkers < 0) return false;
-    channel.send({ x, z, radius, now: target, dt: target - before, lead: target - now, level, taxis, count, walkers, reset });
+    channel.send({ x, z, radius, now: target, dt: target - before, lead: target - now, level, taxis, count, walkers, reset, cut });
     pending = true;
     return true;
   }
+  // The first step has no visible predecessor. Let the worker solve it while
+  // the camera is just outside the traffic layer, without advancing page time.
+  let preview, began;
+  function prepare(frame) {
+    if (!channel.buffer || running) return;
+    began ??= frame.now;
+    if (frame.now - began > 3 || (preview && frame.now - preview.now < patience * .75)) return;
+    const { x, z, radius, now, level = 1, taxis = 1 } = frame;
+    if (ask(frame, true, true)) preview = { x, z, radius, now, level, taxis };
+  }
   // The cars of this picture, or nothing if the page has to solve them itself.
   function predict(frame) {
-    if (!frame || channel.failed || frame.alone || frame.cut || running && !(frame.now >= last && frame.now - Math.max(last, until) < patience)) return void settle();
+    const ready = preview;
+    preview = undefined;
+    const prepared = ready && frame && channel.buffer && !frame.alone &&
+        frame.now >= ready.now && frame.now - ready.now <= patience &&
+        Math.abs((frame.level ?? 1) - ready.level) < .001 && Math.abs((frame.taxis ?? 1) - ready.taxis) < .001 &&
+        Math.hypot(frame.x - ready.x, frame.z - ready.z) + frame.radius <= ready.radius;
+    if (prepared) {
+      last = frame.now - Math.min(beat, Math.max(0, frame.dt));
+      target = last + beat;
+      running = true;
+    }
+    if (!frame || channel.failed || frame.alone || (frame.cut && !prepared) || running && !(frame.now >= last && frame.now - Math.max(last, until) < patience)) return void settle();
     const { x, z, radius, now, vehicles } = frame, state = channel.buffer;
     if (!running) {
       // An answer from before the pause is of no use.
@@ -122,6 +143,7 @@ export function ahead(
     return visible;
   }
   return {
+    prepare,
     predict,
     close() { settle(); channel.close(); },
     get failed() { return channel.failed; },

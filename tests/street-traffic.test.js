@@ -19,6 +19,24 @@ const advanceTraffic = createTrafficSolver();
 const routes = [[2, [0, 0, 5000, 0]]];
 const street = { x: 250, z: 0, range: 900 };
 
+test("the first approach prepares the worker without exposing cars or consuming the first cut", async () => {
+  const cars = makeCars(routes), calls = [];
+  const sample = streetTraffic(cars, async () => ({
+    prepare({ radius, level }) { calls.push(["prepare", radius, level]); },
+    predict(frame) { calls.push(frame ? ["step", frame.cut] : ["pause"]); },
+  }));
+  const hour = { level: 1, taxis: 1 };
+  let clock = 10;
+  const visit = range => sample({ ...street, range }, { clock: clock += .05, vehicles: [] }, [], hour);
+  assert.equal(visit(trafficRange), undefined);
+  await Promise.resolve();
+  assert.equal(visit(trafficRange), undefined);
+  assert(cars.every(c => !c.shown && !c.alpha));
+  assert(visit(street.range).length);
+  assert.equal(visit(trafficRange), undefined);
+  assert.deepEqual(calls, [["prepare", trafficRadius(trafficRange), 1], ["step", true], ["pause"]]);
+});
+
 test("the worker is asked at every height, and the page goes on alone for whoever walks", async () => {
   const cars = makeCars(routes), asked = [];
   let loads = 0;
