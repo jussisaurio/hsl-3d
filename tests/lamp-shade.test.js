@@ -6,6 +6,7 @@ import { mast } from "../domain/squares.js";
 import { classic } from "../presentation/lamp-view.js";
 import { daylight } from "../lighting.js";
 import { drawThin, invalidateSun, updateSun } from "../sunlight.js";
+import { initialBytes } from "../gpu/stream-prefix.js";
 
 // The square of the sun map around (0, 18, 0), for a sun that high in degrees.
 function mapAt(degrees, texel = 160 / 1024) {
@@ -41,6 +42,28 @@ test("lamps on all sides are in the map, those beside it are not", () => {
   shade.fill(lamps([[0, -60], [0, 60], [60, 0], [-60, 0], [0, 200], [0, -200]]), 6, new Float32Array(), 0, 0, mapAt(50));
   for (const [x, z] of [[0, -60], [0, 60], [60, 0], [-60, 0]]) assert(heightAt(shade, x, z) > 7, `${x} ${z}`);
   for (const z of [200, -200]) assert.equal(heightAt(shade, 0, z), 0);
+});
+
+test("the lamp shadow uses its live bounds and upload ranges away from the origin", () => {
+  const shade = lampShade(), { geometry } = shade.mesh;
+  for (const x of [1800, -2500]) {
+    const z = 1200, map = mapAt(50);
+    const center = new Vector3(x, 18, z).applyMatrix4(map.rays);
+    map.a = center.x;
+    map.b = center.y;
+    const street = lamps([[x, z], [x + 301, z]]);
+    shade.fill(street, 2, new Float32Array(), x, z, map);
+    const { index, attributes: { position }, boundingSphere } = geometry;
+    assert.equal(boundingSphere.center.x, x);
+    assert.equal(boundingSphere.center.z, z);
+    const count = geometry.drawRange.count;
+    assert(count > 0 && count < index.count);
+    assert.equal(initialBytes(index.array), count * 2);
+    const indices = index.array.subarray(0, count);
+    assert.equal(initialBytes(position.array), (Math.max(...indices) + 1) * 12);
+    for (const i of indices)
+      assert(boundingSphere.containsPoint(new Vector3().fromBufferAttribute(position, i)));
+  }
 });
 
 test("every kind of lamp has a shape", () => {

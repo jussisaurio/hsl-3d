@@ -100,7 +100,9 @@ function register(mesh) {
   const box = meshBounds(mesh).applyMatrix4(matrixWorld);
   box.min.toArray(boxes, 0);
   box.max.toArray(boxes, 3);
-  if (!boxes.every(Number.isFinite)) return 0;
+  // Check the whole mesh after conversion to Float32. Its cluster slots are
+  // still empty and a single tile can have thousands of them.
+  for (let i = 0; i < 6; i++) if (!Number.isFinite(boxes[i])) return 0;
   const m = matrixWorld.elements;
   if (m[0] === 1 && m[5] === 1 && m[10] === 1 && !m[1] && !m[2] && !m[4]) {
     // Tiles are only moved, never turned.

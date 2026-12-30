@@ -1,4 +1,5 @@
-import { BufferAttribute, BufferGeometry, DynamicDrawUsage, Mesh, MeshBasicMaterial } from "three";
+import { BufferAttribute, BufferGeometry, DynamicDrawUsage, Mesh, MeshBasicMaterial, Sphere } from "three";
+import { prefixStream } from "../gpu/stream-prefix.js";
 import { mast, mastKinds } from "../domain/squares.js";
 import { lanes } from "./lamp-view.js";
 
@@ -52,6 +53,11 @@ export function lampShade() {
   const geometry = new BufferGeometry();
   const position = new BufferAttribute(new Float32Array(3 * budget), 3).setUsage(DynamicDrawUsage);
   const index = new BufferAttribute(new Uint16Array(3 * budget), 1).setUsage(DynamicDrawUsage);
+  prefixStream(position);
+  prefixStream(index);
+  // Three still sorts uncullable meshes by their sphere. Use the actual
+  // search centre instead of scanning unused positions at the origin.
+  geometry.boundingSphere = new Sphere();
   geometry.setAttribute("position", position);
   geometry.setIndex(index);
   geometry.setDrawRange(0, 0);
@@ -70,7 +76,9 @@ export function lampShade() {
     const e = rays.elements, near = [], half = width / 2 + 1.5;
     const look = (list, end, kindOf) => {
       for (let i = 0; i < end; i += lanes) {
-        const away = Math.hypot(list[i] - x, list[i + 2] - z);
+        const dx = list[i] - x, dz = list[i + 2] - z;
+        if (Math.abs(dx) >= reach || Math.abs(dz) >= reach) continue;
+        const away = Math.hypot(dx, dz);
         if (away >= reach) continue;
         const u = e[0] * list[i] + e[4] * list[i + 1] + e[8] * list[i + 2] - a, v = e[1] * list[i] + e[5] * list[i + 1] + e[9] * list[i + 2] - b;
         // The foot lies at (u, v), and its top up to twelve metres further along the map.
@@ -86,8 +94,10 @@ export function lampShade() {
       sum += models[near[kept].kind].corners.length / 3;
       if (sum > budget) { last = near[kept].away; break; }
     }
-    let m = 0, n = 0;
-    for (const { list, i, away, kind } of near.slice(0, kept)) {
+    let m = 0, n = 0, height = 0;
+    for (let j = 0; j < kept; j++) {
+      const { list, i, away, kind } = near[j];
+      height = Math.max(height, Math.abs(list[i + 1]));
       const { points, corners } = models[kind], t = Math.min(1, Math.max(0, (last - away) / ((1 - whole) * last)));
       const tall = t * t * (3 - 2 * t), cos = list[i + 3], sin = list[i + 4];
       for (const corner of corners) index.array[n++] = m + corner;
@@ -103,6 +113,8 @@ export function lampShade() {
       attribute.addUpdateRange(0, size);
       attribute.needsUpdate = true;
     }
+    geometry.boundingSphere.center.set(x, 0, z);
+    geometry.boundingSphere.radius = Math.hypot(reach + 2, height + 12);
     geometry.setDrawRange(0, n);
     return n ? mesh : null;
   }
