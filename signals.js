@@ -121,11 +121,13 @@ export function signals(scene) {
   // lifetime still belongs to the exact tile generation that published them.
   const batches = new Map();
   function register(entry, packet) {
+    const batch = batches.get(entry);
+    batch?.prepared?.geometry.dispose();
     if (packet) {
       batches.set(entry, { packet });
       return;
     }
-    const mesh = batches.get(entry)?.mesh;
+    const mesh = batch?.mesh;
     batches.delete(entry);
     if (mesh) {
       try {
@@ -136,11 +138,16 @@ export function signals(scene) {
       }
     }
   }
+  function build(packet) {
+    const mesh = new T.Mesh(signalGeometry(packet), material);
+    // One mast after the other, so the pieces of the list are junctions.
+    clipSurvey(mesh, surveyBounds(packet.vertices, signalStride, packet.index), undefined, true);
+    return mesh;
+  }
   function ensure(batch) {
     if (!batch.mesh) {
-      const { vertices, index } = batch.packet, mesh = new T.Mesh(signalGeometry(batch.packet), material);
-      // One mast after the other, so the pieces of the list are junctions.
-      clipSurvey(mesh, surveyBounds(vertices, signalStride, index), undefined, true);
+      const mesh = batch.prepared ?? build(batch.packet);
+      batch.prepared = undefined;
       alsoHidden.add(mesh);
       mesh.layers.enable(1);
       skipInMirrors(mesh);
@@ -166,6 +173,16 @@ export function signals(scene) {
       else if (batch.mesh) batch.mesh.visible = false;
     }
   }
+  // At most one nearby tile in an idle turn. Keep it off scene until
+  // a warm request or a visible draw, and discard it with its generation.
+  function prepare(x, z) {
+    for (const batch of batches.values()) {
+      if (!batch.mesh && !batch.prepared && distanceToSites(batch.packet.bounds, x, z) < 350) {
+        batch.prepared = build(batch.packet);
+        return;
+      }
+    }
+  }
   function warm(x, z, prime) {
     for (const batch of batches.values()) {
       if (batch.mesh || distanceToSites(batch.packet.bounds, x, z) > 700)
@@ -173,7 +190,7 @@ export function signals(scene) {
       prime(ensure(batch));
     }
   }
-  return { register, update, warm };
+  return { register, update, prepare, warm };
 }
 
 function distanceToSites({ minX, minZ, maxX, maxZ }, x, z) {

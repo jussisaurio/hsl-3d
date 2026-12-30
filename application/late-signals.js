@@ -10,6 +10,7 @@ export function lateSignals() {
       else waiting.delete(entry);
     },
     update(...view) { lights?.update(...view); },
+    prepare(x, z) { lights?.prepare(x, z); },
     warm(...view) { lights?.warm(...view); },
     bring(made) {
       if (lights) return;

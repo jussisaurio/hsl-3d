@@ -74,6 +74,24 @@ export function navigationWarmup({
     return () => owner === generation && allowed();
   }
 
+  // Once the first picture is ready there may be a few quiet frames still
+  // under the title. No links, uploads or work that the opening waits for.
+  function beforeReveal({ covered, sheltersReady, shelters, company }) {
+    const current = currentView();
+    function queue(work) {
+      if (!current() || !covered()) return;
+      offer(function attempt(deadline) {
+        if (!covered()) return;
+        if (deadline.didTimeout || deadline.timeRemaining() < 4) return offer(attempt);
+        const { x, z } = view();
+        work(x, z);
+      });
+    }
+    queue(signals.prepare);
+    if (!saveData()) queue(company);
+    Promise.resolve(sheltersReady).then(() => queue(shelters));
+  }
+
   function prime(mesh) {
     const current = currentView();
     primeHiddenMesh(renderer, scene, camera, mesh, (draw) => {
@@ -211,7 +229,7 @@ export function navigationWarmup({
   }
 
   return {
-    cancel, sample, crowd,
+    cancel, sample, crowd, beforeReveal,
     // A phone sends for the one it offers, see awaitRide, and for others when somebody
     // comes near or picks one: together they are 8 MB on the card.
     start: () => { if (!compact) offer(cabins); },

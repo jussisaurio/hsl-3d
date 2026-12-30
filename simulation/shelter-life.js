@@ -64,13 +64,12 @@ function occupants(row, { x, z, c, s }) {
 // Each platform owns its obstacle grid and the riders waiting at its poles.
 // Rebuilding the label atlas must never reset a rider's arrival reaction.
 export function createShelterLife() {
-  let previous,
+  let previous, prepared,
     grid = new Map(),
     roofs = [],
     seats = [],
     benches = new Map();
-  function placeShelters(rows, height) {
-    if (previous === rows) return;
+  function layout(rows) {
     const nextGrid = new Map(),
       nextRoofs = [],
       nextSeats = [],
@@ -86,7 +85,7 @@ export function createShelterLife() {
         z,
         c: Math.cos(angle),
         s: Math.sin(angle),
-        base: height(x, z),
+        base: -0,
       };
       nextRoofs.push(item);
       for (let i = -1; i <= 1; i++)
@@ -98,14 +97,30 @@ export function createShelterLife() {
       if (!shelter.bench) continue;
       const people = benches.get(row) ?? occupants(row, item);
       nextBenches.set(row, people);
-      if (people.length) nextSeats.push({ people, y: item.base + slab.top });
+      if (people.length) nextSeats.push({ people, item });
     }
-    for (const { people, y } of nextSeats)
-      for (const person of people) person.y = y;
-    seats = nextSeats.flatMap((bench) => bench.people);
-    benches = nextBenches;
-    roofs = nextRoofs;
-    grid = nextGrid;
+    return {
+      rows, grid: nextGrid, roofs: nextRoofs, benches: nextBenches,
+      occupied: nextSeats, people: nextSeats.flatMap((bench) => bench.people),
+    };
+  }
+  // The register keeps this exact list until either the query or a page
+  // changes. Nothing in the plan is published until we know the heights.
+  function prepareShelters(rows) {
+    if (!previous && !prepared) prepared = layout(rows);
+  }
+  function placeShelters(rows, height) {
+    if (previous === rows) return;
+    const plan = prepared && prepared.rows === rows ? prepared : layout(rows);
+    prepared = undefined;
+    for (const item of plan.roofs) item.base = height(item.x, item.z);
+    // Finish every height lookup before moving anyone already seated.
+    for (const { people, item } of plan.occupied)
+      for (const person of people) person.y = item.base + slab.top;
+    seats = plan.people;
+    benches = plan.benches;
+    roofs = plan.roofs;
+    grid = plan.grid;
     previous = rows;
   }
   function collectSeats(list, coat, x, z, radius, level = 1, world, clock) {
@@ -147,6 +162,8 @@ export function createShelterLife() {
     }
   }
   return {
+    get canPrepare() { return !previous && !prepared; },
+    prepareShelters,
     placeShelters,
     collectSeats,
     skirtShelter,

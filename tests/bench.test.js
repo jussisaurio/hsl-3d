@@ -148,3 +148,38 @@ test("stop refresh preserves bench state and independent scenes cannot clear it"
   a.placeShelters([], () => 0);
   assert(!read(a));
 });
+
+test("preparing a stop keeps its shelter and people off the street until entry", () => {
+  const life = createShelterLife(), direct = createShelterLife();
+  const rows = [decodeStop([0, 0, 0, 6, "H2044", "Rautatientori", "23", 0, 0])];
+  const seats = (street) => {
+    const people = [];
+    street.collectSeats(people, [1], 0, 0, 50);
+    return people;
+  };
+  assert(life.canPrepare);
+  let reads = 0;
+  Object.defineProperty(rows[0], "angle", { get() { reads++; return 0; } });
+  life.prepareShelters(rows);
+  const prepared = reads;
+  assert(prepared > 0);
+  life.placeShelters(undefined, assert.fail);
+  assert(!life.canPrepare);
+  assert.deepEqual(life.roofs, []);
+  assert.deepEqual(seats(life), []);
+
+  // The terrain can arrive after the approach.
+  life.placeShelters(rows, () => 6);
+  assert.equal(reads, prepared, "the same rows need no second layout");
+  direct.placeShelters(rows, () => 6);
+  assert.deepEqual(life.roofs, direct.roofs);
+  assert.deepEqual(seats(life), seats(direct));
+  assert.equal(seats(life)[0].y, 6.074);
+  life.placeShelters(undefined, assert.fail);
+  assert(life.canPrepare);
+  life.prepareShelters(rows);
+  // A pan or a replacement page changes the register's list before entry.
+  life.placeShelters([], assert.fail);
+  assert.deepEqual(life.roofs, []);
+  assert.deepEqual(seats(life), []);
+});

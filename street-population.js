@@ -30,10 +30,19 @@ export const walkers = population.walkers;
 const aboard = createDeckCompany(ferryLayout, bodyLift), makeWay = createMakeWay();
 
 // People at stops, benches and lights follow once the street stands.
-let company, retryAt = 0;
+let company, code, retryAt = 0;
+// Only load the module in spare time. The platform and the live clock
+// belong to the first actual street sample, including after a camera cut.
+export function prepareCompany() {
+  if (!code) {
+    code = import("./street-company.js");
+    code.catch(() => { code = undefined; });
+  }
+  return code;
+}
 function invite(platform) {
   if (company || performance.now() < retryAt) return;
-  company = import("./street-company.js").then(({ createCompany }) => {
+  company = prepareCompany().then(({ createCompany }) => {
     platform.company = createCompany({ warmth: mildness });
   }).catch(() => {
     company = undefined;

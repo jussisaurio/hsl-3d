@@ -248,3 +248,41 @@ test("translated approaches follow the main and side phases across cycle boundar
     assert.equal(main({ ...car }, base + 47.99), true);
   }
 });
+
+test("an idle turn prepares signal geometry without publishing it or consuming a warm request", () => {
+  const layer = new Group(), lights = signals(layer), entry = {};
+  let reads = 0;
+  const near = { ...packet, get vertices() { reads++; return packet.vertices; } };
+  lights.register(entry, near);
+  const { minX: x, minZ: z } = near.bounds;
+  lights.update(x, z, 605, 0);
+  lights.update(x, z, 590, 1);
+  assert.equal(reads, 0);
+  lights.prepare(x, z);
+  assert(reads > 0);
+  const first = reads;
+  lights.prepare(x, z);
+  lights.update(x, z, 580, 2);
+  assert.equal(reads, first);
+  assert.equal(layer.children.length, 0);
+  lights.register(entry);
+  lights.update(x, z, 470, 3);
+  assert.equal(layer.children.length, 0);
+  lights.register(entry, near);
+  lights.prepare(x, z);
+  lights.update(x, z, 477, 3);
+  assert(layer.children[0].visible);
+  lights.register(entry);
+  lights.register(entry, near);
+  lights.prepare(x, z);
+  const prepared = reads;
+  let primed;
+  lights.warm(x, z, (mesh) => { primed = mesh; });
+  assert(primed && !primed.visible);
+  lights.update(x, z, 477, 5);
+  assert.equal(layer.children[0], primed);
+  assert(primed.visible);
+  assert.equal(reads, prepared);
+  assert.equal(primed.material.uniforms.junctionTime.value, 5);
+  lights.register(entry);
+});

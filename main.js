@@ -87,7 +87,7 @@ import { updateReflection } from "./reflection.js";
 import { renderCity, compileCity, linkReady, prepareMotion, loadMovingLayer, sceneSize, cityCollected, cityKept, otherWays } from "./optics.js";
 import { wetUniforms } from "./wet-street.js";
 import { waterSeen } from "./water-view.js";
-import { drawCrowd, forwardCrowd, peopleReady, sampleCrowd } from "./street-crowd.js";
+import { drawCrowd, forwardCrowd, peopleReady, prepareCompany, sampleCrowd } from "./street-crowd.js";
 import { stopLift } from "./islands.js";
 import { missedLight, sunDrawnSince, updateSun } from "./sunlight.js";
 import { updateCityLight } from "./city-light.js";
@@ -218,7 +218,14 @@ const planGlazing = onDemand(async () => {
 // Leave time to paint labels in slices before the title lifts.
 shaders.preparing.then(updateStops.prepare);
 shaders.opened.then(() => {
-  for (const late of [planGlazing, updateVehiclePanel, platform]) late.prepare();
+  for (const late of [planGlazing, updateVehiclePanel]) late.prepare();
+  warmup.beforeReveal({
+    covered, sheltersReady: platform.prepare(), company: prepareCompany,
+    shelters(x, z) {
+      if (platform.shelters?.canPrepare && streetRegister.count)
+        platform.shelters.prepareShelters(streetRegister.nearest(x, z));
+    },
+  });
 });
 shaders.opened.then(prepareDetailIndex);
 shaders.opened.then(warmRoutes);

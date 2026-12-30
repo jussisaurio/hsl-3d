@@ -42,4 +42,5 @@ export function drawCrowd(crowd, view) {
   if (live) live.drawCrowd(crowd, view);
   else view.umbrellas?.finish();
 }
+export const prepareCompany = () => live?.prepareCompany();
 export const forwardCrowd = () => live?.forwardCrowd();

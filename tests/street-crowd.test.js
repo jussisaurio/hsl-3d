@@ -30,3 +30,17 @@ test("tiles keep their walking lanes until the people arrive", async () => {
   walkers(tiles[2]);
   assert.equal(placed.has(tiles[2]), false);
 });
+
+test("loading the street company ahead creates nothing until the first local sample", async () => {
+  const { prepareCompany, sampleCrowd } = await import("../street-population.js");
+  const code = prepareCompany();
+  assert.equal(prepareCompany(), code);
+  await code;
+  const platform = { vehicles: [] };
+  sampleCrowd({ x: 0, z: 0, range: 1200 }, 1, platform, 1, true);
+  await Promise.resolve();
+  assert.equal(platform.company, undefined);
+  sampleCrowd({ x: 0, z: 0, range: 477 }, 2, platform, 1, true);
+  await Promise.resolve();
+  assert.equal(typeof platform.company.collect, "function");
+});

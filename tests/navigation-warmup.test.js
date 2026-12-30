@@ -56,11 +56,11 @@ function fixture(options = {}) {
     atlas: { prepared: false, warm: () => calls.push("atlas") },
     ...options,
   });
-  function step(ms = 10) {
+  function step(ms = 10, didTimeout = false) {
     assert.equal(queue.size, 1);
     const [[key, job]] = queue;
     queue.delete(key);
-    job({ timeRemaining: () => ms });
+    job({ didTimeout, timeRemaining: () => ms });
   }
   return { warm, queue, step, state, renderer, calls, scene, panes };
 }
@@ -200,4 +200,62 @@ test("a phone gets the inside of the vehicle it offers, and no other", () => {
   assert.deepEqual(insides(), ["inside of a bus"]);
   while (queue.size) { const [[key, job]] = queue; queue.delete(key); job({ timeRemaining: () => 10 }); }
   assert(!calls.includes("cabins"));
+});
+
+test("street preparation borrows separate idle turns only while the title covers the city", async () => {
+  const { warm, state, step, calls, queue } = fixture({
+    signals: { prepare: (x, z) => calls.push(["lights", x, z]) },
+  });
+  const ready = Promise.withResolvers();
+  let covered = true;
+  const jobs = {
+    covered: () => covered, sheltersReady: ready.promise,
+    shelters: (x, z) => calls.push(["shelters", x, z]),
+    company: () => calls.push(["company"]),
+  };
+  warm.beforeReveal(jobs);
+  step(0);
+  step(3);
+  step(10, true);
+  assert.deepEqual(calls, []);
+  state.x = 40;
+  step();
+  assert.deepEqual(calls, [["lights", 40, 2]]);
+  step();
+  assert.deepEqual(calls[1], ["company"]);
+  assert.equal(queue.size, 0);
+  ready.resolve();
+  await ready.promise;
+  state.z = 5;
+  step();
+  assert.deepEqual(calls[2], ["shelters", 40, 5]);
+  assert.equal(queue.size, 0);
+  warm.beforeReveal(jobs);
+  await Promise.resolve();
+  covered = false;
+  while (queue.size) step();
+  assert.equal(calls.length, 3, "no work spills into the first visible frame");
+  warm.beforeReveal(jobs);
+  await Promise.resolve();
+  assert.equal(queue.size, 0);
+});
+
+test("a camera cut cancels the idle queue and a late shelter continuation", async () => {
+  const { warm, queue } = fixture({ signals: { prepare: assert.fail } });
+  const ready = Promise.withResolvers();
+  warm.beforeReveal({ covered: () => true, sheltersReady: ready.promise, company: assert.fail, shelters: assert.fail });
+  warm.cancel();
+  ready.resolve();
+  await ready.promise;
+  assert.equal(queue.size, 0);
+});
+
+test("a data-saving visit skips the optional crowd download", async () => {
+  const { warm, queue, calls, step } = fixture({
+    signals: { prepare: () => calls.push("signals") }, saveData: () => true,
+  });
+  warm.beforeReveal({ covered: () => true, company: assert.fail, shelters: () => calls.push("shelters") });
+  await Promise.resolve();
+  while (queue.size) step();
+  assert.deepEqual(calls, ["signals", "shelters"]);
 });

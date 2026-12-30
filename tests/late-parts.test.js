@@ -47,3 +47,12 @@ test("the stops that came near before the shelters did get theirs at once", asyn
   assert.deepEqual(placed, [["new"]]);
   assert.ok(platform.shelters);
 });
+
+test("only the current signal layer gets an idle turn", () => {
+  const late = lateSignals(), calls = [];
+  late.prepare(3, 5);
+  late.bring({ prepare: (x, z) => calls.push([x, z]) });
+  assert.deepEqual(calls, []);
+  late.prepare(7, 9);
+  assert.deepEqual(calls, [[7, 9]]);
+});
