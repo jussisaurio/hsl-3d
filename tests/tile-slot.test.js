@@ -91,6 +91,19 @@ test("reused key rejects stale packets and closes all their bitmaps", async () =
   assert.equal(count, 2);
 });
 
+test("discarding a survey without bitmaps still releases a mismatched slot", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const { slot, sources, failures } = fixture();
+  slot.dispatch({ key: "station" });
+  const parts = [{ vertices: new Float32Array(9) }];
+  await sources[0].send({ generation: 0, parts });
+  assert.equal(slot.entry.key, "station");
+  await sources[0].send({ key: "elsewhere", parts });
+  assert.equal(slot.entry, undefined);
+  assert(sources[0].dead);
+  assert.deepEqual(failures, [["station", "Mismatched tile response"]]);
+});
+
 test("synchronous dispatch failure frees the slot", async () => {
   const { slot, failures, events } = fixture();
   slot.dispatch({ key: "bad", unserializable() {} });

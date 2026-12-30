@@ -121,5 +121,5 @@ function closePacket(data) {
   if (!data) return;
   data.bitmap?.close?.();
   data.sun?.close?.();
-  for (const part of data.parts || []) part.bitmap.close();
+  for (const part of data.parts || []) part.bitmap?.close?.();
 }
