@@ -122,6 +122,38 @@ await new Promise(setImmediate);
 const group = scene.children[0];
 // The labels of new stops are painted over several pictures, the furniture follows.
 const arrive = (...view) => { for (let picture = 0; picture < 70; picture++) updateStops(...view); };
+{
+  // The title can cover a complete upload, or disappear mid-label batch.
+  // Neither path publishes incomplete furniture or drops a label.
+  const { now } = performance;
+  let time = 0, uploads = 0, sheet;
+  const renderer = { initTexture(texture) {
+    assert(!group.visible);
+    assert.equal(texture.layerUpdates.size, 64);
+    texture.clearLayerUpdates();
+    sheet = texture;
+    uploads++;
+  } };
+  performance.now = () => time += 2;
+  try {
+    for (let i = 0; i < 64; i++) updateStops(40000, 40000, 2300, { renderer });
+    assert.equal(uploads, 0);
+    assert(!group.visible);
+    updateStops(40000, 40000, 2300, { renderer });
+    assert.equal(uploads, 1);
+    const version = sheet.version;
+    updateStops(40000, 40000, 90);
+    assert(group.visible);
+    assert.equal(sheet.version, version);
+    updateStops(126, 439, 2300, { renderer });
+    assert(!group.visible);
+    assert.equal(sheet.version, version);
+    arrive(126, 439, 80);
+    assert(group.visible);
+    assert(sheet.version > version);
+    assert.equal(uploads, 1);
+  } finally { performance.now = now; }
+}
 for (const [x, z] of [
   [126, 439],
   [440, 620],

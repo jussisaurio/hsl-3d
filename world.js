@@ -1199,7 +1199,7 @@ export function suspendStreet(renderer, now, x, z) {
 }
 
 // `ahead` is where a film goes next. Its streets come while the present ones stay.
-export function detail(x, z, quality, dist, camera, renderer, ahead) {
+export function detail(x, z, quality, dist, camera, renderer, ahead, underTitle = false) {
   const graceMs = streetGraceMs();
   overviewSince = undefined;
   const moving = deferDetail();
@@ -1284,7 +1284,11 @@ export function detail(x, z, quality, dist, camera, renderer, ahead) {
     showCover(s, s.surveyed);
     // From above only the city lines are drawn. The strips, about 9 MB in all, go to the
     // card a little before they are seen, those of one tile in a picture.
-    if (s.street && !s.stripsSent && !sending && eyeRange < 650) s.stripsSent = sending = sendAhead(renderer, camera, [s.street, ...s.trims]);
+    // While the title covers the view, prepare the streets around the
+    // point a pinch would approach. Visibility still follows the actual eye.
+    if (s.street && !s.stripsSent && !sending &&
+        (eyeRange < 650 || (underTitle && warmup.ready && tileDistance(view, s, size) < 650)))
+      s.stripsSent = sending = sendAhead(renderer, camera, [s.street, ...s.trims]);
     if (s.street) s.street.visible = !!s.stripsSent && withinDetail(eyeRange, 520, s.street.visible, 90);
     for (const trim of s.trims ?? []) trim.visible = s.street.visible;
     if (s.lines) showCityLines(s.lines, camera.position.y);

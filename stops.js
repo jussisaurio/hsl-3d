@@ -6,6 +6,7 @@ import { finish } from "./presentation/stop-surfaces.js";
 import { departureSigns } from "./application/departure-signs.js";
 import { stopReference } from "./domain/stop-reference.js";
 import { stopLabelCache } from "./presentation/stop-label-cache.js";
+import { sendAhead } from "./presentation/tile-binding.js";
 import { workerJob } from "./infrastructure/worker-job.js";
 import { streetRegister } from "./street-register.js";
 import { stopRadius, stopRefreshDistance } from "./domain/street.js";
@@ -372,13 +373,15 @@ function preparePoster(dist) {
 export function primeStops(renderer, x, z, dist) {
   if (!streetRegister.count || !batches || group.visible) return false;
   warmRenderer = renderer;
-  updateStops(x,z,dist,true);
+  updateStops(x,z,dist,{warm:true});
   if (print.value) renderer.initTexture(print.value);
   renderer.initTexture(atlas);
   return group;
 }
-export function updateStops(x, z, dist, warm=false) {
+let staged = false;
+export function updateStops(x, z, dist, preparation) {
   if (!batches) return;
+  const warm = !!preparation?.warm;
   streetRegister.prepare(x,z);
   prepared.prepare(x,z,dist,warm);
   // @ride islands
@@ -387,11 +390,25 @@ export function updateStops(x, z, dist, warm=false) {
   if (group.visible !== visible) invalidateSun(true);
   group.visible = visible;
   if (!requestedMap) preparePoster(dist);
-  if (!group.visible && !warm) return;
+  // The title still covers the first neighbourhood. Paint the same stops
+  // in the usual small slices, then send the sheet on a separate frame.
+  // An early dive can carry on painting from the very next label.
+  if (!group.visible && !warm) {
+    if (!preparation || !streetRegister.count) return;
+    const { renderer, camera } = preparation;
+    if (!coming && atlas.layerUpdates.size) {
+      renderer.initTexture(atlas);
+      return;
+    }
+    if (!staged && camera && nearby.length && !coming) {
+      staged = sendAhead(renderer, camera, group.children);
+      return;
+    }
+  }
   // The resident stop set spans 540 m. Keep its GPU label sheet while
   // crossing intermediate scales and repaint once the user settles.
   const shift = paintRevision === streetRegister.revision ? Math.hypot(previousX - x, previousZ - z) : Infinity;
-  if (!warm && zooming() && shift < 245) return;
+  if (!warm && (!coming || nearby.length) && zooming() && shift < 245) return;
   if (coming && shift < stopRefreshDistance) {
     paintComing(warm ? Infinity : paintShare);
     if (coming) return;

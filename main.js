@@ -535,6 +535,7 @@ const surfaces = {
 };
 const rig = cameraRig(camera, surfaces);
 const streetSchedule = createStreetSchedule();
+const openingView = { renderer, camera };
 const warmup = navigationWarmup({
   renderer, scene, camera, compact, atlas, signals: trafficSignals,
   template: windowTemplate, field: primeStreetField, stops: (...view) => stops?.primeStops(...view),
@@ -1469,13 +1470,14 @@ function frame(now, elapsed, targetRate, rate) {
   // @frame tiles
   // A long way from the open air a metro needs no street above it.
   const city = !regional && !cityWaits();
+  const underTitle = opening.playing && covered();
   const work = streetSchedule.sample(now, session, regional, idleLocal, dist);
   if (work.rideCut) rideUploadCut(now);
   // @ride scheduled
   if (work.tiles) {
     if (!city) suspendStreet(renderer, now, x, z);
     else detail(x, z, quality, dist, camera, renderer, mapFocus.film?.ahead ??
-      (opening.playing && x === homeView.x ? landing(camera, homeView, streetRadius(quality, gpu.less)) : undefined));
+      (opening.playing && x === homeView.x ? landing(camera, homeView, streetRadius(quality, gpu.less)) : undefined), underTitle);
   }
   monitor?.mark('tiles');
   // @frame hud
@@ -1488,7 +1490,7 @@ function frame(now, elapsed, targetRate, rate) {
     // @ride focus
     streetFocus(street, x, z, range, camera.position);
     // @frame stops
-    updateStops(street.x, street.z, street.range);
+    updateStops(street.x, street.z, street.range, underTitle ? openingView : undefined);
   }
   const localRange = regional ? Infinity : street.range;
   const transferStops = localRange < crowdRange
