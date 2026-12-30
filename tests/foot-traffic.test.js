@@ -165,16 +165,59 @@ test("people come a few at a time, the nearest tile first, and are prepared from
   assert.equal(counts.at(-1), cold.at(-1));
 });
 
+test("the opening forecast saves obstacle lookups without starting the walkers", (t) => {
+  t.after(() => publishFootprints("opening"));
+  const run = (lead, start) => {
+    let misses = 0;
+    publishFootprints("opening", () => { misses++; });
+    const { walkers, sample } = createFootTraffic();
+    const group = walkers(tile, lanes, prepareWalkers(tile, lanes));
+    const at = (time, radius) => sample(110 - tileSize, 100, radius, time, true, 1, undefined, 130, lead);
+    assert.equal(at(10, 0).length, 0);
+    assert(misses > 0 && !group.shown && group.people.every(p => p.time === undefined));
+    misses = 0;
+    const frames = [start, start + 0.03].map(time => at(time, 130).map(p =>
+      [p.start, p.time, p.dt, p.ax, p.az, p.px, p.pz, p.dir, p.leg, p.walk, p.phase]));
+    assert.equal(frames[0].length, group.people.length);
+    return { frames, misses };
+  };
+  for (const start of [10.01, 13, 90]) {
+    const live = run(0, start), forecast = run(3, start);
+    assert.deepEqual(forecast.frames, live.frames);
+    if (start === 13) assert(forecast.misses < live.misses);
+  }
+});
+
+test("an interrupted forecast cannot hide new obstacles at admission", (t) => {
+  let now = 0;
+  t.mock.method(performance, "now", () => now);
+  t.after(() => publishFootprints("opening"));
+  const { walkers, sample } = createFootTraffic(new Map(), () => 3);
+  const group = walkers(tile, lanes, prepareWalkers(tile, lanes));
+  publishFootprints("opening", () => { now += 4; });
+  const at = (time, radius) => sample(110 - tileSize, 100, radius, time, true, 1, undefined, 130, 3);
+  at(10, 0);
+  assert(now > 0 && !group.asked && !group.shown);
+  const first = group.people[0];
+  const obstacle = { x: first.ax, z: first.az, c: 1, s: 0,
+    boxes: [{ x: 0, z: 0, halfLength: 0.4, halfDepth: 0.4 }] };
+  publishFootprints("opening", () => [obstacle]);
+  assert.equal(at(13, 130)[0], first);
+  assert(Math.hypot(first.ax - obstacle.x, first.az - obstacle.z) > 0.4);
+  assert.equal(first.time, 13);
+  assert.equal(first.dt, 0);
+});
+
 test("only the current picture can reuse a newcomer's successful rehearsal", () => {
   const { walkers, sample } = createFootTraffic();
   const group = walkers(tile, lanes, prepareWalkers(tile, lanes));
-  let visits = 0;
+  let visits = 0, lastVisit;
   const platform = {
-    shelters: { skirtShelter() { visits++; }, collectSeats() {} },
+    shelters: { skirtShelter(p) { visits++; lastVisit = p.time; }, collectSeats() {} },
     transfers: { used: new WeakSet(), released: [] },
   };
   const here = 110 - tileSize;
-  const read = (time, radius = 130) => sample(here, 100, radius, time, true, 1, platform, 130);
+  const read = (time, radius = 130) => sample(here, 100, radius, time, true, 1, platform, 130, 3);
   const [away, first] = group.people;
   platform.transfers.used.add(away);
   const list = read(2);
@@ -186,6 +229,7 @@ test("only the current picture can reuse a newcomer's successful rehearsal", () 
   // There can be another rehearsal from above between two visible pictures.
   visits = 0;
   read(3, 0);
+  assert.equal(lastVisit, 3, "no forecast once anyone has walked");
   assert.equal(visits, group.people.length);
   visits = 0;
   read(3);

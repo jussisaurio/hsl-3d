@@ -71,6 +71,8 @@ export function sampleCrowd(
     level,
     platform,
     preparing || range < 1.6 * crowdRange ? 455 : 0,
+    // Roughly three seconds from the covered opening to a first zoom to street level.
+    preparing ? 3 : 0,
   );
   // They ride with the hull, so they swell with the same clock as it does. The
   // film on the ground only counts while a picture is drawn, the puddles stay.

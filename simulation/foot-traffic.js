@@ -465,16 +465,16 @@ export function createFootTraffic(stations = new Map(), pace = () => Infinity) {
   // 3 the company at stops.
   let stage = 0, lastX = NaN, lastZ = NaN, picture = 0;
   // `soon` is the radius in which people are prepared while none are seen yet.
-  function sample(x, z, radius, time, trading, level, platform, soon = 0) {
+  function sample(x, z, radius, time, trading, level, platform, soon = 0, openingLead = 0) {
     const ms = pace(stage > 2);
     openSlice(ms);
     try {
-      return collect(x, z, radius, time, trading, level, platform, ms === Infinity, soon);
+      return collect(x, z, radius, time, trading, level, platform, ms === Infinity, soon, openingLead);
     } finally {
       closeSlice();
     }
   }
-  function collect(x, z, radius, time, trading, level, platform, atOnce, soon) {
+  function collect(x, z, radius, time, trading, level, platform, atOnce, soon, openingLead) {
     idle = radius > 0 ? 0 : idle + 1;
     fresh = 0;
     const jumped = !(Math.abs(x - lastX) < jump && Math.abs(z - lastZ) < jump);
@@ -487,7 +487,10 @@ export function createFootTraffic(stations = new Map(), pace = () => Infinity) {
     lastZ = z;
     if (!(radius > 0)) {
       actors.length = 0;
-      if (soon > 0) advance(x, z, soon, "asked", time, trading, level, platform);
+      // Before anyone has walked, ask about obstacles where people are likely
+      // to start. The shown pass always places them again at the actual time.
+      const when = !picture && openingLead ? time + openingLead : time;
+      if (soon > 0) advance(x, z, soon, "asked", when, trading, level, platform);
       else advance(x, z, 0, "asked");
       return actors;
     }
