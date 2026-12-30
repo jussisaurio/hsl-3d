@@ -36,6 +36,7 @@ Each line leads to its sections, new and old. The numbers are those of the day t
 | Is anything missing that houses should not hide? | `node tools/hidden-check.js --at 245,420 --at 460,740` |
 | Which frames arrive late during a visit, and why? | `node tools/long-frames.js` |
 | What does a first visitor on a slow link wait for? | `node tools/first-visit.js <build> <other build>` with folders from `node build-pages.js` |
+| Does unpacking ground textures on the GPU match the CPU? | `node tools/ground-upload-check.js` reads back all 65,536 packed colours on WebGPU. |
 | Is the city the same whenever its late parts arrive? | `node tools/late-check.js`, with `--only=roofs --view=rooftop` for one part and one place |
 | How many triangles, draws and bytes is a picture on a phone, and is that more than it may be? | `node tools/phone-budget-check.js`, with `--lower` after a repair |
 | May it be released? | `npm run perf:gate` |
@@ -133,6 +134,19 @@ Use `--sample` for a separate diagnostic run. It aligns Chrome CPU samples to th
 Run `node tools/long-frames.js --night --cold --scenes=open,high,day,night --gate=50`, and once more with `street` for `high`, with `--phone`, and without `--night` for the way from day to night (`--scenes=open,rest,night,day`). `--gate` also counts the opening, so read the lines of the last two scenes. `--cold` alters each shader, because a new browser profile alone still finds what macOS compiled earlier.
 
 A dusk needs a second set of programs. Handing all of them to the driver at once and then asking about any one stopped the map for 2.4 s. The switch therefore dissolves from one picture to the other on screen unless that set exists already. Before that, `light-change.js` builds what only the day needs, one pipeline at a time, and `city-light.js` solves the light of the day while it is still night. A live or dialled dusk keeps the settled programs until the other set is ready.
+
+### First zoom and street arrival
+
+Compare two Pages builds in alternating fresh browser profiles. Run the tests separately on an otherwise idle machine.
+
+```sh
+node tools/first-visit.js before after --phone --cpu=4 --mbit=9 --rtt=85 --concurrency=3,3 --wait=2 --runs=5 --zoom --input --pan --json=phone.json
+node tools/first-visit.js before after --cpu=1 --mbit=35 --rtt=32 --concurrency=3,3 --wait=2 --runs=5 --zoom --wheel-hz=90 --json=desktop.json
+```
+
+The phone runs four pinches, then drags at 4.1 seconds after reveal while street furniture arrives. Compare `zoomMissed60` and `panMissed60` separately. These count gaps between frames that acquired the canvas. Check `seen.callbacks` for CPU time and `seen.fences` for backlogged work. A frame can run late even when its own JavaScript took less than 16.7 ms.
+
+The desktop test sends Ctrl-wheel input for one second independently of browser acknowledgements. Compare received delta and final camera distance before comparing latency. `wheelAge95` measures event age at delivery and `wheelDraw95` measures time through the next drawing callback. Neither includes display scanout. For diagnosis, build with `node build-pages.js --loading-lab` and add `--timeline` to capture `seen.phases` and `seen.pixelTimes`. Repeat the final comparison on ordinary builds.
 
 ## Repeated zoom experiment
 

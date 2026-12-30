@@ -3,6 +3,8 @@
 const phases = {
   "main.js": [
     ["frame", "monitor?.begin(now, targetRate);"],
+    ["sampleFeed", "const { feed, vehicle: v, waitingChanged, lost } = transit.sample("],
+    ["afterFeed", "const { vehicles, online, time: feedTime } = feed;"],
     ["camera", "// @frame camera"],
     ["tiles", "const work = streetSchedule.sample("],
     ["street", "if (!regional) monitor?.gpu();"],
@@ -88,6 +90,22 @@ export function loadingLab({ recipes = process.argv.includes("--recipes") } = {}
     enforce: "pre",
     transform(src, id) {
       if (recipes) return recipeProbes(src, id);
+      if (id.endsWith("/gpu/textures.js")) {
+        const expand = "spread16(bytesOf(data), type === 0x8033)";
+        const write = src.split("\n").find(line => line.includes("device.queue.writeTexture(") && line.includes("from.subarray(start, need)"));
+        if (!write || !src.includes(expand)) throw Error("Missing texture upload probe");
+        return src.replace("const size = [w, h], source = device.createTexture(", "const unpackAt = performance.now(), size = [w, h], source = device.createTexture(")
+          .replace("gl.small.unpack5551(source.createView(), part(t));", `$&
+            if (globalThis.visit) (visit.pixelTimes ??= []).push(["gpu", unpackAt, performance.now() - unpackAt, w, h, d]);`)
+          .replace(expand, `(() => {
+          const at = performance.now(), expanded = ${expand};
+          if (globalThis.visit) (visit.pixelTimes ??= []).push(["expand", at, performance.now() - at, w, h, d]);
+          return expanded;
+        })()`).replace(write, `const at = performance.now();
+          ${write}
+          if (globalThis.visit && need - start >= 262144)
+            (visit.pixelTimes ??= []).push(["send", at, performance.now() - at, w, h, d]);`);
+      }
       if (id.endsWith("/gpu/context.js")) {
         const call = "textures.mipmap(t);";
         if (!src.includes(call)) throw Error("Missing mipmap probe");
