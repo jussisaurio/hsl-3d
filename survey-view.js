@@ -1,15 +1,12 @@
-import { Box3, DoubleSide, Frustum, Matrix4, Vector3 } from "three";
+import { Box3, DoubleSide, Matrix4, Vector3 } from "three";
 
 import { outside, planesIn } from "./domain/hatch.js";
 import { surveyBounds, surveyClusterIndices as vertices } from "./survey-bounds.js";
 export { surveyClusterIndices, surveyBounds } from "./survey-bounds.js";
 
-const planes = [], projection = new Matrix4(), inverse = new Matrix4(),
-  cameraClip = new Matrix4(), clip = new Matrix4();
-// The same tile appears in separate groups of draws (walls, roofs, trees).
-// Bound the cache and keep no references to cameras or streamed objects.
-const views = Array.from({ length: 8 }, () => ({ world: new Matrix4(), view: new Frustum() }));
-let view, usedViews = 0, replaceView = 0;
+import { prepareView } from "./presentation/survey-projection.js";
+
+const planes = [];
 // What houses hide from the eye, one number for each cluster, only while the
 // main picture is drawn. See presentation/behind-houses.js.
 export const veil = { table: null, camera: null, planes: null };
@@ -32,32 +29,6 @@ export function farthestSquared(boxes, i, eye) {
 }
 const away = (boxes, i, reach) => nearestSquared(boxes, i, eye) > reach * reach;
 const open = (boxes, i) => !(covered && covered[cover + i / 6]) && !(hatch && outside(hatch, boxes, i)) && inView(boxes, i) && !(reaches && away(boxes, i, reaches[i / 6]));
-// Compare matrix values: both the eye and the tiles can move in place.
-function prepareView(camera, world) {
-  if (!usedViews || !projection.equals(camera.projectionMatrix) ||
-      !inverse.equals(camera.matrixWorldInverse)) {
-    projection.copy(camera.projectionMatrix);
-    inverse.copy(camera.matrixWorldInverse);
-    cameraClip.multiplyMatrices(projection, inverse);
-    usedViews = replaceView = 0;
-  }
-  for (let i = 0; i < usedViews; i++) {
-    if (views[i].world.equals(world)) {
-      view = views[i].view;
-      return;
-    }
-  }
-  const next = views[replaceView];
-  replaceView = (replaceView + 1) % views.length;
-  if (usedViews < views.length) usedViews++;
-  next.world.copy(world);
-  view = next.view.setFromProjectionMatrix(clip.multiplyMatrices(cameraClip, world));
-  for (const p of view.planes) {
-    p.xCorner = p.normal.x > 0 ? 3 : 0;
-    p.yCorner = p.normal.y > 0 ? 4 : 1;
-    p.zCorner = p.normal.z > 0 ? 5 : 2;
-  }
-}
 // Test each plane's furthest corner directly in the packed worker buffer.
 // Keep the same outward padding and boundary convention as Frustum.intersectsBox.
 let activePlanes = 6;
@@ -127,7 +98,7 @@ export function openRanges(mesh) {
   return {
     begin(camera) {
       ({ boxes } = mesh.clusters);
-      prepareView(camera, mesh.matrixWorld);
+      const view = prepareView(camera, mesh.matrixWorld);
       activePlanes = 6;
       for (let j = 0; j < 6; j++) planes[j] = view.planes[j];
       coverOf(mesh, boxes);
@@ -181,7 +152,7 @@ function coverOf(mesh, boxes) {
 function anyLeft(mesh, boxes, groups) {
   if (!coverOf(mesh, boxes)) return true;
   reaches = null;
-  prepareView(veil.camera, mesh.matrixWorld);
+  const view = prepareView(veil.camera, mesh.matrixWorld);
   activePlanes = 6;
   for (let j = 0; j < 6; j++) planes[j] = view.planes[j];
   return forward(boxes, groups, 0, boxes.length) < boxes.length;
@@ -258,7 +229,7 @@ export function clipSurvey(mesh, boxes, before, batch = false) {
       g.index?.count ?? g.attributes.position.count,
     );
     if (!count) return;
-    prepareView(camera, this.matrixWorld);
+    const view = prepareView(camera, this.matrixWorld);
     // Keep only planes that can reject a child of this sheet.
     activePlanes = 0;
     for (let j = 0; j < 6; j++) {
@@ -372,7 +343,7 @@ export function clipCopies(mesh, each, before, reach = Infinity, shared = false,
     const count = start + (this.isPoints ? Math.min(g.drawRange.count, g.attributes.position.count - start) : this.isInstancedMesh ? this.count : g.instanceCount);
     // Without a box for each of them all are drawn.
     if (!copies || !(g.index ?? g.attributes.position) || (starts ? starts[boxes.length / 6] : boxes.length / 6 * each) < count) return;
-    prepareView(camera, this.matrixWorld);
+    const view = prepareView(camera, this.matrixWorld);
     activePlanes = 6;
     for (let j = 0; j < 6; j++) planes[j] = view.planes[j];
     coverOf(this, boxes);
