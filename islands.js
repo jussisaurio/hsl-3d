@@ -1,4 +1,5 @@
 import { shelterLayout } from "./domain/shelter.js";
+import { inWorldCoordinates } from "./presentation/world-geometry.js";
 import { withinDetail } from "./domain/fleet-detail.js";
 import { roadUniforms, coachGLSL } from "./road-light.js";
 import { pavingUniforms, pavingGLSL } from "./paving.js";
@@ -106,7 +107,7 @@ export async function installIslands(scene, polygons) {
     g.setAttribute("position", new T.BufferAttribute(position, 3));
     g.setAttribute("profile", new T.BufferAttribute(profile, 4));
     g.setIndex(new T.BufferAttribute(index, 1));
-    const mesh = new T.Mesh(g, material);
+    const mesh = inWorldCoordinates(new T.Mesh(g, material));
     mesh.visible = false;
     pending.push({ mesh, p });
   }

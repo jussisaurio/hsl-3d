@@ -17,6 +17,7 @@ import { uploadSlot } from "./uploads.js";
 import { surveyBounds } from "./survey-bounds.js";
 import { clipSurvey } from "./survey-view.js";
 import { alsoHidden } from "./presentation/behind-houses.js";
+import { inWorldCoordinates } from "./presentation/world-geometry.js";
 import { bulbsDrawn, joinBulbs, plots, spreadBulbs } from "./presentation/bulb-share.js";
 import { compactDevice, touchScreen } from "./device.js";
 import { heightAt, loadCentre } from "./terrain.js";
@@ -334,7 +335,7 @@ function site(name, scene, { position, facing, pigment, st, motion, index, coars
     geometry.setAttribute("motion", new T.BufferAttribute(motion, 2, true));
     geometry.setIndex(new T.BufferAttribute(index, 1));
     cardOnly(geometry);
-    const mesh = new T.Mesh(geometry, own(solid));
+    const mesh = inWorldCoordinates(new T.Mesh(geometry, own(solid)));
     mesh.name = "christmas-" + name;
     mesh.layers.enable(1);
     parts.push(mesh);
@@ -370,7 +371,7 @@ function bulbCloud(name, scene, spread, own = (material) => material) {
   // Each street has its own share of bulbs, and all else with the others in common.
   const paint = own(glow.clone()), gain = { value: 1 };
   paint.uniforms = { ...glow.uniforms, gain };
-  const points = new T.Points(cloud, paint);
+  const points = inWorldCoordinates(new T.Points(cloud, paint));
   points.name = "christmas-lights-" + name;
   points.renderOrder = drawOrder.bulbs;
   // Some of them are haze, up to 25 m wide.

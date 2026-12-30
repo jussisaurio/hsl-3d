@@ -70,6 +70,16 @@ export function berths(data, heightAt, share) {
   return boats;
 }
 
+// All three levels are fixed at the pier origin. Copy its world transform
+// even to hidden levels: culling and shadows must see the pier height again
+// after onBeforeRender or a kept draw displaced a hull on the swell.
+class Mooring extends T.LOD {
+  updateMatrixWorld(force) {
+    this.updateWorldMatrix(false, false, force);
+    for (let i = 0; i < this.children.length; i++) this.children[i].matrixWorld.copy(this.matrixWorld);
+  }
+}
+
 const cell = 960;
 const sheets = [[0.13, 0.3, 0.5], [0.16, 0.34, 0.27], [0.55, 0.57, 0.56], [0.7, 0.7, 0.66], [0.32, 0.36, 0.4]];
 export function mountBoats(scene, data, heightAt, ms = Date.now()) {
@@ -94,7 +104,7 @@ export function mountBoats(scene, data, heightAt, ms = Date.now()) {
   for (const group of groups.values())
     for (const [kind, boats] of Object.entries(group)) {
       if (!boats.length) continue;
-      const lod = new T.LOD();
+      const lod = new Mooring();
       for (const b of boats) lod.position.add(at.position.set(b[0], 0, b[1]));
       lod.position.divideScalar(boats.length);
       let reach = 0;
