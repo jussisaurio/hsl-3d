@@ -24,7 +24,7 @@ const phases = {
   ],
   "traffic.js": [
     ["fleetBegin", "fleet.begin(eye, frustum, mirror);"],
-    ["moving", "if (cars) drive(cars, street);"],
+    ["moving", "if (actors) drive(actors, street);"],
     ["parking", "if (street.range < trafficRange) parked?."],
     ["fleetEnd", "fleet.finish();"],
   ],

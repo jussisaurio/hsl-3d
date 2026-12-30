@@ -118,15 +118,19 @@ export function roadTraffic(scene, skyline, renderer, camera, quality) {
       }
       hour.level = roadLevel();
       hour.taxis = taxiLevel();
-      return (actors = sample(street, platform, people, hour));
+      // The worker can start while programs are building, but its first
+      // forecast must stay fresh until a driver could actually appear.
+      return (actors = sample(street, platform, people, hour, !street.preparing || warmup.ready));
     },
     riders: (eye) => cycles?.people(eye),
-    draw(cars, street, eye, frustum, mirror) {
+    draw(actors, street, eye, frustum, mirror) {
       if (!fleet) return;
       fleet.begin(eye, frustum, mirror);
-      if (cars) drive(cars, street);
+      let until;
+      if (actors) drive(actors, street);
+      else if (street.range >= trafficRange) until = drive.prepare(cars, street, hour);
       if (street.range < trafficRange) parked?.(street, eye);
-      else parked?.prepare(street);
+      else if (until && performance.now() < until) parked?.prepare(street, until);
       fleet.finish();
     },
   };

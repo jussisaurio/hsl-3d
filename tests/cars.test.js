@@ -6,9 +6,10 @@ import { carFinish, carLevels, carShape, packCorner } from "../car-model.js";
 import { carDesigns, carKind, isTaxi, roadCar } from "../domain/road-car.js";
 import { indexVehicle } from "../fleet-buffers.js";
 import { bay, baysOf, clearances } from "../domain/parking.js";
-import { carLook, curve, indicator, rolling } from "../car-fleet.js";
+import { carFleet, carLook, curve, indicator, rolling } from "../car-fleet.js";
 import { parkedAt } from "../parked-cars.js";
 import { makeCars } from "../simulation/traffic-routes.js";
+import { BufferGeometry, Frustum, Group, Vector3 } from "three";
 
 test("every design fits the solver's envelope and stands on its wheels", () => {
   for (const car of carDesigns) {
@@ -293,4 +294,129 @@ test("a parked car is placed once, and again only when the ground has changed", 
   look(400);
   assert(placed > first);
   layFloor("test", null);
+});
+
+test("high views skip parking outside the fade without losing long rows on descent", async (t) => {
+  const { kerbside, atKerb } = await import("../parked-cars.js");
+  const { publishFootprints, footprintBlocked } = await import("../domain/footprints.js");
+  // The far end of this rank is inside the fade, but the block it starts
+  // in is well outside. The camera moves without changing the street.
+  const row = [0, 0, 0, 37, true], cars = [...atKerb(row)];
+  t.mock.method(globalThis, "fetch", async () => new Response(JSON.stringify([row])));
+  t.after(() => publishFootprints("parking"));
+  const placed = [], shown = [];
+  const draw = await kerbside({
+    place(car) { placed.push(car.x); },
+    park(car) { shown.push(car.x); },
+  }, { begin() {}, draw() {}, finish() {} });
+  const street = { x: 200, z: 0, range: 1900 };
+  draw(street, { x: 1700, y: 1800, z: 0 });
+  assert.equal(placed.length, 0);
+  assert(cars[0].x > 160 && footprintBlocked(cars[0].x, cars[0].z));
+  draw(street, { x: 1740, y: 50, z: 0 });
+  assert.deepEqual(shown, cars.filter(c => c.x > 140).map(c => c.x));
+  assert(shown.length > 0 && shown.length < cars.length);
+  shown.length = 0;
+  draw(street, { x: 0, y: 50, z: 0 });
+  assert.deepEqual(shown, cars.map(c => c.x));
+  assert.equal(placed.length, cars.length);
+  // Cut to a 600 m street radius. The origin of the rank lies beyond
+  // the extra 120 m gathering margin and outside its last grid cell.
+  shown.length = 0;
+  draw({ x: 800, z: 0, range: 300 }, { x: 800, y: 50, z: 0 });
+  assert.deepEqual(shown, [cars[0].x]);
+});
+
+test("a late plot survey fills a block first visited by a walker", async (t) => {
+  const { kerbside } = await import("../parked-cars.js");
+  const { publishFootprints, footprintBlocked } = await import("../domain/footprints.js");
+  const { localTile, tileSize } = await import("../domain/grid.js");
+  const { packPlots, plotTiles } = await import("../domain/plots.js");
+  const tile = [...plotTiles][0], [column, row] = localTile(tile);
+  const street = { x: column * tileSize, z: row * tileSize, range: 300 };
+  const empty = new Uint8Array();
+  t.mock.method(globalThis, "fetch", async path => {
+    if (path === "/parking.json") return new Response("[]");
+    const cars = path === "/plots/" + tile + ".bin" ? [{ x: 0, z: 0, yaw: 0 }] : [];
+    return new Response(packPlots({ ground: empty, cars }).buffer);
+  });
+  t.after(() => publishFootprints("parking"));
+  const shown = [];
+  const draw = await kerbside({ place() {}, park(car) { shown.push(car); } },
+    { begin() {}, draw() {}, finish() {} });
+  assert(!footprintBlocked(street.x, street.z));
+  draw(street);
+  assert.equal(shown.length, 0);
+  await new Promise(resolve => setImmediate(resolve));
+  assert(footprintBlocked(street.x, street.z));
+  draw(street);
+  assert.equal(shown.length, 1);
+});
+
+function mockPlates(t) {
+  const document = globalThis.document;
+  globalThis.document = { createElement: () => ({ getContext: () => ({ fillText() {}, fillRect() {} }) }) };
+  t.after(() => { if (document) globalThis.document = document; else delete globalThis.document; });
+}
+function testFleet() {
+  return carFleet(new Group(), Array.from({ length: 5 }, () => new BufferGeometry()), true);
+}
+
+test("a parked car visible only in the mirror survives a camera cut", async (t) => {
+  const { kerbside } = await import("../parked-cars.js");
+  const { publishFootprints } = await import("../domain/footprints.js");
+  t.mock.method(globalThis, "fetch", async () => new Response("[[0,0,0,1,true]]"));
+  t.after(() => publishFootprints("parking"));
+  mockPlates(t);
+  const fleet = testFleet();
+  const draw = await kerbside(fleet, { begin() {}, draw() {}, finish() {} });
+  const hidden = new Frustum(), reflected = new Frustum();
+  for (const plane of hidden.planes) plane.constant = -100;
+  for (const plane of reflected.planes) plane.constant = 100;
+  function render(x, mirror) {
+    const eye = new Vector3(x, 20, 0);
+    fleet.begin(eye, hidden, mirror);
+    draw({ x, z: 0, range: 20 }, eye);
+    fleet.finish();
+    return fleet.group.children.filter(mesh => mesh.visible).map(mesh => mesh.name);
+  }
+  assert.deepEqual(render(0), []);
+  assert.deepEqual(render(1500, reflected), []);
+  assert.deepEqual(render(0, reflected), ["Cars 1", "Car shadows and lamps"]);
+  assert.deepEqual(render(0), []);
+});
+
+test("preparing traffic leaves the solver untouched and submits the same instances", (t) => {
+  mockPlates(t);
+  t.mock.method(performance, "now", () => 10000);
+  const samples = new Float32Array(500);
+  for (let i = 0; i < 100; i++) samples.set([2 * i, 0, 6, 1, 0], i * 5);
+  const car = { samples, t: 40, length: 198, shape: 0.3, paint: 0.5, rank: 0.6, speed: 6, braking: true };
+  const street = { x: 40, z: 0, range: 2300 }, hour = { level: 1, taxis: 1 };
+  function run(prepare) {
+    const fleet = testFleet();
+    const drive = fleet.moving(), actor = { ...car, samples: samples.slice() };
+    if (prepare) {
+      drive.prepare([actor], street, hour);
+      const { drawn, ...state } = actor;
+      assert.deepEqual(state, car);
+      assert.deepEqual(drawn.look, carLook(car));
+      assert(fleet.group.children.every(mesh => !mesh.count));
+    }
+    // The solver can move the car before the first actual draw.
+    Object.assign(actor, { x: 40.6, z: 0, t: 40.6, dx: 1, dz: 0, alpha: 0.75 });
+    return [1900, 300, 10].map(range => {
+      fleet.begin(new Vector3(40, range, range));
+      drive([actor], { ...street, range });
+      fleet.finish();
+      return fleet.group.children.filter(mesh => mesh.visible).map(mesh => {
+        const { style, motion } = mesh.geometry.attributes;
+        return [mesh.name, ...[mesh.instanceMatrix, mesh.instanceColor, style, motion].filter(Boolean)
+          .map(attr => attr.array.slice(0, mesh.count * attr.itemSize))];
+      });
+    });
+  }
+  const expected = run(false);
+  assert(expected.every(frame => frame.length > 0));
+  assert.deepEqual(run(true), expected);
 });

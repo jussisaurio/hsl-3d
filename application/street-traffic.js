@@ -65,7 +65,7 @@ export function streetTraffic(cars, loadPrediction) {
     predictor?.close?.();
     predictor = undefined;
   }
-  function sample({ x, z, range }, { clock, vehicles }, people, hour) {
+  function sample({ x, z, range }, { clock, vehicles }, people, hour, previewReady = true) {
     const dt = clock - previous;
     previous = clock;
     if (predictor?.failed) {
@@ -75,7 +75,7 @@ export function streetTraffic(cars, loadPrediction) {
     const visible = range < trafficRange;
     const approaching = !started && !visible && range < trafficRange + fadeRange;
     if (cars.length && (approaching || visible) && !predictor && !loading && clock > 6 && clock >= retryAt && loadPrediction) requestPrediction();
-    const preview = approaching && predictor?.prepare;
+    const preview = approaching && previewReady && predictor?.prepare;
     if (!cars.length || !(visible || preview)) {
       predictor?.predict();
       return visible ? noCars : undefined;

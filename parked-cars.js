@@ -3,11 +3,11 @@ import { trafficRange } from "./application/street-frame.js";
 import { trafficOpacity, trafficRadius } from "./application/street-traffic.js";
 import { localTile, tileSize } from "./domain/grid.js";
 import { plotCars, plotTiles } from "./domain/plots.js";
-import { baysOf, rack, rackFrame } from "./domain/parking.js";
+import { bay, baysOf, rack, rackFrame } from "./domain/parking.js";
 import { laneSeed, stream } from "./simulation/street-random.js";
 import { carDesigns, isTaxi } from "./domain/road-car.js";
 import { footprintGrid, publishFootprints } from "./domain/footprints.js";
-import { carLook } from "./car-fleet.js";
+import { carLook, parkingHorizon } from "./car-fleet.js";
 import { groundVersion, surfaceAt } from "./terrain.js";
 
 const cell = 80, vacancy = 0.17, cycling = 0.045, unloading = 0.24;
@@ -76,11 +76,20 @@ export async function kerbside(fleet, cyclesReady) {
     fetch("/parking.json").then((r) => r.json()), cyclesReady,
   ]);
   const cells = new Map();
+  let longest = 0;
   for (const row of rows) {
     const k = key(Math.floor(row[0] / 10 / cell), Math.floor(row[1] / 10 / cell));
-    if (cells.has(k)) cells.get(k).push(row);
-    else cells.set(k, [row]);
+    let block = cells.get(k);
+    if (!block) cells.set(k, block = { rows: [], length: 0 });
+    block.rows.push(row);
+    // A row starts here but the last bay can lie several blocks away.
+    // Include a metre for imperfect parking and a further ten for the
+    // walker's footprint query and its grid cell.
+    const length = (Math.abs(row[3]) - 1) * bay.pitch + 1;
+    block.length = Math.max(block.length, length);
+    longest = Math.max(longest, length);
   }
+  const neighbours = Math.ceil((longest + 10) / cell);
   // Expand a street the first time the camera comes near it.
   const cars = new Map(), plots = new Map(), waiting = new Set(plotTiles);
   const solid = footprintGrid(), settled = new Set();
@@ -103,82 +112,94 @@ export async function kerbside(fleet, cyclesReady) {
     const i = Math.floor(x / cell), j = Math.floor(z / cell);
     if (!settled.has(key(i, j))) {
       settled.add(key(i, j));
-      for (let u = i - 1; u <= i + 1; u++) for (let v = j - 1; v <= j + 1; v++) resident(key(u, v));
+      for (let u = -neighbours; u <= neighbours; u++) for (let v = -neighbours; v <= neighbours; v++) {
+        const k = key(i + u, j + v), gap = (Math.max(Math.abs(u), Math.abs(v)) - 1) * cell;
+        if (gap < (cells.get(k)?.length ?? 0) + 10) resident(k);
+      }
     }
     return solid.near(x, z);
   });
   function resident(k) {
     if (cars.has(k)) return cars.get(k);
     const list = [];
-    for (const row of cells.get(k) ?? [])
+    for (const row of cells.get(k)?.rows ?? [])
       for (const car of atKerb(row)) settle(list, car);
     for (const car of plots.get(k) ?? []) settle(list, car);
     cars.set(k, list);
     return list;
   }
-  // Visit complete blocks in draw order. Only gather publishes the visible
-  // list. A zoom during preparation can finish the job synchronously.
-  const margin = 120;
-  function* blocks(x, z, r) {
-    for (let i = Math.floor((x - r) / cell); i <= Math.floor((x + r) / cell); i++)
-      for (let j = Math.floor((z - r) / cell); j <= Math.floor((z + r) / cell); j++) {
-        const k = key(i, j);
-        if (cells.has(k) || plots.has(k) || cars.has(k)) yield resident(k);
-      }
-  }
-  function place(list, x, z, r, version, visible) {
-    for (const car of list) {
-      if ((car.x - x) ** 2 + (car.z - z) ** 2 >= r * r) continue;
-      if (car.ground !== version) fleet.place(car);
-      car.ground = version;
-      visible?.push(car);
-    }
-  }
-  let pending, startX, startZ;
-  function prepare({ x, z, range }) {
-    // Only on the first approach, within one parking radius of the car layer.
-    const radius = trafficRadius(range), r = radius + margin;
-    if (reach || range > trafficRange + radius || (startX !== undefined && !pending)) return;
-    if (startX === undefined || (x - startX) ** 2 + (z - startZ) ** 2 > margin ** 2) {
-      startX = x;
-      startZ = z;
-      pending = blocks(x, z, r);
-    }
-    const until = performance.now() + 2;
-    do {
-      const { value, done } = pending.next();
-      if (done) { pending = undefined; break; }
-      place(value, startX, startZ, r, groundVersion());
-    } while (performance.now() < until);
-  }
-  const near = [];
-  let atX = Infinity, atZ, reach = 0, ground;
+  // Cache blocks in submission order, even those not yet expanded. A
+  // zoom can change which ones are in sight without moving the focus.
+  const margin = 120, near = [];
+  let atX = Infinity, atZ, reach = 0, count = 0, cursor = 0, started = false;
   function gather(x, z, radius) {
-    pending = undefined;
     atX = x;
     atZ = z;
     reach = radius;
-    ground = groundVersion();
-    near.length = 0;
-    const r = radius + margin;
+    count = cursor = 0;
+    // A cut can put the first bay outside the search area while the
+    // far end of the same rank reaches into the picture.
+    const r = radius + margin, search = r + longest;
+    for (let i = Math.floor((x - search) / cell); i <= Math.floor((x + search) / cell); i++)
+      for (let j = Math.floor((z - search) / cell); j <= Math.floor((z + search) / cell); j++) {
+        const k = key(i, j), block = cells.get(k);
+        if (!block && !plots.has(k) && !cars.get(k)?.length) continue;
+        const extent = cell * Math.SQRT1_2 + (block?.length ?? 0);
+        const cx = (i + 0.5) * cell, cz = (j + 0.5) * cell;
+        if ((cx - x) ** 2 + (cz - z) ** 2 >= (r + extent) ** 2) continue;
+        const b = near[count++] ??= {};
+        b.x = cx;
+        b.z = cz;
+        b.radius = extent;
+        b.key = k;
+      }
+  }
+  function place(car, version) {
+    if (car.ground === version) return;
+    fleet.place(car);
+    car.ground = version;
+  }
+  function prepare({ x, z, range }, until = performance.now() + 2) {
+    const radius = trafficRadius(range);
+    if (started || range > trafficRange + radius) return;
+    if (!reach || cursor < count && (x - atX) ** 2 + (z - atZ) ** 2 > margin ** 2) gather(x, z, radius);
+    const version = groundVersion();
+    while (cursor < count && performance.now() < until) {
+      for (const car of resident(near[cursor++].key))
+        if ((car.x - atX) ** 2 + (car.z - atZ) ** 2 < (radius + margin) ** 2) place(car, version);
+    }
+  }
+  function surveys(x, z, r) {
     for (const tile of waiting) {
       const [column, row] = localTile(tile);
       if (Math.abs(x / tileSize - column - 0.5) * tileSize > r + tileSize / 2 || Math.abs(z / tileSize - row - 0.5) * tileSize > r + tileSize / 2) continue;
       waiting.delete(tile);
       survey(tile).catch((error) => console.warn("Plots unavailable", tile, error));
     }
-    for (const list of blocks(x, z, r)) place(list, x, z, r, ground, near);
   }
   function draw(street, eye) {
     const { x, z } = street, radius = trafficRadius(street.range);
     cycles.begin(eye);
-    if (!((x - atX) ** 2 + (z - atZ) ** 2 < 60 ** 2) || Math.abs(radius - reach) > 40 || groundVersion() !== ground)
-      gather(x, z, radius);
-    for (let i = 0; i < near.length; i++) {
-      const car = near[i], opacity = trafficOpacity(car, street, radius);
-      if (opacity <= 0.01) continue;
-      if (car.look) fleet.park(car, opacity);
-      else if (!fleet.hidden(car.x, car.z) && cycles.rack(car)) fleet.shade(car.matrix, 1, 0.42);
+    const changed = (x - atX) ** 2 + (z - atZ) ** 2 >= 60 ** 2 || Math.abs(radius - reach) > 40;
+    if (changed) gather(x, z, radius);
+    if (changed || !started) surveys(x, z, radius + margin);
+    started = true;
+    // Even on the highest ground (see visibility.js), a car beyond this
+    // horizontal distance is fully faded. Racks disappear much sooner.
+    const limit = eye ? parkingHorizon ** 2 - Math.max(0, eye.y - 121) ** 2 : Infinity;
+    const horizontal = Math.sqrt(Math.max(0, limit)), version = groundVersion();
+    for (let i = 0; i < count && limit > 0; i++) {
+      const b = near[i];
+      if (eye && (b.x - eye.x) ** 2 + (b.z - eye.z) ** 2 >= (horizontal + b.radius) ** 2) continue;
+      if ((b.x - x) ** 2 + (b.z - z) ** 2 >= (radius + b.radius) ** 2) continue;
+      for (const car of resident(b.key)) {
+        if (eye && (car.x - eye.x) ** 2 + (car.z - eye.z) ** 2 >= limit) continue;
+        const opacity = trafficOpacity(car, street, radius);
+        if (opacity <= 0.01) continue;
+        place(car, version);
+        if (car.look) fleet.park(car, opacity);
+        else if (!fleet.hidden(car.x, car.z) && cycles.rack(car)) fleet.shade(car.matrix, 1, 0.42);
+      }
     }
     cycles.draw(eye);
     cycles.finish();

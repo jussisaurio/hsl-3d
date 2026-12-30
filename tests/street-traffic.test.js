@@ -27,9 +27,11 @@ test("the first approach prepares the worker without exposing cars or consuming 
   }));
   const hour = { level: 1, taxis: 1 };
   let clock = 10;
-  const visit = range => sample({ ...street, range }, { clock: clock += .05, vehicles: [] }, [], hour);
+  const visit = (range, ready) => sample({ ...street, range }, { clock: clock += .05, vehicles: [] }, [], hour, ready);
   assert.equal(visit(trafficRange), undefined);
   await Promise.resolve();
+  assert.equal(visit(trafficRange, false), undefined);
+  assert.deepEqual(calls.splice(0), [["pause"]]);
   assert.equal(visit(trafficRange), undefined);
   assert(cars.every(c => !c.shown && !c.alpha));
   assert(visit(street.range).length);

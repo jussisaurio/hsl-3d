@@ -8,6 +8,7 @@ import { ground, paint, registrationSheet } from "./car-paint.js";
 import { uploadInstances } from "./fleet-buffers.js";
 import { withinDetail } from "./domain/fleet-detail.js";
 import { trafficOpacity, trafficRadius } from "./application/street-traffic.js";
+import { trafficRange } from "./application/street-frame.js";
 import { outsideView } from "./visibility.js";
 import { roadAlong } from "./terrain.js";
 import { laneHeights } from "./lane-heights.js";
@@ -50,7 +51,8 @@ const levels = (compact, specks) => specks
   : compact
   ? [[15, 24], [44, 90], [120, 260], [Infinity, 700]]
   : [[24, 48], [72, 180], [190, 420], [Infinity, 1800]];
-const turn = Math.PI * 2, horizon = 1600, cardReach = 620, lampReach = 1150;
+const turn = Math.PI * 2, cardReach = 620, lampReach = 1150;
+export const parkingHorizon = 1600;
 const hazard = 6; // both indicators
 
 export function carFleet(group, models, compact) {
@@ -116,10 +118,9 @@ export function carFleet(group, models, compact) {
     const level = roadAlong(car.dx, car.dz);
     return lean(level(x + lateral * car.dz, z - lateral * car.dx) - level(x - lateral * car.dz, z + lateral * car.dx));
   };
-  function write(mesh, n, rgb) {
+  function write(mesh, n, transform, rgb) {
     const { style: s, motion: m } = mesh.geometry.attributes, at = n * 16, k = n * 4;
-    const out = mesh.instanceMatrix.array;
-    for (let i = 0; i < 16; i++) out[at + i] = matrix[i];
+    mesh.instanceMatrix.array.set(transform, at);
     for (let i = 0; i < 4; i++) {
       s.array[k + i] = style[i];
       m.array[k + i] = motion[i];
@@ -127,17 +128,17 @@ export function carFleet(group, models, compact) {
     if (rgb) for (let i = 0; i < 3; i++) mesh.instanceColor.array[n * 3 + i] = rgb[i];
   }
   // Returns the level drawn, so a car keeps its mesh across the threshold.
-  function submit(distance, previous, rgb) {
+  function submit(distance, previous, rgb, transform) {
     let level = 0;
     const last = tiers.length - 1;
     while (level < last && !withinDetail(distance, tiers[level].range, previous <= level, tiers[level].range * 0.15)) level++;
     while (level < last && tiers[level].mesh.count >= tiers[level].capacity) level++;
     const { mesh, capacity } = tiers[level];
     if (mesh.count >= capacity) return level;
-    write(mesh, mesh.count++, rgb);
+    write(mesh, mesh.count++, transform, rgb);
     // Beyond a few blocks a contact shadow is smaller than a pixel. Lamps in
     // the dark carry further and draw the streets from the air.
-    if (distance < (style[3] > 0 && lampsLit() ? lampReach : cardReach)) write(base, base.count++);
+    if (distance < (style[3] > 0 && lampsLit() ? lampReach : cardReach)) write(base, base.count++, transform);
     return level;
   }
 
@@ -146,7 +147,30 @@ export function carFleet(group, models, compact) {
   let last = 0;
   function moving() {
     const pose = {};
-    return function drive(actors, street) {
+    let cursor = 0, started = false;
+    const appearance = (car) => car.drawn ??= { look: carLook(car), level: 0, pace: 0, dive: 0, glow: 0, seen: 0 };
+    // On the first approach the cars have not yet moved. Warm the samples
+    // around their starting points without advancing the simulation.
+    function prepare(cars, street, hour) {
+      const radius = trafficRadius(street.range);
+      if (started || street.range > trafficRange + radius) return;
+      // Share a two millisecond slice with kerbside preparation.
+      const until = performance.now() + 2, reach = radius + 4;
+      while (cursor < cars.length && performance.now() < until) {
+        const car = cars[cursor++], { samples, t } = car;
+        if (car.rank >= (car.taxi ? hour.taxis : hour.level)) continue;
+        const i = Math.floor(t / spacing) * stride;
+        if ((samples[i] - street.x) ** 2 + (samples[i + 1] - street.z) ** 2 > reach ** 2) continue;
+        appearance(car);
+        const lane = laneHeights(samples, longitudinal, lateral);
+        lane.front(t);
+        lane.rear(t);
+        lane.bank(t);
+      }
+      return until;
+    }
+    function drive(actors, street) {
+      started = true;
       const now = performance.now() / 1000, dt = Math.min(0.1, Math.max(0.001, now - last));
       last = now;
       const radius = trafficRadius(street.range);
@@ -155,7 +179,7 @@ export function carFleet(group, models, compact) {
         if (hidden(x, z)) continue;
         const opacity = trafficOpacity(car, street, radius);
         if (opacity <= 0.01) continue;
-        const was = (car.drawn ??= { look: carLook(car), level: 0, pace: 0, dive: 0, glow: 0, seen: 0 }), look = was.look;
+        const was = appearance(car), look = was.look;
         const design = carDesigns[look.kind];
         const away = Math.hypot(x - eye.x, z - eye.z);
         const near = car.samples && away < 140;
@@ -189,9 +213,10 @@ export function carFleet(group, models, compact) {
         motion[1] = Math.max(-0.55, Math.min(0.55, Math.atan(bend * (design.front - design.rear))));
         motion[2] = Math.max(-0.028, Math.min(0.022, was.dive * 0.0062));
         motion[3] = Math.max(-0.045, Math.min(0.045, -bend * car.speed * car.speed * 0.014));
-        was.level = submit(distance, was.level, look.rgb);
+        was.level = submit(distance, was.level, look.rgb, matrix);
       }
-    };
+    }
+    return Object.assign(drive, { prepare });
   }
   function finish() {
     for (const { mesh } of tiers) publish(mesh);
@@ -223,9 +248,8 @@ export function carFleet(group, models, compact) {
     position.set(x, car.matrix[13], z);
     const distance = position.distanceTo(eye);
     // Under three pixels a standing car only costs time. Moving ones stay.
-    opacity *= Math.min(1, (horizon - distance) / 300);
+    opacity *= Math.min(1, (parkingHorizon - distance) / 300);
     if (opacity <= 0.01 || unseen()) return;
-    for (let i = 0; i < 16; i++) matrix[i] = car.matrix[i];
     style[0] = car.look.code;
     style[1] = opacity;
     style[2] = car.hazard ? hazard : 0;
@@ -233,19 +257,18 @@ export function carFleet(group, models, compact) {
     motion[0] = car.spin;
     motion[1] = car.steer;
     motion[2] = motion[3] = 0;
-    car.level = submit(distance, car.level, car.look.rgb);
+    car.level = submit(distance, car.level, car.look.rgb, car.matrix);
   }
   // A road card alone, for whatever else stands or rides on the street.
   function shade(from, kind, opacity, signals = 0, lamps = 0, scooter = 0) {
     if (base.count >= base.instanceMatrix.count) return;
-    for (let i = 0; i < 16; i++) matrix[i] = from[i];
     style[0] = kind;
     style[1] = opacity;
     style[2] = signals;
     style[3] = lamps;
     motion[0] = scooter;
     motion[1] = motion[2] = motion[3] = 0;
-    write(base, base.count++);
+    write(base, base.count++, from);
   }
   function place(car) {
     const rise = settle(car, car.x, car.z);
