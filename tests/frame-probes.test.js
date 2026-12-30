@@ -82,11 +82,15 @@ test("loading and ride probes instrument current source without executing a benc
     "world",
     "infrastructure/tile-residency",
     "traffic",
+    "stops",
   ]) {
     const code = loadingLab().transform(source(file), "/" + file + ".js");
     assert.match(code, /window.loadTrace/);
     parseAst(code);
   }
+  const mip = loadingLab().transform(source("gpu/context"), "/gpu/context.js");
+  assert.match(mip, /window.mipTrace/);
+  parseAst(mip);
   for (const file of ["main", "stops"]) {
     const code = rideStages.transform(source(file), "/" + file + ".js");
     assert.match(code, /window.phaseTimes/);

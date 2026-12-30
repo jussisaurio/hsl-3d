@@ -275,6 +275,7 @@ try {
         marks: Object.fromEntries(performance.getEntriesByType("mark").filter((m) => m.name.startsWith("hsl-")).map((m) => [m.name.slice(4), Math.round(m.startTime)])) }));
       if (has("timeline")) {
         seen.phases = await page.evaluate(() => window.loadTrace);
+        seen.mipmaps = await page.evaluate(() => window.mipTrace);
         const gpu = await page.evaluate(() => {
           const gl = globalThis.HSL_GL;
           return gl && {

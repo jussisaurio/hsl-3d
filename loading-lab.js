@@ -28,6 +28,15 @@ const phases = {
     ["parking", "if (street.range < trafficRange) parked?."],
     ["fleetEnd", "fleet.finish();"],
   ],
+  "stops.js": [
+    ["islands", "// @ride islands"],
+    ["nearest", "// @ride nearest"],
+    ["lettering", "const { next, fresh, waiting } = coming,"],
+    ["guides", "// @ride guides"],
+    ["glass", "// @ride shelter-glass"],
+    ["furniture", "// @ride furniture"],
+    ["atlas", "// @ride atlas"],
+  ],
   "streets.js": [
     ["irradiance", "    updateField(eye);"],
     ["prefix", "updatePrefix(bulbs, m);"],
@@ -39,6 +48,16 @@ const phases = {
     ["roofs", "fittings?.mountRoofs(entry);"],
     ["matrix", "lockTile(entry.group);"],
     ["retire", "retireOpening(entry.key);"],
+    ["grove", "s.updateGrove?.(camera);"],
+    ["lawn", "s.updateLawn(camera);"],
+    ["roof", "fittings?.trimRoofs(s, camera);"],
+    ["walls", "chooseWalls(s, camera.position,"],
+    ["detail", "// Continue streaming base tiles through intermediate pinch levels."],
+    ["concourse", "s.updateConcourse?.(camera.position, renderer, camera, scene);"],
+    ["cover", "showCover(s, s.surveyed);"],
+    ["strips", "if (s.street && !s.stripsSent && !sending &&"],
+    ["ground", "if (s.local) nightGround.update(s, range,"],
+    ["landmarks", "landmarksFrom(camera.position);"],
   ],
   "tile-residency.js": [
     ["lamps", "setLamps(key, x, y, data.lamps, data.yard, data.masts);"],
@@ -52,6 +71,13 @@ export function loadingLab() {
     name: "loading-lab",
     enforce: "pre",
     transform(src, id) {
+      if (id.endsWith("/gpu/context.js")) {
+        const call = "textures.mipmap(t);";
+        if (!src.includes(call)) throw Error("Missing mipmap probe");
+        return src.replace(call, `const before = performance.now(), layers = t.changed?.size ?? t.d;
+          ${call}
+          (window.mipTrace ??= []).push([before, performance.now() - before, t.w, t.h, layers]);`);
+      }
       if (id.endsWith("/municipal.js")) {
         const prepare = "prepare?.(step);";
         if (!src.includes(prepare)) throw Error("Missing staging probe");
