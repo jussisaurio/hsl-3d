@@ -143,6 +143,58 @@ test("people come a few at a time, the nearest tile first, and are prepared from
   assert.equal(counts.at(-1), cold.at(-1));
 });
 
+test("only the current picture can reuse a newcomer's successful rehearsal", () => {
+  const { walkers, sample } = createFootTraffic();
+  const group = walkers(tile, lanes, prepareWalkers(tile, lanes));
+  let visits = 0;
+  const platform = {
+    shelters: { skirtShelter() { visits++; }, collectSeats() {} },
+    transfers: { used: new WeakSet(), released: [] },
+  };
+  const here = 110 - tileSize;
+  const read = (time, radius = 130) => sample(here, 100, radius, time, true, 1, platform, 130);
+  const [away, first] = group.people;
+  platform.transfers.used.add(away);
+  const list = read(2);
+  assert.equal(visits, group.people.length, "place each newcomer only once");
+  assert.deepEqual(list, group.people.slice(1));
+  assert.equal(away.time, undefined);
+  assert.equal(first.time, 2);
+  assert.equal(first.dt, 0);
+  // There can be another rehearsal from above between two visible pictures.
+  visits = 0;
+  read(3, 0);
+  assert.equal(visits, group.people.length);
+  visits = 0;
+  read(3);
+  assert.equal(visits, group.people.length - 1, "even an unchanged clock needs a new sample");
+  // Jump away and back within one step. The previous clock still exists
+  // when the walkers rehearse, but the new appearance starts from rest.
+  sample(here + 310, 100, 130, 3.01, true, 1, platform);
+  read(3.02);
+  assert.equal(first.time, 3.02);
+  assert.equal(first.dt, 0);
+});
+
+test("admission after a rehearsal timeout still checks missing obstacles in full", (t) => {
+  let now = 0, queries = 0;
+  t.mock.method(performance, "now", () => now++);
+  publishFootprints("late", () => { queries++; });
+  t.after(() => publishFootprints("late"));
+  // The slice admits one batch but runs out before the first footprint lookup.
+  const { walkers, sample } = createFootTraffic(new Map(), () => 2);
+  // Use cells that have never had a cached answer from another owner.
+  const fresh = { x: -3, y: 0, key: tileKey(-3, 0) };
+  walkers(fresh, lanes, prepareWalkers(fresh, lanes));
+  const read = (platform) => sample(110 - 3 * tileSize, 100, 130, 1, true, 1, platform);
+  for (let i = 0; i < 20; i++) assert.equal(read().length, 0);
+  assert.equal(queries, 0);
+  let placed = false;
+  const platform = { shelters: { skirtShelter() { if (queries) placed = true; }, collectSeats() {} } };
+  assert(read(platform).length > 0);
+  assert(placed, "queried while placing walkers, before clearance");
+});
+
 test("the rehearsal comes to an end although everybody walks on", (t) => {
   let now = 0, second = 5;
   t.mock.method(performance, "now", () => (now += 0.1));

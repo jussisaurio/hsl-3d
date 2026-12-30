@@ -408,8 +408,9 @@ export function steer(people, visitor) {
       const x = p.px - p.lastX,
         z = p.pz - p.lastZ;
       const length = Math.sqrt(x * x + z * z);
+      const step = strideOf(p) * Math.max(0.3, p.walk);
       if (!p.route)
-        p.phase = (p.phase + Math.min(length, (2 + 2 * p.run) * p.dt) / (strideOf(p) * Math.max(0.3, p.walk)) +
+        p.phase = (p.phase + Math.min(length, (2 + 2 * p.run) * p.dt) / step +
           0.9 * p.dt * p.shuffle) % 1;
       const angle = Math.atan2(x, z) - p.dir;
       const correction = Math.max(
@@ -417,7 +418,7 @@ export function steer(people, visitor) {
         Math.min(0.56, Math.atan2(Math.sin(angle), Math.cos(angle))),
       );
       p.lean += (correction * p.walk - p.lean) * (1 - Math.exp(-(p.dt + p.waited) * 7));
-      p.tempo = Math.sqrt(p.vx * p.vx + p.vz * p.vz) / (strideOf(p) * Math.max(0.3, p.walk)) + 0.9 * p.shuffle;
+      p.tempo = Math.sqrt(p.vx * p.vx + p.vz * p.vz) / step + 0.9 * p.shuffle;
     } else p.lean = 0;
     p.waited = 0;
   }

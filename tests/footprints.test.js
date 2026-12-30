@@ -10,6 +10,7 @@ import { carDesigns } from "../domain/road-car.js";
 import { createWalkSweep } from "../walk-clearance.js";
 import { locate, steer } from "../simulation/walk-cycle.js";
 import { pedestrian } from "../simulation/pedestrian-state.js";
+import { tileKey, tileSize } from "../domain/grid.js";
 
 const rows = JSON.parse(await readFile(new URL("../public/parking.json", import.meta.url)));
 const parked = rows.slice(0, 900).flatMap((row) => [...atKerb(row)]);
@@ -93,6 +94,28 @@ test("frames cover the drawn car and bicycles keep apart", () => {
   assert(rack.pitch * Math.cos(rack.slant) > 2 * bar + 0.05);
   assert(half * Math.cos(rack.slant) + bar * Math.sin(rack.slant) < 0.95);
   assert((rack.stands - 1) / 2 * rack.pitch + half * Math.sin(rack.slant) + bar * Math.cos(rack.slant) < 2.85);
+});
+
+test("block lookups match the world grid across cell, block and tile edges", () => {
+  const west = tileKey(-1, 0), east = tileKey(0, 0);
+  const pieces = [
+    { x: -33, z: 31 }, { x: -4, z: 32 }, { x: -1, z: 33 },
+    { x: 1, z: 32 }, { x: 4, z: 31 }, { x: 32, z: 32 },
+  ];
+  const frame = (_, x, z) => ({ x, z, c: 1, s: 0, boxes: [{ x: 0.25, z: 0, halfLength: 0.6, halfDepth: 0.2 }] });
+  const grid = footprintGrid();
+  // The queried tile comes first, then the neighbour across the seam.
+  const tiles = footprintTiles({
+    pieces: (key) => key === west ? pieces.slice(0, 3).map(({ x, z }) => ({ x: x + tileSize, z })) :
+      key === east ? pieces.slice(3) : [],
+    frame,
+  });
+  for (const { x, z } of pieces) grid.add(frame(null, x, z));
+  for (let x = -40; x <= 40; x++) for (let z = 24; z <= 40; z++) {
+    const expected = [...grid.near(x, z) ?? []];
+    if (x >= 0) expected.sort((a, b) => Number(a.x < 0) - Number(b.x < 0));
+    assert.deepEqual(tiles.near(x, z) ?? [], expected, `at ${x}, ${z}`);
+  }
 });
 
 test("whoever is shown meets the old pieces until the new ones are sorted, and waits for none", (t) => {

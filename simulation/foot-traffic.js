@@ -298,16 +298,25 @@ function collectWalkers(
   used,
   shelters,
   view,
+  first = 0,
+  end = people.length,
+  rehearsed = end,
 ) {
-  for (const p of people) {
-    if (p.attendance >= level || used?.has(p)) continue;
+  for (let i = first; i < end; i++) {
+    const p = people[i];
+    if (p.attendance >= level) continue;
     const { tour } = p, reach = radius + Math.abs(p.offset) + (tour ? tour.reach : p.length);
     if (Math.abs((tour ? tour.x : p.x) - x) > reach || Math.abs((tour ? tour.z : p.z) - z) > reach) continue;
     // The stalls stand there at night too, only the shoppers go home.
-    if (p.crosses || !trading && p.market) continue;
+    if (p.crosses || !trading && p.market || used?.has(p)) continue;
     if (p.seller) {
       p.dir = p.yaw + 0.38 * Math.sin(time * 0.93 + p.phase * 42);
       p.avoidX = p.avoidZ = 0;
+    } else if (i >= rehearsed && !p.dt) {
+      // The successful rehearsal already placed this newcomer at this exact
+      // time, including detours. A returning walker with a previous step
+      // still needs locate() to start afresh.
+      p.time = time;
     } else if (view && mayCoast(p, time, view)) coast(p, time);
     else {
       locate(p, time);
@@ -399,6 +408,9 @@ export function createFootTraffic(stations = new Map(), pace = () => Infinity) {
     const open = [];
     for (const group of paths.values()) {
       const far = range(group, x, z), { lanes, people } = group;
+      // Only a suffix admitted in this picture can reuse its placement.
+      // Mark every group before the admission loop can run out of time.
+      if (count === "shown") group.rehearsed = group.shown ?? 0;
       if (people) {
         if (lanes && (radius > 0 ? far > radius + away : idle > patience)) release(group);
         else if (far <= radius && !(group[count] >= people.length)) open.push([far, group]);
@@ -429,13 +441,16 @@ export function createFootTraffic(stations = new Map(), pace = () => Infinity) {
     const { people } = group;
     while (!((group[count] ??= 0) >= people.length)) {
       if (!timeLeft() || fresh >= crowded) return false;
-      const some = people.slice(group[count], group[count] + few);
-      const known = rehearsePieces(() => collectWalkers(actors, some, x, z, radius, time, trading, level, undefined, platform?.shelters), actors);
+      const first = group[count], end = Math.min(people.length, first + few);
+      const known = rehearsePieces(() => collectWalkers(actors, people, x, z, radius, time, trading, level, undefined, platform?.shelters, undefined, first, end), actors);
       // They begin when they are shown. With a time from here they would start behind their way.
-      for (const p of some) p.time = undefined;
+      for (let i = first; i < end; i++) people[i].time = undefined;
       const seen = actors.length;
       actors.length = 0;
       if (!known && ++stuck <= longestWait) return false;
+      // Forced admission after the wait limit must ask for missing pieces
+      // in full, just as a walker already on screen would.
+      if (!known && count === "shown") group.rehearsed = end;
       stuck = 0;
       if (limited() && count === "shown") fresh += seen;
       group[count] += few;
@@ -497,7 +512,7 @@ export function createFootTraffic(stations = new Map(), pace = () => Infinity) {
         continue;
       if (group.people && group.shown) collectWalkers(
         actors,
-        group.shown < group.people.length ? group.people.slice(0, group.shown) : group.people,
+        group.people,
         x,
         z,
         radius,
@@ -507,6 +522,9 @@ export function createFootTraffic(stations = new Map(), pace = () => Infinity) {
         transfers?.used,
         platform?.shelters,
         view,
+        0,
+        Math.min(group.shown, group.people.length),
+        group.rehearsed,
       );
     }
     if (transfers?.released.length)

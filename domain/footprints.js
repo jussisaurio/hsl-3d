@@ -25,15 +25,18 @@ export function publishFootprints(name, near) {
 export const hasFootprints = () => finders.length > 0;
 
 // Frames by 4 m cell, each listed wherever a walker may have to mind it.
+function reachOf(frame) {
+  let reach = 0;
+  for (const { x, z, halfLength, halfDepth } of frame.boxes)
+    reach = Math.max(reach, Math.hypot(x, z) + Math.hypot(halfLength, halfDepth));
+  return reach + approach;
+}
 export function footprintGrid() {
   const cells = new Map();
   const id = (i, j) => i + 65536 * j;
   return {
     add(frame) {
-      let reach = 0;
-      for (const { x, z, halfLength, halfDepth } of frame.boxes)
-        reach = Math.max(reach, Math.hypot(x, z) + Math.hypot(halfLength, halfDepth));
-      reach += approach;
+      const reach = reachOf(frame);
       for (let i = Math.floor((frame.x - reach) / cell); i <= Math.floor((frame.x + reach) / cell); i++)
         for (let j = Math.floor((frame.z - reach) / cell); j <= Math.floor((frame.z + reach) / cell); j++) {
           const key = id(i, j), list = cells.get(key);
@@ -118,13 +121,22 @@ export function footprintTiles({ pieces, frame, state = () => pieces, sorted }) 
   function index(tile, id, col, row) {
     const own = tile.lists.get(id), more = sorted?.(tileKey(col, row), id), list = own && more ? own.concat(more) : own ?? more, cells = [];
     if (list?.length) {
-      const grid = footprintGrid(), ox = col * tileSize, oz = row * tileSize;
+      const ox = col * tileSize, oz = row * tileSize;
+      // Blocks align with whole world cells, including the ring beyond each tile.
+      // Fill only this block instead of copying 64 lookups from a temporary map.
+      const west = (ox + (id % blocks - 1) * block) / cell;
+      const north = (oz + (Math.floor(id / blocks) - 1) * block) / cell;
       for (const piece of list) {
         const solid = frame(piece, piece.x + ox, piece.z + oz);
-        if (solid) grid.add(solid);
+        if (!solid) continue;
+        const reach = reachOf(solid);
+        const left = Math.max(0, Math.floor((solid.x - reach) / cell) - west);
+        const right = Math.min(across - 1, Math.floor((solid.x + reach) / cell) - west);
+        const top = Math.max(0, Math.floor((solid.z - reach) / cell) - north);
+        const bottom = Math.min(across - 1, Math.floor((solid.z + reach) / cell) - north);
+        for (let j = top; j <= bottom; j++) for (let i = left; i <= right; i++)
+          (cells[i + across * j] ??= []).push(solid);
       }
-      const x = ox + (id % blocks - 1) * block, z = oz + (Math.floor(id / blocks) - 1) * block;
-      for (let i = 0; i < across * across; i++) cells.push(grid.near(x + (i % across + 0.5) * cell, z + (Math.floor(i / across) + 0.5) * cell));
     }
     return (tile.near[id] = cells);
   }
@@ -265,15 +277,21 @@ export function clearFootprints(actors) {
   for (const p of actors) {
     if (p.coasts || !steers(p)) continue;
     const frames = piecesNear(p.px, p.pz);
-    // Two rounds settle a walker between neighbouring pieces.
-    if (frames) for (let round = 0; round < 2; round++) for (const frame of frames) clear(p, frame);
+    if (!frames) continue;
+    // A second round settles a walker pushed towards a neighbouring piece.
+    // If the first left them in the same place the second would do so too.
+    const x = p.px, z = p.pz;
+    for (const frame of frames) clear(p, frame);
+    if (p.px !== x || p.pz !== z) for (const frame of frames) clear(p, frame);
   }
 }
 // A box pushes to its nearest side, and round a post the nearest side changes at every
 // corner. A round push lets people slide past it.
 const slim = 0.5;
 function slide(p, x, z, half) {
-  const u = p.px - x, v = p.pz - z, away = Math.hypot(u, v), gap = half + room - away;
+  const u = p.px - x, v = p.pz - z;
+  if (Math.abs(u) >= half + room || Math.abs(v) >= half + room) return;
+  const away = Math.hypot(u, v), gap = half + room - away;
   if (gap <= 0) return;
   p.px += (away > 0.01 ? u / away : p.dz) * gap;
   p.pz += (away > 0.01 ? v / away : -p.dx) * gap;
