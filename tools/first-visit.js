@@ -6,6 +6,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "no
 import { tmpdir } from "node:os";
 import { extname, join, resolve } from "node:path";
 import { gzipSync } from "node:zlib";
+import { streamWheel, wheelSummary } from "./wheel-stream.js";
 import { recipeReport } from "./recipe-trace.js";
 
 // Where the time of a first visit goes, for one or more Pages builds in turn:
@@ -14,6 +15,10 @@ import { recipeReport } from "./recipe-trace.js";
 //     [--zoom] dive immediately after reveal, count canvas frames and missed
 //       60 Hz refreshes during input, and track pauses for ten seconds.
 //       --input records wheel latency, slow events, city callbacks and existing GPU fences.
+//       --wheel-hz=90 streams a one-second desktop Ctrl-wheel sweep instead of
+//       the serial wheel loop. Implies --input. With --json, seen.wheelStream
+//       records host times and seen.wheels records page timestamp, delivery,
+//       deltaY and ctrlKey. The fourth callback column is camera distance.
 //       --interrupt=7000 starts the zoom 7 s into loading. In this case
 //       picture is the start of the interruption, firstDraw the wait after it.
 //       (--timeline also collects phase times from a --loading-lab build)
@@ -40,6 +45,10 @@ const builds = flags.filter((s) => !s.startsWith("--")).map((dir) => resolve(dir
 if (!builds.length) throw Error("Name a Pages build");
 const concurrency = value("concurrency", "").split(",").map(Number);
 const runs = +value("runs", 3), mbit = +value("mbit", 9), rtt = +value("rtt", 85), cpu = +value("cpu", 4), wait = +value("wait", 16);
+const wheelHz = Number(value("wheel-hz", 0));
+if ((has("wheel-hz") || value("wheel-hz") !== undefined) &&
+    (!has("zoom") || has("phone") || has("again") || !Number.isInteger(wheelHz) || wheelHz < 30 || wheelHz > 240))
+  throw Error("--wheel-hz=30..240 requires desktop --zoom on the first visit");
 const size = has("phone") ? { width: 390, height: 844 } : { width: 1440, height: 900 };
 const base = "/hsl-3d/";
 const types = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".json": "application/json",
@@ -107,7 +116,7 @@ await new Promise((done) => server.listen(0, "localhost", done));
 const origin = "https://localhost:" + server.address().port;
 
 // Runs in the page.
-function watch([salt, timeline, light, pipelines, zoom, input]) {
+function watch([salt, timeline, light, pipelines, zoom, input, stream]) {
   if (pipelines > 0) globalThis.HSL_AT_ONCE = pipelines;
   globalThis.__HSL_REPLAY__ = true;
   localStorage.setItem("hsl3d-light", light);
@@ -131,14 +140,18 @@ function watch([salt, timeline, light, pipelines, zoom, input]) {
     seen.wheels = [];
     seen.callbacks = [];
     seen.fences = [];
-    addEventListener("wheel", e => seen.wheels.push([e.timeStamp, performance.now()]), { capture: true, passive: true });
+    addEventListener("wheel", e => seen.wheels.push(stream ? [e.timeStamp, performance.now(), e.deltaY, e.ctrlKey] : [e.timeStamp, performance.now()]), { capture: true, passive: true });
     const request = window.requestAnimationFrame.bind(window);
     window.requestAnimationFrame = callback => {
       if (!callback[Symbol.for("hsl.mapFrame")]) return request(callback);
       return request(now => {
         const start = performance.now();
         callback(now);
-        if (seen.open) seen.callbacks.push([now, start, performance.now()]);
+        if (seen.open) {
+          const row = [now, start, performance.now()];
+          if (stream) row.push(globalThis.hslStart?.pose?.()?.distance);
+          seen.callbacks.push(row);
+        }
       });
     };
     if (globalThis.GPUQueue) {
@@ -270,7 +283,7 @@ try {
         const { url, lineNumber, columnNumber } = m.location();
         errors.push(m.text() + (url ? " at " + url + ":" + lineNumber + ":" + columnNumber : ""));
       });
-      await page.addInitScript(watch, [1e6 + Math.floor(Math.random() * 1e8), has("timeline"), value("light", "day"), concurrency[b], has("zoom"), has("input")]);
+      await page.addInitScript(watch, [1e6 + Math.floor(Math.random() * 1e8), has("timeline"), value("light", "day"), concurrency[b], has("zoom"), has("input") || !!wheelHz, !!wheelHz]);
       const cdp = await context.newCDPSession(page);
       const trace = [];
       if (value("trace")) {
@@ -283,6 +296,7 @@ try {
       sending = [];
       visitStart = performance.now();
       await page.goto(origin + base + value("query", ""), { waitUntil: "commit" });
+      let wheelStream;
       if (has("zoom")) {
         if (value("interrupt")) {
           await page.waitForFunction(at => performance.now() >= at, Number(value("interrupt")), { timeout: 90000 });
@@ -308,11 +322,15 @@ try {
         } else {
           await page.mouse.move(size.width / 2, size.height / 2);
           await page.keyboard.down("Control");
-          for (let i = 0; i < 100; i++) {
-            await page.mouse.wheel(0, -10);
-            await page.waitForTimeout(15);
+          try {
+            if (wheelHz) wheelStream = await streamWheel(cdp, size, wheelHz);
+            else for (let i = 0; i < 100; i++) {
+              await page.mouse.wheel(0, -10);
+              await page.waitForTimeout(15);
+            }
+          } finally {
+            await page.keyboard.up("Control");
           }
-          await page.keyboard.up("Control");
         }
         await page.evaluate(() => { window.visit.zoomEnd = performance.now() - window.visit.open; });
         await page.waitForFunction(() => performance.now() - window.visit.open >= 10000);
@@ -374,6 +392,10 @@ try {
         row.zoomFrames = gaps.length;
         row.zoomMissed60 = gaps.reduce((sum, dt) => sum + Math.max(0, Math.round(dt * .06) - 1), 0);
         row.zoomWorst = Math.round(Math.max(0, ...gaps) * 10) / 10;
+      }
+      if (wheelStream) {
+        seen.wheelStream = wheelStream;
+        Object.assign(row, wheelSummary(seen));
       }
       console.log(JSON.stringify(row));
       if (seen.stood.length) console.log("   landmarks stood at", seen.stood.join(", "));
