@@ -68,8 +68,10 @@ export function makeCyclists(paths) {
       path.riders.push({
         path, start: ((i + random() * 0.8) / count) * path.length,
         pace: 4.1 + 2.3 * random(), hardy: random() < snowShare, scooter: random() < scooterShare, look: random(),
-        t: 0, speed: 0, phase: random(), spin: 0, effort: 1, shift: 0, lean: 0, steer: 0, alpha: 0, stuck: 0, live: false,
-        x: 0, z: 0, dx: 0, dz: 1, px: 0, pz: 0, vx: 0, vz: 0, raise: 0, matrix: null, body: null,
+        // As for cars, establish floating point fields before the first
+        // visible step instead of changing each rider's layout on entry.
+        t: -0, speed: -0, desired: -0, phase: random(), spin: -0, effort: 1, shift: -0, lean: -0, steer: -0, alpha: -0, stuck: -0, live: false,
+        x: -0, z: -0, dx: -0, dz: 1, px: -0, pz: -0, vx: -0, vz: -0, raise: 0, matrix: null, body: null,
       });
     return path;
   });
@@ -125,22 +127,40 @@ export function createCyclists(paths, around = neighbours) {
     walks.lay(x, z, radius, manners);
     if (people) for (let i = 0; i < people.length; i++) if (!(people[i].raise > 0.6)) walks.add(i, people[i].px, people[i].pz);
   }
-  let atX = Infinity, atZ = 0, reach = 0;
+  let atX = Infinity, atZ = 0, reach = 0, started = false;
+  function inside(path, x, z, r) {
+    return path.minX < x + r && path.maxX > x - r && path.minZ < z + r && path.maxZ > z - r;
+  }
   function gather(x, z, radius) {
     atX = x;
     atZ = z;
     reach = radius;
-    near.length = 0;
     const r = radius + 40;
-    for (const path of paths) {
-      const inside = path.minX < x + r && path.maxX > x - r && path.minZ < z + r && path.maxZ > z - r;
-      if (!inside) for (const rider of path.riders) rider.live = false;
-      else near.push(path);
-    }
+    // Only the previous neighbourhood can have live riders. Keep those
+    // who remain nearby, even across a camera cut.
+    if (started) for (const path of near)
+      if (!inside(path, x, z, r)) for (const rider of path.riders) rider.live = false;
+    near.length = 0;
+    for (const path of paths) if (inside(path, x, z, r)) near.push(path);
   }
-  return function step({ x, z, radius, dt, now, cars, vehicles, people, snow }) {
+  // Split first entry across two approach frames. No rider moves until
+  // the first real step. Its centre must match exactly, even though later
+  // steps can reuse the path list for thirty metres.
+  let reserved = false;
+  return function step({ x, z, radius, dt, now, cars, vehicles, people, snow, preparing }) {
+    if (preparing) {
+      if (started || reserved) return;
+      if (!reach) return gather(x, z, radius);
+      // Size the scratch grids. The real step always refills both from
+      // its own traffic, even when the camera hasn't moved.
+      if (near.length) look(x, z, radius, cars, vehicles, people);
+      reserved = true;
+      return;
+    }
     shown.length = 0;
-    if (!((x - atX) ** 2 + (z - atZ) ** 2 < 30 ** 2) || radius !== reach) gather(x, z, radius);
+    const moved = started ? (x - atX) ** 2 + (z - atZ) ** 2 >= 30 ** 2 : x !== atX || z !== atZ;
+    if (moved || radius !== reach) gather(x, z, radius);
+    started = true;
     dt = Math.max(0, Math.min(0.1, dt));
     if (near.length) look(x, z, radius, cars, vehicles, people);
     for (const path of near)

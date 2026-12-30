@@ -281,3 +281,25 @@ test("scooters stand clear of benches, planters and bicycle racks", async () => 
     }
   assert(checked > 500);
 });
+
+test("preparing bicycle paths never starts riders or reuses stale traffic", () => {
+  // At x=0 the second path is just outside the active path list. A small
+  // shift before entry must not inherit the usual 30 m reuse threshold.
+  const paths = [straight, [2450, 0, 1500, 0], [10000, 0, 1500, 0]];
+  const car = { x: 65, z: 0, dx: 1, dz: 0, speed: 0, half: 3, alpha: 1 };
+  const prepare = { ...world, x: 0, preparing: true, people: [{ px: 6, pz: 0 }], cars: [car] };
+  for (const [slices, start] of [[1, 1000], [2, 0], [3, 10]]) {
+    const pathsA = makeCyclists(paths), pathsB = makeCyclists(paths);
+    const staged = createCyclists(pathsA), direct = createCyclists(pathsB);
+    for (let i = 0; i < slices; i++) assert.equal(staged(prepare), undefined);
+    assert.deepEqual(pathsA, pathsB);
+    for (const [i, x] of [start, start + 25, 1000, 60, 300, 10].entries()) {
+      const frame = { ...world, x, now: 10 + i, snow: i === 3, cars: i ? [car] : [] };
+      assert.deepEqual(staged(frame), direct(frame));
+      assert.deepEqual(pathsA, pathsB);
+      assert.equal(staged(prepare), undefined);
+      assert.deepEqual(pathsA, pathsB);
+    }
+    assert(pathsA[2].riders.every(r => !r.live));
+  }
+});

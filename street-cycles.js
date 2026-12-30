@@ -61,6 +61,7 @@ export function seatRider(r) {
   return p;
 }
 
+const radius = cycleReach.far + 40;
 const riding = 520; // metres from the street to the camera
 export async function streetCycles(fleet, arrive) {
   const { paths, scooters } = await fetch("/cycling.json").then((r) => r.json());
@@ -84,7 +85,8 @@ export async function streetCycles(fleet, arrive) {
     });
   }
   publishFootprints("scooters", (x, z) => solid.near(x, z));
-  let riders = [], last = 0;
+  const inactive = [];
+  let riders = inactive, last = 0;
   const bodies = [];
   const frame = {};
   return {
@@ -95,10 +97,12 @@ export async function streetCycles(fleet, arrive) {
     // they do to anybody else on foot.
     step({ x, z, range }, { clock, vehicles }, cars, people) {
       if (!(range < riding)) {
-        riders = [];
+        if (range < riding + radius && !last)
+          step({ x, z, radius, cars, vehicles, people, preparing: true });
+        riders = inactive;
         return riders;
       }
-      Object.assign(frame, { x, z, radius: cycleReach.far + 40, dt: clock - last, now: clock, cars, vehicles, people, snow: snowCover.value > 0 });
+      Object.assign(frame, { x, z, radius, dt: clock - last, now: clock, cars, vehicles, people, snow: snowCover.value > 0 });
       last = clock;
       return (riders = step(frame));
     },
