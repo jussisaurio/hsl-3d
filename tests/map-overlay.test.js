@@ -117,6 +117,10 @@ test("map-only reports remain tappable over buildings without a street model", (
   overlay.draw({ x: 400, z: 300, w: 800, h: 600, dist: 100, inRange: [v] });
   assert.equal(overlay.hit(400, 300)?.service.id, "m");
   assert.equal(overlay.hit(400, 263)?.service.id, "m");
+  ctx.font = "48px sans-serif";
+  overlay.draw({ x: 400, z: 300, w: 800, h: 600, dist: 100, inRange: [v] });
+  assert.equal(ctx.font, "48px sans-serif", "cached badges do not reset the canvas font");
+  assert.equal(overlay.hit(400, 263)?.service.id, "m");
 });
 
 import { createMapSelection } from "../application/map-selection.js";

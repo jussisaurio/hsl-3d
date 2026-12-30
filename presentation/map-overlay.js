@@ -73,9 +73,16 @@ export function createMapOverlay({
   const { badges, dots } = targets;
   const previousLabels = new Set();
   const lineWidth = new Map();
+  let measuring = false;
   function badgeRadius(line) {
     let r = lineWidth.get(line);
     if (r === undefined) {
+      // Setting a font on the visible canvas can force synchronous layout.
+      // Badges paint from sprites. Only new widths need the font here.
+      if (!measuring) {
+        ctx.font = markerFont;
+        measuring = true;
+      }
       r = Math.max(17, ctx.measureText(line).width / 2 + 10);
       if (lineWidth.size >= 1024) lineWidth.clear();
       lineWidth.set(line, r);
@@ -226,7 +233,7 @@ export function createMapOverlay({
     ctx.globalAlpha = 1;
     previousLabels.clear();
     orderMarkers(visible, markerPool, count);
-    ctx.font = markerFont;
+    measuring = false;
     for (let { v, p, opacity, rise } of visible) {
       if (rise < 0.05) continue;
       const c =
