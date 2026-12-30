@@ -1724,7 +1724,8 @@ function startMap(restore) {
   if (!covered()) compileCity(renderer, scene, camera, mapView.quality);
   warmup.start();
   landmarks(terrainLayer, shaders.preparing).catch((error) => console.warn("Landmarks unavailable", error));
-  import("./harbor.js").then(({ waterside }) => waterside(terrainLayer))
+  import("./harbor.js").then(({ waterside }) => waterside(terrainLayer,
+    smoothTouch ? { renderer, camera, preparing: () => covered() && !shaders.ready } : undefined))
     .catch(error => console.warn("Harbour unavailable", error));
   import("./presentation/first-whole.js").then(({ firstWhole }) => firstWhole({
     renderer, scene, camera, covered, quality: () => mapView.quality,

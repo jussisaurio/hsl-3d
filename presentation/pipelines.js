@@ -1,3 +1,5 @@
+import { WebGLRenderTarget } from "three";
+
 // Metal builds one pipeline for every program, vertex layout and way of
 // blending. The first draw does so and holds up the driver meanwhile.
 export const kindOf = (program, { transparent, blending, blendSrc, blendDst, blendSrcAlpha, blendDstAlpha, alphaToCoverage, colorWrite }, geometry) =>
@@ -45,6 +47,26 @@ export function drawAhead(renderer, object, program, camera, targets, ways, most
   ways?.(object.material, draw);
   return drawn;
 }
+
+// The first cars and boats appear just below the phone's opening view.
+// compile() leaves buffers and attribute bindings to the first draw.
+// Match the city's multisampling without covering a pixel.
+export function warmDistant(renderer, mesh, camera) {
+  if (!mesh || renderer.sceneSamples !== 4 || !renderer.getContext().whole) return;
+  const target = new WebGLRenderTarget(4, 4, { samples: renderer.sceneSamples });
+  target.scissorTest = true;
+  target.scissor.set(0, 0, 0, 0);
+  const sphere = mesh.boundingSphere;
+  try {
+    drawOne(renderer, mesh, camera, target);
+  } finally {
+    // Three sorts even uncullable instances by their sphere. An empty
+    // fleet must not keep the bounds of the one placeholder car.
+    mesh.boundingSphere = sphere;
+    target.dispose();
+  }
+}
+
 function noop() {}
 export function drawOne(renderer, object, camera, target) {
   const { geometry } = object, { start, count } = geometry.drawRange;
@@ -52,7 +74,8 @@ export function drawOne(renderer, object, camera, target) {
   if (object.isInstancedMesh) set.count = 1;
   for (const key in set) saved[key] = Object.hasOwn(object, key) ? object[key] : undefined;
   const mask = object.layers.mask, instances = geometry.instanceCount, clear = renderer.autoClear;
-  const previous = renderer.getRenderTarget();
+  const previous = renderer.getRenderTarget(), ahead = renderer.ahead;
+  const face = renderer.getActiveCubeFace?.(), mip = renderer.getActiveMipmapLevel?.();
   try {
     Object.assign(object, set);
     object.layers.mask = camera.layers.mask;
@@ -63,8 +86,7 @@ export function drawOne(renderer, object, camera, target) {
     renderer.ahead = true;
     renderer.render(object, camera);
   } finally {
-    renderer.ahead = false;
-    renderer.setRenderTarget(previous);
+    renderer.ahead = ahead;
     renderer.autoClear = clear;
     if (geometry.isInstancedBufferGeometry) geometry.instanceCount = instances;
     geometry.setDrawRange(start, count);
@@ -72,5 +94,6 @@ export function drawOne(renderer, object, camera, target) {
     for (const key in set)
       if (saved[key] === undefined) delete object[key];
       else object[key] = saved[key];
+    renderer.setRenderTarget(previous, face, mip);
   }
 }

@@ -1,4 +1,5 @@
 import * as T from "three";
+import { warmDistant } from "./presentation/pipelines.js";
 import { hullGeometry } from "./ais-hull.js";
 import { shipMaterial, paintFor } from "./ship-material.js";
 import { waveTime } from "./sky-uniforms.js";
@@ -132,4 +133,20 @@ export function mountBoats(scene, data, heightAt, ms = Date.now()) {
         mesh.userData.tick = mesh.onBeforeRender = () => { mesh.matrixWorld.elements[13] = 0.035 * Math.sin(waveTime.value * 1.1 + lod.position.x); };
       scene.add(lod);
     }
+}
+
+// On descent the empty level stays until the eye crosses the inner edge
+// of its hysteresis band. Prepare the closest such crossing, including
+// that berth's own instance buffers, without changing any LOD selection.
+export function warmBerth(scene, renderer, camera) {
+  let hull, closest = Infinity;
+  for (const lod of scene.children) if (lod instanceof Mooring) {
+    const { distance, hysteresis } = lod.levels[2];
+    const gap = lod.position.distanceTo(camera.position) / camera.zoom - distance * (1 - hysteresis);
+    if (gap > 0 && gap < closest) {
+      closest = gap;
+      hull = lod.levels[1].object;
+    }
+  }
+  warmDistant(renderer, hull, camera);
 }

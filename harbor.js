@@ -259,15 +259,22 @@ async function prepare(bytes) {
 }
 
 // The bridges share the worker and the material.
-export async function waterside(scene) {
+export async function waterside(scene, opening) {
   await furnish(scene, "/decks.json", async () => (await import("./deck-meshes.js")).deckMeshes);
-  await harbor(scene);
+  await harbor(scene, opening);
 }
 
-export async function harbor(scene) {
+export async function harbor(scene, opening) {
   const piers = await furnish(scene, "/harbor.json", async () => (await import("./harbor-meshes.js")).harborMeshes);
   await furnish(scene, "/shore.json", async () => (await import("./shore-meshes.js")).shoreMeshes);
-  if (piers) (await import("./moorings.js")).mountBoats(scene, piers(), heightAt);
+  if (piers) {
+    const { mountBoats, warmBerth } = await import("./moorings.js");
+    mountBoats(scene, piers(), heightAt);
+    if (opening?.preparing()) {
+      try { warmBerth(scene, opening.renderer, opening.camera); }
+      catch (error) { console.warn("Berth preview unavailable", error); }
+    }
+  }
 }
 
 async function furnish(scene, path, builder) {

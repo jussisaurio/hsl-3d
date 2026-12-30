@@ -3,6 +3,7 @@ import { uploadSlot } from "./uploads.js";
 import { assetFetch as fetch } from "./asset-url.js";
 import { compactDevice, touchScreen } from "./device.js";
 import { compileCity } from "./optics.js";
+import { warmDistant } from "./presentation/pipelines.js";
 import { warmup } from "./presentation/warmup-state.js";
 import * as T from "three";
 import { trafficRange } from "./application/street-frame.js";
@@ -73,6 +74,10 @@ export function roadTraffic(scene, skyline, renderer, camera, quality) {
     const fleet = carFleet(group, models, compact);
     compileCity(renderer, group, camera, quality(), scene);
     renderer.initTexture(fleet.map);
+    if (touchScreen && !warmup.ready) {
+      try { warmDistant(renderer, fleet.distant, camera); }
+      catch (error) { console.warn("Car preview unavailable", error); }
+    }
     return { group, fleet, streetTraffic };
   }
   // All of it joins the scene inside one `follow`, so that the first minute

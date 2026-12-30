@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import * as T from "three";
-import { mountBoats } from "../moorings.js";
+import { mountBoats, warmBerth } from "../moorings.js";
 import { waveTime } from "../sky-uniforms.js";
 
 test("moored levels follow the pier before culling and swell only for their own draws", (t) => {
@@ -41,4 +41,51 @@ test("moored levels follow the pier before culling and swell only for their own 
   near.userData.tick();
   parent.updateMatrixWorld();
   check();
+});
+
+test("the first crossing warms its own hull without changing the displayed level", () => {
+  const scene = new T.Group(), camera = new T.PerspectiveCamera();
+  mountBoats(scene, { decks: [[0, 2, false, [[2300, 2100], [2350, 2100]]]] }, () => 0, Date.UTC(2026, 6, 6));
+  const [first, next] = scene.children;
+  scene.remove(...scene.children.slice(2));
+  // The farther berth has a longer reach, so it appears first on descent.
+  first.position.set(0, 0, 0);
+  first.levels[2].distance = 1900;
+  next.position.set(500, 0, 0);
+  next.levels[2].distance = 2200;
+  scene.updateMatrixWorld();
+  const descend = y => {
+    camera.position.y = y;
+    camera.updateMatrixWorld();
+    for (const berth of scene.children) berth.update(camera);
+  };
+  descend(2300);
+  const hull = next.levels[1].object, count = hull.count, before = hull.onBeforeRender;
+  let target = null, draws = 0, released = 0;
+  const renderer = {
+    sceneSamples: 4, autoClear: true, getContext: () => ({ whole() {} }),
+    getRenderTarget: () => target, setRenderTarget: value => { target = value; },
+    render(mesh) {
+      draws++;
+      assert.equal(mesh, hull);
+      assert(mesh.visible && mesh.count === 1 && mesh.geometry.drawRange.count === 3);
+      assert(target.samples === 4 && target.scissorTest && target.scissor.z === 0);
+      target.addEventListener("dispose", () => released++);
+      if (draws === 2) throw Error("lost");
+    },
+  };
+  warmBerth(scene, renderer, camera);
+  assert.throws(() => warmBerth(scene, renderer, camera), /lost/);
+  assert.equal(released, 2);
+  assert.equal(target, null);
+  assert(renderer.autoClear && !renderer.ahead);
+  assert.equal(hull.count, count);
+  assert.equal(hull.onBeforeRender, before);
+  assert.equal(hull.geometry.drawRange.count, Infinity);
+  assert(!hull.visible && next.levels[2].object.visible);
+  descend(1917);
+  assert(hull.visible && !first.levels[1].object.visible);
+  warmBerth(scene, { ...renderer, sceneSamples: 0 }, camera);
+  warmBerth(scene, { ...renderer, getContext: () => ({}) }, camera);
+  assert.equal(draws, 2);
 });

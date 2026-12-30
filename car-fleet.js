@@ -289,7 +289,7 @@ export function carFleet(group, models, compact) {
     const rise = settle(car, car.x, car.z);
     carMatrix((car.matrix ??= new Float32Array(16)), 0, position, car, rise, bank(car, car.x, car.z));
   }
-  return { map, moving, begin, park, place, shade, hidden, finish, group };
+  return { map, distant: tiers.at(-1).mesh, moving, begin, park, place, shade, hidden, finish, group };
 }
 
 const stride = 5, spacing = 2;
