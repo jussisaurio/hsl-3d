@@ -1,12 +1,37 @@
+import { constants, createGzip, gzipSync } from "node:zlib";
 import { repairSheet } from "./survey-sheet.js";
-import { packSurvey } from "./survey-codec.js";
+import { surveyBlocks } from "./survey-codec.js";
 import { magic, headerSize } from "./compiled-sheet.js";
 import { footSurvey } from "./survey-feet.js";
 import { repairOpenings } from "./survey-openings.js";
 
+// The predictor produces lanes with very different byte frequencies.
+// Give each substantial lane its own Huffman tree, retaining the shared
+// dictionary and a single gzip stream for the worker.
+export async function compressSheet(blocks) {
+  // For tiny sheets extra block headers cost more than they save.
+  if (blocks.reduce((sum, b) => sum + b.length, 0) < 16384)
+    return gzipSync(Buffer.concat(blocks), { level: 9 });
+  const zip = createGzip({ level: 9, strategy: constants.Z_FILTERED });
+  let pending = 0;
+  for (const block of blocks) {
+    if (!block.length) continue;
+    if (pending >= 1024) {
+      zip.flush(constants.Z_BLOCK);
+      pending = 0;
+    }
+    zip.write(block);
+    pending += block.length;
+  }
+  zip.end();
+  const chunks = [];
+  for await (const chunk of zip) chunks.push(chunk);
+  return Buffer.concat(chunks);
+}
+
 // Store a run of triangles and two shared heights, not a unique pair of
 // texture coordinates per vertex. This preserves the atlas dictionary.
-export function compileSheet(raw, key, path) {
+export function sheetBlocks(raw, key, path) {
   if (!raw.length || raw.length % 60 || raw.length / 60 > 65535)
     throw Error("Invalid sheet triangle count");
   const source = new Float32Array(
@@ -59,10 +84,10 @@ export function compileSheet(raw, key, path) {
     runs.length / 3,
   ]);
   new Float64Array(header, 16).set([...min, ...max, ...center, radius]);
-  return Buffer.concat([
+  return [
     Buffer.from(header),
     Buffer.from(Float32Array.from(heights).buffer),
     Buffer.from(Uint16Array.from(runs).buffer),
-    packSurvey(Buffer.from(source.buffer)),
-  ]);
+    ...surveyBlocks(Buffer.from(source.buffer)),
+  ];
 }

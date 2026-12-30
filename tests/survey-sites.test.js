@@ -5,7 +5,7 @@ import { shopBays, shopfronts } from "../domain/bookshop.js";
 import { openArcade } from "../arcade.js";
 import { readSheet as readPacked } from "../compiled-sheet.js";
 import { readSheet } from "../survey-sheet.js";
-import { compileSheet } from "../compile-sheet.js";
+import { sheetBlocks } from "../compile-sheet.js";
 import { readFileSync as read, readdirSync } from "node:fs";
 import {
   stationBays,
@@ -115,7 +115,7 @@ test("station base sheets have the same openings offline and in the raw viewer",
   for (const file of files) {
     const bytes = read("public/city/" + file);
     const path = file.slice(0, -4);
-    const compiled = compileSheet(bytes, key, path);
+    const compiled = Buffer.concat(sheetBlocks(bytes, key, path));
     assert.deepEqual(
       readPacked(Uint8Array.from(compiled).buffer),
       readSheet(Uint8Array.from(bytes).buffer, key, path),

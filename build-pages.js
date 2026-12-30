@@ -19,7 +19,7 @@ import {stopPages} from "./stop-grid.js";
 import {localHour} from "./helsinki-time.js";
 import {openingRegions,openingPhotos} from "./opening-region.js";
 import { packTile } from "./pack-tile.js";
-import { compileSheet } from "./compile-sheet.js";
+import { compressSheet, sheetBlocks } from "./compile-sheet.js";
 import { housesOf, photo, sheetPaint } from "./bake-survey-paint.js";
 import {splitReplay} from "./replay-columns.js";
 import {centreTerrain, cityStart,openingPhoto} from "./mobile-assets.js";
@@ -97,11 +97,11 @@ for (const entry of entries.filter(e => e.isFile()).sort((a,b) =>
   else if (ext === ".json") bytes = Buffer.from(JSON.stringify(JSON.parse(bytes)));
   const survey = path.match(/^\/city\/(\d+-\d+)-\d+\.bin$/);
   if (survey) {
-    const sheet = compileSheet(bytes, survey[1], path.slice(6,-4));
+    const blocks = sheetBlocks(bytes, survey[1], path.slice(6,-4));
     const houses = housesOf(packTile(survey[1], await readFile("public/tiles/" + survey[1] + ".pbf")), survey[1]);
-    add(path.replace("/city/", "/city/paint/"), gzipSync(sheetPaint(sheet,
+    add(path.replace("/city/", "/city/paint/"), gzipSync(sheetPaint(Buffer.concat(blocks),
       await photo(await readFile(name.replace("/city/", "/city/base/").replace(".bin", ".webp"))), houses), {level:9}), ".pack");
-    bytes = gzipSync(sheet, {level:9});
+    bytes = await compressSheet(blocks);
     ext = ".pack";
   }
   if ([".bin",".mask",".pbf"].includes(ext) && !path.startsWith("/vector/") &&

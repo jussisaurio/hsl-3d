@@ -95,6 +95,11 @@ function packAtlas(values, offsets) {
 }
 
 export function packSurvey(bytes) {
+  return Buffer.concat(surveyBlocks(bytes));
+}
+
+// Preserve the predictor lanes as views for the release compressor.
+export function surveyBlocks(bytes) {
   const values = new Uint32Array(
     bytes.buffer,
     bytes.byteOffset,
@@ -146,14 +151,17 @@ export function packSurvey(bytes) {
       tags,
       Buffer.from(codes),
     );
+    const n = offsets.length;
     if (start === 3) {
-      parts.push(packAtlas(values, offsets));
+      const atlas = packAtlas(values, offsets);
+      for (let i = 0; i < 6; i++)
+        parts.push(atlas.subarray(i * n, (i + 1) * n));
+      parts.push(atlas.subarray(6 * n));
       continue;
     }
     // Adjacent literals usually lie on the same roof or wall. Difference
     // the IEEE-754 words modulo 2^32, never the floating-point coordinates.
     // Zigzag folds small negative differences into the same byte lanes.
-    const n = offsets.length;
     const lanes = Buffer.alloc(n * size * 4);
     for (let d = 0; d < size; d++) {
       let previous = 0;
@@ -169,9 +177,10 @@ export function packSurvey(bytes) {
         lanes[q + 3 * n] = code >>> 24;
       }
     }
-    parts.push(lanes);
+    for (let i = 0; i < size * 4; i++)
+      parts.push(lanes.subarray(i * n, (i + 1) * n));
   }
-  return Buffer.concat(parts);
+  return parts;
 }
 
 export function unpackSurvey(buffer, offset = 0, scratch) {

@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { housesOf, photo, sheetPaint } from "../bake-survey-paint.js";
-import { compileSheet } from "../compile-sheet.js";
+import { sheetBlocks } from "../compile-sheet.js";
 import { readSheet } from "../compiled-sheet.js";
 import { packTile } from "../pack-tile.js";
 import { roofFrames } from "../roof-frames.js";
@@ -11,7 +11,7 @@ import { wallFrames } from "../wall-frames.js";
 
 test("a release paints houses from the colours as from the photograph", async () => {
   const key = "9325-4740", name = key + "-0", city = "public/city/";
-  const sheet = compileSheet(readFileSync(city + name + ".bin"), key, name), image = await photo(readFileSync(city + "base/" + name + ".webp"));
+  const sheet = Buffer.concat(sheetBlocks(readFileSync(city + name + ".bin"), key, name)), image = await photo(readFileSync(city + "base/" + name + ".webp"));
   const houses = housesOf(packTile(key, readFileSync("public/tiles/" + key + ".pbf")), key), paint = sheetPaint(sheet, image, houses);
   const made = (source) => {
     const walls = { ...readSheet(Uint8Array.from(sheet).buffer) };

@@ -6,7 +6,7 @@ import { surveySheet } from "../building-survey.js";
 import { unpackSurvey } from "../survey-codec.js";
 import { survey } from "../bake-survey-feet.js";
 import { heightAt } from "../terrain.js";
-import { compileSheet } from "../compile-sheet.js";
+import { sheetBlocks } from "../compile-sheet.js";
 import { readSheet as unpack } from "../compiled-sheet.js";
 import { footSurvey } from "../survey-feet.js";
 import feet from "../survey-feet.json" with { type: "json" };
@@ -55,7 +55,7 @@ test("every corner is found again, in the sheet as it came and as the site packs
     let bytes = readFileSync(`public/city/${path}.bin`);
     if (bytes[0] === 31) bytes = gunzipSync(bytes);
     const raw = new Float32Array(unpackSurvey(Uint8Array.from(bytes).buffer)).slice();
-    const packed = compileSheet(Buffer.from(raw.buffer), key, path);
+    const packed = Buffer.concat(sheetBlocks(Buffer.from(raw.buffer), key, path));
     for (const { vertices } of [surveySheet(key, Number(path.slice(10))), unpack(Uint8Array.from(packed).buffer)]) {
       const low = lowest(vertices);
       for (const { corners } of parts) for (let i = 0; i < corners.length; i += 3)
