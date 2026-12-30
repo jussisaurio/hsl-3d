@@ -43,6 +43,12 @@
         color: #f5f8fb;
       }
       .first #title, .failed #title { opacity: 1; visibility: visible; transition: none }
+      /* Skip the whole track diagram after the fade. An inherited change to
+         visibility would restyle every segment during the first gesture. */
+      @supports (transition-behavior: allow-discrete) and (content-visibility: hidden) {
+        #title { visibility: visible; content-visibility: hidden; transition: opacity 0.35s, content-visibility 0.35s allow-discrete }
+        .first #title, .failed #title { content-visibility: visible }
+      }
       /* The night has two halves, one around the station and one beyond it.
          They overlap, so together they hide everything, and lift in turn. */
       #title:before, #title:after {
