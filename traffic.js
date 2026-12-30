@@ -63,8 +63,18 @@ export function roadTraffic(scene, skyline, renderer, camera, quality) {
       if (place) visit(place.x, place.z);
     }).catch(reject);
   });
-  const prepared = Promise.all([import("./car-fleet.js"), import("./application/street-traffic.js"), index]).then((parts) => warmup.follow(() => prepare(parts)));
-  async function prepare([{ carFleet }, { streetTraffic }]) {
+  // Download the predictor as soon as the routes arrive. Waiting for the
+  // models can put this request behind several megabytes of city imagery.
+  const forecast = Promise.all([sampled, import("./application/street-traffic.js")]).then(([, { streetTraffic }]) => {
+    sample = streetTraffic(cars, async (advance) => {
+      if (navigator.connection?.saveData) return;
+      const { ahead } = await import("./traffic-ahead.js");
+      return ahead(rows, cars, { advance });
+    });
+    if (place?.range <= trafficRange) sample.prime();
+  });
+  const prepared = Promise.all([import("./car-fleet.js"), index]).then((parts) => warmup.follow(() => prepare(parts)));
+  async function prepare([{ carFleet }]) {
     const late = new Promise((resolve) => setTimeout(resolve, 6000)).then(() => null);
     const models = [...(await Promise.race([delivered, late])) ?? (await buildModels())];
     if (touchScreen) models.push(await speckModel());
@@ -79,19 +89,13 @@ export function roadTraffic(scene, skyline, renderer, camera, quality) {
       try { warmDistant(renderer, fleet.distant, camera); }
       catch (error) { console.warn("Car preview unavailable", error); }
     }
-    return { group, fleet, streetTraffic };
+    return { group, fleet };
   }
   // All of it joins the scene inside one `follow`, so that the first minute
   // links and draws every kind once while the camera still waits.
-  Promise.all([prepared, sampled])
-    .then(([{ group, fleet: ready, streetTraffic }]) => warmup.follow(async () => {
+  Promise.all([prepared, forecast])
+    .then(([{ group, fleet: ready }]) => warmup.follow(async () => {
       await uploadSlot(32);
-      const loadPrediction = async (advance) => {
-        if (navigator.connection?.saveData) return;
-        const { ahead } = await import("./traffic-ahead.js");
-        return ahead(rows, cars, { advance });
-      };
-      sample = streetTraffic(cars, loadPrediction);
       fleet = ready;
       drive = fleet.moving();
       scene.add(group);
@@ -113,7 +117,7 @@ export function roadTraffic(scene, skyline, renderer, camera, quality) {
     sample(street, platform, people) {
       place = street;
       visit?.(street.x, street.z);
-      if (!sample) return;
+      if (!fleet) return;
       // Cyclists look at the cars of the last frame, then the cars at them.
       const riders = cycles?.step(street, platform, actors, people);
       people = withRiders(road, people, riders);
@@ -121,7 +125,7 @@ export function roadTraffic(scene, skyline, renderer, camera, quality) {
       hour.taxis = taxiLevel();
       // The worker can start while programs are building, but its first
       // forecast must stay fresh until a driver could actually appear.
-      return (actors = sample(street, platform, people, hour, !street.preparing || warmup.ready));
+      return (actors = sample(street, platform, people, hour, warmup.ready));
     },
     riders: (eye) => cycles?.people(eye),
     draw(actors, street, eye, frustum, mirror) {

@@ -20,6 +20,23 @@ const advanceTraffic = createTrafficSolver();
 const routes = [[2, [0, 0, 5000, 0]]];
 const street = { x: 250, z: 0, range: 900 };
 
+test("early prediction loads once but waits for the opening before spending its preview", async () => {
+  const calls = [];
+  const sample = streetTraffic(makeCars(routes), async () => {
+    calls.push("load");
+    return { prepare() { calls.push("prepare"); }, predict() {} };
+  });
+  sample.prime();
+  sample.prime();
+  await Promise.resolve();
+  const edge = { ...street, range: trafficRange };
+  sample(edge, { clock: 4, vehicles: [] }, [], undefined, false);
+  sample(edge, { clock: 10, vehicles: [] }, [], undefined, false);
+  assert.deepEqual(calls, ["load"]);
+  sample(edge, { clock: 10.1, vehicles: [] }, [], undefined, true);
+  assert.deepEqual(calls, ["load", "prepare"]);
+});
+
 test("the road and the draw borrow separate rider lists with no stale tail", () => {
   const road = [], draw = [];
   const walkers = Object.freeze([{ id: 1 }, { id: 2 }]);

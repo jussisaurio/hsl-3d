@@ -87,6 +87,20 @@ test("the first approach can use a fresh worker step without advancing the page 
   assert(!log.at(-1).reset);
 });
 
+test("the first pinch may shift focus inside the preview without widening later requests", async t => {
+  const cars = makeCars(routes, false), { predictor, log, at } = await pair(cars, .03);
+  t.after(() => predictor.close());
+  const frame = { x: 185, z: 515, radius: 930, now: 10, dt: 1 / 60, vehicles: buses };
+  at(10);
+  predictor.prepare(frame);
+  assert(log[0].radius > frame.radius);
+  at(10.04);
+  const shown = predictor.predict({ ...frame, x: 249, z: 467, now: 10.04, cut: true });
+  assert(shown.length);
+  assert.equal(log.at(-1).radius, frame.radius);
+  assert.equal(log.at(-1).reset, false);
+});
+
 test("an early zoom, a walk, a stale answer or a camera cut keeps the local first step", async () => {
   for (const change of [{ now: 10.01 }, { alone: true }, { now: 11 }, { x: 2500 }, { level: .3 }]) {
     const cars = makeCars(routes, false), { predictor, at } = await pair(cars, .03);

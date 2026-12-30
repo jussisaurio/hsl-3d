@@ -1,3 +1,4 @@
+import { areaReach } from "./application/traffic-areas.js";
 import { trafficChannel } from "./infrastructure/traffic-channel.js";
 import { trafficStep } from "./infrastructure/traffic-step.js";
 import { samplePose } from "./simulation/traffic-routes.js";
@@ -9,6 +10,9 @@ import { createTrafficSolver, forecastObstacles } from "./simulation/traffic-mot
 // its way along the lane. The worker keeps the state of all cars. When the page
 // has to go on alone it does so from what is on the screen.
 const beat = 0.05, patience = 0.4;
+// A pinch moves its centre as well as changing scale. Cover one extra
+// area check step in the preview only. The visible radius stays unchanged.
+const previewMargin = areaReach.step;
 
 export function ahead(
   routes,
@@ -128,7 +132,8 @@ export function ahead(
     if (frame.now - began > 3 || (preview && frame.now - preview.now < patience * .75)) return;
     const { x, z, radius, now, level = 1, taxis = 1 } = frame;
     preview = undefined;
-    if (ask(frame, true, true)) preview = { x, z, radius, now, level, taxis };
+    const area = { ...frame, radius: radius + previewMargin };
+    if (ask(area, true, true)) preview = { x, z, radius: area.radius, now, level, taxis };
   }
   // The cars of this picture, or nothing if the page has to solve them itself.
   function predict(frame) {

@@ -57,6 +57,11 @@ export function streetTraffic(cars, loadPrediction) {
       loading = false;
     }
   }
+  // Overlap the worker download with the first car models. An early pinch
+  // can reach the driving layer before a new request gets a network slot.
+  function prime() {
+    if (cars.length && !predictor && !loading && previous >= retryAt && loadPrediction) requestPrediction();
+  }
   // Other areas came or left. Cars that stay keep their place and speed.
   function populate(next) {
     const stay = new Set(cars);
@@ -74,7 +79,7 @@ export function streetTraffic(cars, loadPrediction) {
     }
     const visible = range < trafficRange;
     const approaching = !started && !visible && range < trafficRange + fadeRange;
-    if (cars.length && (approaching || visible) && !predictor && !loading && clock > 6 && clock >= retryAt && loadPrediction) requestPrediction();
+    if ((approaching || visible) && !predictor && clock > 6) prime();
     const preview = approaching && previewReady && predictor?.prepare;
     if (!cars.length || !(visible || preview)) {
       predictor?.predict();
@@ -105,5 +110,5 @@ export function streetTraffic(cars, loadPrediction) {
     started = true;
     return predictor?.predict(frame) ?? advance(cars, frame, local);
   }
-  return Object.assign(sample, { populate });
+  return Object.assign(sample, { populate, prime });
 }

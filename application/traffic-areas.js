@@ -40,7 +40,10 @@ export function trafficAreas(index, load, changed) {
         dropped ||= !!area.cars;
       }
     if (dropped) publish();
-    const missing = Object.keys(index).filter((key) => !areas.has(key) && awayFrom(index[key], x, z) < areaReach.load);
+    // Give the first forecast one step of headroom. Otherwise the first
+    // pinch can immediately replace the worker and its entire population.
+    const loadRadius = told ? areaReach.load : areaReach.load + areaReach.step;
+    const missing = Object.keys(index).filter((key) => !areas.has(key) && awayFrom(index[key], x, z) < loadRadius);
     if (missing.length) fetchAreas(missing);
     // No traffic here is an answer, too. Parked cars and bicycles wait for it.
     else if (!told && !areas.size) publish();

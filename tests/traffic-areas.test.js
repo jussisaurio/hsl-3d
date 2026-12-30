@@ -35,6 +35,20 @@ test("every area has its file, its true bounds and tours that close", () => {
   }
 });
 
+test("the first focus shift reuses the initial population without an extra area load", async () => {
+  const edge = areaReach.load + areaReach.step / 2;
+  const calls = [], seen = [];
+  const visit = trafficAreas({ home: [0, 10, 0, 10], edge: [edge, edge + 10, 0, 10] },
+    async keys => { calls.push(keys); return keys.map(() => ({ rows: [], cars: [] })); },
+    areas => seen.push(areas));
+  visit(0, 0);
+  await settle();
+  visit(areaReach.step, 0);
+  await settle();
+  assert.deepEqual(calls, [["home", "edge"]]);
+  assert.equal(seen.length, 1);
+});
+
 test("an area is there before its cars can be seen, and leaves far away", async () => {
   assert(areaReach.load - areaReach.step > trafficRadius(Infinity) + 100);
   const seen = [], visit = trafficAreas(index, async (keys) => keys.map(loadArea), (areas) => seen.push(areas));
