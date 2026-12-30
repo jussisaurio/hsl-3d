@@ -413,25 +413,28 @@ try {
         whole: seen.marks.whole, surfaces: seen.frames, missingWords: seen.missingWords, firstPipeline: before[0]?.[0],
         lastPipeline: Math.max(0, ...before.map(([, end]) => end < open ? end : 0)), links: seen.links.filter((t) => t < open).length, ...(seen.pipelines?.length && { pipelines: seen.pipelines.filter(([, there]) => there < open).length, "pipelines later": seen.pipelines.filter(([, there]) => !(there < open)).length }), // Pauses of the ten seconds after the title, as far as they exceed 50 ms.
         "over 50": seen.late.reduce((sum, [at, long]) => sum + (at < open + 10000 ? Math.max(0, long - 50) : 0), 0), "late frames": seen.late.length, longest: Math.max(0, ...seen.late.map((l) => l[1])) };
+      // Count each interval once, including the frame spanning the first
+      // input. The full approach also captures work between the gestures.
+      function countDraws(label, start, end) {
+        const { draws } = seen;
+        const gaps = draws.slice(1).flatMap((t, i) =>
+          t > start && draws[i] < end ? [t - draws[i]] : []);
+        row[label + "Frames"] = gaps.length;
+        row[label + "Missed60"] = gaps.reduce((sum, dt) => sum + Math.max(0, Math.round(dt * .06) - 1), 0);
+        row[label + "Worst"] = Math.round(Math.max(0, ...gaps) * 10) / 10;
+        return gaps.length;
+      }
       if (seen.draws?.length) {
         if (seen.interrupted) row.firstDraw = Math.round(seen.draws[0]);
-        // Include the frame spanning the first input, exclude the idle tail.
-        const gaps = seen.draws.slice(1).flatMap((t, i) =>
-          t > seen.zoomStart && seen.draws[i] < seen.zoomEnd ? [t - seen.draws[i]] : []);
-        row.zoomFrames = gaps.length;
-        row.zoomMissed60 = gaps.reduce((sum, dt) => sum + Math.max(0, Math.round(dt * .06) - 1), 0);
-        row.zoomWorst = Math.round(Math.max(0, ...gaps) * 10) / 10;
+        countDraws("zoom", seen.zoomStart, seen.zoomEnd);
       }
       if (has("pan")) {
-        const { draws, panStart, panEnd, touch, panPose, panTo } = seen;
-        const gaps = draws.slice(1).flatMap((t, i) => t > panStart && draws[i] < panEnd ? [t - draws[i]] : []);
-        if (!touch.length || !gaps.length || panPose.x === panTo.x && panPose.z === panTo.z)
+        const { panStart, panEnd, touch, panPose, panTo } = seen;
+        if (!touch.length || !countDraws("pan", panStart, panEnd) || panPose.x === panTo.x && panPose.z === panTo.z)
           throw Error("No street pan recorded");
         const ages = touch.map(([sent, heard]) => heard - sent).sort((a, b) => a - b);
         row.panAge95 = Math.round(ages[Math.ceil(ages.length * .95) - 1] * 10) / 10;
-        row.panFrames = gaps.length;
-        row.panMissed60 = gaps.reduce((sum, dt) => sum + Math.max(0, Math.round(dt * .06) - 1), 0);
-        row.panWorst = Math.round(Math.max(...gaps) * 10) / 10;
+        countDraws("approach", seen.zoomStart, panEnd);
       }
       if (wheelStream) {
         seen.wheelStream = wheelStream;

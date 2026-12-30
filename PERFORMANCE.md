@@ -144,7 +144,7 @@ node tools/first-visit.js before after --phone --cpu=4 --mbit=9 --rtt=85 --concu
 node tools/first-visit.js before after --cpu=1 --mbit=35 --rtt=32 --concurrency=3,3 --wait=2 --runs=5 --zoom --wheel-hz=90 --json=desktop.json
 ```
 
-The phone runs four pinches, then drags at 4.1 seconds after reveal while street furniture arrives. Compare `zoomMissed60` and `panMissed60` separately. These count gaps between frames that acquired the canvas. Check `seen.callbacks` for CPU time and `seen.fences` for backlogged work. A frame can run late even when its own JavaScript took less than 16.7 ms.
+The phone runs four pinches, then drags at 4.1 seconds after reveal while street furniture arrives. Compare `zoomMissed60` and `panMissed60` separately. Also check `approachMissed60` and `approachWorst` across the full interval from the first pinch through the last drag, including the pause between them. Moving a stall into that pause can make both gestures look smoother. These count gaps between frames that acquired the canvas. Check `seen.callbacks` for CPU time and `seen.fences` for backlogged work. A frame can run late even when its own JavaScript took less than 16.7 ms.
 
 The desktop test sends Ctrl-wheel input for one second independently of browser acknowledgements. Compare received delta and final camera distance before comparing latency. `wheelAge95` measures event age at delivery and `wheelDraw95` measures time through the next drawing callback. Neither includes display scanout. For diagnosis, build with `node build-pages.js --loading-lab` and add `--timeline` to capture `seen.phases` and `seen.pixelTimes`. Repeat the final comparison on ordinary builds.
 
